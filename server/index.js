@@ -1,0 +1,105 @@
+import 'dotenv/config';
+import express from 'express';
+import mongoose from 'mongoose';
+import cors from 'cors';
+import helmet from 'helmet';
+import morgan from 'morgan';
+import path from 'node:path';
+import fs from 'node:fs';
+import crypto from 'node:crypto';
+import multer from 'multer';
+import authRoutes from './routes/auth.js';
+import dataRoutes from './routes/data.js';
+import operationRoutes from './routes/operations.js';
+import { authenticate } from './middleware/auth.js';
+import { answerAppHelp } from './services/aiAssistant.js';
+import aiRoutes from './routes/ai.js';
+import campusRoutes from './routes/campus.js';
+import { modelFor } from './models/Record.js';
+
+const app=express();
+const PORT=Number(process.env.PORT||5000);
+const uploadDir=path.resolve(process.env.UPLOAD_DIR||'uploads');
+fs.mkdirSync(uploadDir,{recursive:true});
+app.use(helmet({crossOriginResourcePolicy:{policy:'cross-origin'}}));
+app.use(cors({origin:(process.env.CLIENT_ORIGIN||'http://localhost:5173').split(',').map(x=>x.trim()),credentials:true}));
+app.use(express.json({limit:'8mb'}));
+app.use(express.urlencoded({extended:true}));
+app.use(morgan('dev'));
+app.get('/api/health',(_req,res)=>res.json({status:'ok',service:'Vaishnav One API',database:mongoose.connection.readyState===1?'connected':'disconnected'}));
+app.use('/api/auth',authRoutes);
+app.use('/api',authenticate);
+app.post('/api/assistant/chat', async (req, res, next) => {
+  try {
+    const user = req.user;
+    const question = String(req.body?.message || '').slice(0, 1200).toLowerCase();
+    const context = {};
+    const isAdmin = ['super_admin','campus_admin'].includes(user.role);
+    const dept = user.department_id || user.academic_department_id;
+    if (/complaint|issue|problem|ticket|cmp-[a-z0-9-]+/.test(question)) {
+      const codeMatch = question.match(/cmp-[a-z0-9-]+/i);
+      const filter = isAdmin ? {} : user.role === 'hod' ? { $or: [{department_id:dept},{academic_department_id:dept}] } : user.role === 'maintenance' || user.role === 'staff' ? { assigned_to:user.id } : { submitted_by: user.id };
+      if (codeMatch) filter.code = new RegExp(`^${codeMatch[0]}$`, 'i');
+      const rows = await modelFor('complaints').find(filter).select('code title category priority status location created_at').sort({created_at:-1}).limit(5).lean();
+      context.complaints = rows;
+    }
+    if (/gate pass|gatepass|exit|return/.test(question)) {
+      const filter = user.role === 'student' ? { student_id: user.id } : user.role === 'hod' || user.role === 'staff' ? (dept ? { department_id: dept } : { _id: '__no_records__' }) : {};
+      context.gatePasses = await modelFor('gate_pass_requests').find(filter).select('reason destination departure_at expected_return_at status exit_verified_at return_verified_at').sort({created_at:-1}).limit(5).lean();
+    }
+    if (/event|fest|workshop|seminar/.test(question)) {
+      context.events = await modelFor('events').find({status:'approved'}).select('title category event_date start_time end_time venue_id status').sort({event_date:1}).limit(6).lean();
+    }
+    if (/hall|venue|book/.test(question)) {
+      context.halls = await modelFor('campus_halls').find({is_active:{$ne:false}}).select('name location capacity facilities').limit(8).lean();
+    }
+    if (/classroom|lab|room/.test(question)) {
+      context.classrooms = await modelFor('classrooms').find({is_active:{$ne:false}}).select('room_code name building floor capacity availability_status').limit(8).lean();
+    }
+    const result = await answerAppHelp({ role:user.role, moduleName:req.body?.module, message:req.body?.message, history:req.body?.history, context:JSON.stringify(context) });
+    res.json({ data: { answer: result.answer, provider: result.provider } });
+  } catch (error) { next(error); }
+});
+app.use('/api/ai', aiRoutes);
+app.use('/api/campus', campusRoutes);
+app.use('/api/data',dataRoutes);
+app.use('/api',operationRoutes);
+const storage=multer.diskStorage({destination:(_req,_file,cb)=>cb(null,uploadDir),filename:(req,file,cb)=>{const ext=path.extname(file.originalname).slice(0,12);cb(null,`${Date.now()}-${Math.random().toString(36).slice(2)}${ext}`);}});
+const upload=multer({storage,limits:{fileSize:Number(process.env.MAX_UPLOAD_MB||10)*1024*1024},fileFilter:(_req,file,cb)=>{const ok=/^(image\/(jpeg|png|webp|gif)|application\/pdf)$/.test(file.mimetype);cb(ok?null:new Error('Only images and PDF files are allowed'),ok);}});
+app.post('/api/uploads',authenticate,upload.single('file'),async(req,res)=>{if(!req.file)return res.status(400).json({error:'No file uploaded'});const bucket=String(req.body.bucket||'general').replace(/[^a-zA-Z0-9_-]/g,'');const relative=String(req.body.path||req.file.filename).replace(/\\/g,'/');if(!relative||relative.split('/').some(part=>!part||part==='.'||part==='..'))return res.status(400).json({error:'Invalid upload path'});const destination=path.resolve(uploadDir,bucket,relative);if(!destination.startsWith(path.resolve(uploadDir)+path.sep))return res.status(400).json({error:'Invalid upload path'});fs.mkdirSync(path.dirname(destination),{recursive:true});fs.renameSync(req.file.path,destination);const filePath=`${bucket}/${relative}`;res.status(201).json({data:{path:relative,fullPath:filePath,size:req.file.size,mimetype:req.file.mimetype}});});
+app.get('/api/uploads/signed-url',authenticate,async(req,res)=>{
+ try{
+  const bucket=String(req.query.bucket||'');const relative=String(req.query.path||'').replace(/\\/g,'/');
+  if(bucket!=='complaint-evidence'||!relative||relative.split('/').some(part=>!part||part==='.'||part==='..'))return res.status(400).json({error:'Invalid evidence file reference'});
+  const attachment=await modelFor('complaint_attachments').findOne({storage_path:relative}).lean();
+  if(!attachment)return res.status(404).json({error:'Evidence attachment not found'});
+  const complaint=await modelFor('complaints').findById(attachment.complaint_id).lean();
+  if(!complaint)return res.status(404).json({error:'Related complaint not found'});
+  const user=req.user, department=user.department_id||user.academic_department_id;
+  const allowed=['super_admin','campus_admin'].includes(user.role)||complaint.submitted_by===user.id||(['hod'].includes(user.role)&&String(complaint.department_id||'')===String(department||''))||(['staff','maintenance'].includes(user.role)&&complaint.assigned_to===user.id);
+  if(!allowed)return res.status(403).json({error:'You are not allowed to view this evidence'});
+  const expires=Math.floor(Date.now()/1000)+Math.min(600,Math.max(30,Number(req.query.expiresIn)||300));
+  const signature=crypto.createHmac('sha256',process.env.JWT_SECRET).update(`${bucket}/${relative}:${expires}:${user.id}`).digest('hex');
+  const encoded=relative.split('/').map(encodeURIComponent).join('/');
+  const signedUrl=`${req.protocol}://${req.get('host')}/uploads/${bucket}/${encoded}?expires=${expires}&uid=${encodeURIComponent(user.id)}&sig=${signature}`;
+  res.json({data:{signedUrl,expiresAt:new Date(expires*1000).toISOString()}});
+ }catch(error){res.status(400).json({error:error.message||'Unable to create signed evidence URL'});}
+});
+app.use('/uploads',async(req,res)=>{
+ try{
+  const relativeUrl=decodeURIComponent(req.path.replace(/^\//,''));const first=relativeUrl.indexOf('/');if(first<1)return res.status(404).end();
+  const bucket=relativeUrl.slice(0,first),relative=relativeUrl.slice(first+1),expires=Number(req.query.expires),uid=String(req.query.uid||''),signature=String(req.query.sig||'');
+  if(!bucket||!relative||relative.split('/').some(part=>!part||part==='.'||part==='..')||!Number.isFinite(expires)||expires<Date.now()/1000||!uid||!signature)return res.status(403).json({error:'File link is invalid or expired'});
+  const expected=crypto.createHmac('sha256',process.env.JWT_SECRET).update(`${bucket}/${relative}:${expires}:${uid}`).digest('hex');
+  const actualBuffer=Buffer.from(signature,'hex'),expectedBuffer=Buffer.from(expected,'hex');
+  if(actualBuffer.length!==expectedBuffer.length||!crypto.timingSafeEqual(actualBuffer,expectedBuffer))return res.status(403).json({error:'File link is invalid or expired'});
+  const destination=path.resolve(uploadDir,bucket,relative);if(!destination.startsWith(path.resolve(uploadDir)+path.sep)||!fs.existsSync(destination))return res.status(404).end();
+  res.setHeader('Cache-Control','private, max-age=60');res.sendFile(destination);
+ }catch(error){res.status(400).json({error:'Unable to retrieve file'});}
+});
+app.use((err,_req,res,_next)=>{console.error(err);res.status(err.status||500).json({error:err.message||'Internal server error'});});
+if(!process.env.MONGODB_URI)throw new Error('MONGODB_URI is required. Copy .env.example to .env and configure MongoDB.');
+if(!process.env.JWT_SECRET||process.env.JWT_SECRET.length<32)throw new Error('JWT_SECRET must be at least 32 characters.');
+await mongoose.connect(process.env.MONGODB_URI);
+console.log('MongoDB connected');
+app.listen(PORT,()=>console.log(`Vaishnav One API listening on http://localhost:${PORT}`));

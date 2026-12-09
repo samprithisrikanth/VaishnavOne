@@ -1,0 +1,19 @@
+import { randomUUID } from 'node:crypto';
+import mongoose from 'mongoose';
+
+const userSchema = new mongoose.Schema({
+  _id: { type: String, default: () => randomUUID() },
+  full_name: { type: String, required: true, trim: true, minlength: 2, maxlength: 120 },
+  email: { type: String, required: true, unique: true, lowercase: true, trim: true, index: true },
+  password_hash: { type: String, required: true, select: false },
+  role: { type: String, enum: ['super_admin','campus_admin','hod','staff','student','security','maintenance','event_coordinator'], required: true },
+  department_id: { type: String, default: null },
+  academic_department_id: { type: String, default: null },
+  is_active: { type: Boolean, default: true },
+  created_at: { type: String, default: () => new Date().toISOString() },
+  updated_at: { type: String, default: () => new Date().toISOString() },
+}, { timestamps: false, collection: 'users', versionKey: false, strict: 'throw' });
+
+userSchema.index({ role: 1, department_id: 1, is_active: 1 });
+
+export default mongoose.models.User || mongoose.model('User', userSchema);

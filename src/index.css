@@ -1,0 +1,270 @@
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    @apply bg-[#F8F7FB] text-slate-800 font-sans;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #c4abe0 transparent;
+  }
+
+  *::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background-color: #c4abe0;
+    border-radius: 9999px;
+  }
+}
+
+@layer components {
+  .card {
+    @apply rounded-xl bg-white border border-slate-200/80 shadow-[0_1px_3px_rgba(38,25,54,0.05)];
+    transition: box-shadow 180ms ease, border-color 180ms ease;
+  }
+
+  .card:hover {
+    @apply shadow-[0_8px_24px_rgba(38,25,54,0.07)] border-brand-200/70;
+  }
+
+  .card-hover {
+    @apply rounded-xl bg-white border border-slate-200/80 shadow-sm cursor-pointer;
+    transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
+  }
+
+  .card-hover:hover {
+    @apply shadow-md border-brand-200 -translate-y-0.5;
+  }
+
+  .panel {
+    @apply rounded-xl bg-white border border-slate-200;
+  }
+
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-semibold transition-colors duration-150 disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  .btn-primary {
+    @apply btn bg-brand-600 text-white hover:bg-brand-700 shadow-sm active:scale-[0.98];
+    @apply focus-visible:ring-2 focus-visible:ring-brand-500/40 focus-visible:ring-offset-1;
+  }
+
+  .btn-secondary {
+    @apply btn bg-white text-brand-900 border border-slate-300 hover:bg-brand-50 hover:border-brand-300 hover:text-brand-700;
+  }
+
+  .btn-ghost {
+    @apply btn text-slate-600 hover:bg-brand-50;
+  }
+
+  .btn-accent {
+    @apply btn bg-accent-400 text-brand-950 hover:bg-accent-500;
+  }
+
+  .input {
+    @apply w-full h-10 rounded-lg border border-slate-300/90 bg-white px-3 py-2 text-sm text-slate-800 placeholder:text-slate-400 outline-none transition;
+    @apply hover:border-slate-400;
+    @apply focus:border-brand-500 focus:ring-2 focus:ring-brand-500/15;
+  }
+
+  .input-sm {
+    @apply w-full h-8 rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-800 placeholder:text-slate-400 outline-none transition;
+    @apply hover:border-slate-400;
+    @apply focus:border-brand-500 focus:ring-2 focus:ring-brand-500/15;
+  }
+
+  .label {
+    @apply block text-sm font-semibold text-slate-700 mb-1.5;
+  }
+
+  .badge {
+    @apply inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-medium;
+  }
+
+  .stat-card {
+    @apply card p-4 flex flex-col gap-1 transition-shadow hover:shadow-card-hover;
+  }
+
+  .section-title {
+    @apply text-sm font-semibold text-slate-500 uppercase tracking-wide;
+  }
+
+  .divider {
+    @apply border-t border-slate-100 my-4;
+  }
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+@keyframes fade-in-up {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes slide-in-right {
+  from { transform: translateX(100%); }
+  to   { transform: translateX(0); }
+}
+
+@keyframes scale-in {
+  from { transform: scale(0.95); opacity: 0; }
+  to   { transform: scale(1); opacity: 1; }
+}
+
+.animate-fade-in {
+  animation: fade-in 0.2s ease-out both;
+}
+
+.animate-fade-in-up {
+  animation: fade-in-up 0.25s ease-out both;
+}
+
+.animate-slide-in-right {
+  animation: slide-in-right 0.25s ease-out both;
+}
+
+.animate-scale-in {
+  animation: scale-in 0.2s ease-out both;
+}
+
+/* =========================================
+   SOLVIX AI - PROFESSIONAL PDF PRINT STYLES
+   ========================================= */
+
+@media print {
+  @page {
+    size: A4;
+    margin: 15mm;
+  }
+
+  html,
+  body {
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    overflow: visible !important;
+  }
+
+  body * {
+    visibility: hidden !important;
+  }
+
+  .solvix-print-area,
+  .solvix-print-area * {
+    visibility: visible !important;
+  }
+
+  .solvix-print-area {
+    position: absolute !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: auto !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    box-sizing: border-box !important;
+    z-index: 99999 !important;
+    color: #111827 !important;
+  }
+
+  /* Hide buttons and interactive controls */
+  .solvix-print-area button,
+  .solvix-print-area input,
+  .solvix-print-area select {
+    display: none !important;
+  }
+
+  /* Remove decorative backgrounds */
+  .solvix-print-area .bg-teal-50,
+  .solvix-print-area .bg-slate-50,
+  .solvix-print-area .bg-white {
+    background: #ffffff !important;
+  }
+
+  /* Professional document typography */
+  .solvix-print-area h2 {
+    font-size: 20pt !important;
+    color: #111827 !important;
+  }
+
+  .solvix-print-area h3 {
+    font-size: 14pt !important;
+    color: #111827 !important;
+  }
+
+  .solvix-print-area h4 {
+    font-size: 11pt !important;
+    color: #111827 !important;
+  }
+
+  .solvix-print-area p,
+  .solvix-print-area li {
+    color: #374151 !important;
+    font-size: 10pt !important;
+    line-height: 1.6 !important;
+    overflow-wrap: anywhere;
+  }
+
+  /* Keep headings with their following content */
+  .solvix-print-area h2,
+  .solvix-print-area h3,
+  .solvix-print-area h4 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  /* Avoid splitting important content */
+  .solvix-print-area table,
+  .solvix-print-area .rounded-lg,
+  .solvix-print-area li {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  /* Remove unnecessary visual effects */
+  .solvix-print-area * {
+    box-shadow: none !important;
+    text-shadow: none !important;
+  }
+
+  /* Preserve readable borders */
+  .solvix-print-area .border,
+  .solvix-print-area .border-t,
+  .solvix-print-area .border-b {
+    border-color: #d1d5db !important;
+  }
+
+  /* Ensure content can span multiple pages */
+  .solvix-print-area {
+    break-inside: auto !important;
+    page-break-inside: auto !important;
+  }
+}

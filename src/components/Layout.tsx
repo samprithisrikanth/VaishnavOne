@@ -1,0 +1,268 @@
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Menu, X, LogOut, Bell, Flower2, ChevronRight } from 'lucide-react';
+import type { User } from '@/types';
+import { ROLE_LABELS } from '@/types';
+import type { PageId, NavItem } from '@/nav';
+import { NAV_ITEMS, PAGE_TITLES } from '@/nav';
+import { Avatar } from '@/components/ui/Badges';
+import { api } from '@/lib/api';
+
+// ─── Sidebar ──────────────────────────────────────────────────────────────────
+
+export function Sidebar({
+  user,
+  activePage,
+  onNavigate,
+  mobileOpen,
+  setMobileOpen,
+}: {
+  user: User;
+  activePage: PageId;
+  onNavigate: (p: PageId) => void;
+  mobileOpen: boolean;
+  setMobileOpen: (v: boolean) => void;
+}) {
+  const items = NAV_ITEMS.filter((i) => i.roles.includes(user.role));
+
+  return (
+    <>
+      {/* Mobile overlay */}
+      {mobileOpen && (
+        <div
+          className="fixed inset-0 z-30 bg-brand-950/60 backdrop-blur-sm lg:hidden"
+          onClick={() => setMobileOpen(false)}
+        />
+      )}
+
+      <aside
+        className={`
+          fixed lg:static z-40 inset-y-0 left-0 w-64
+          flex flex-col
+          bg-[#241538] text-brand-100 shadow-[8px_0_32px_rgba(31,18,47,0.08)]
+          transition-transform duration-300 ease-in-out
+          ${mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
+        `}
+      >
+        {/* Logo */}
+        <div className="flex items-center justify-between px-4 h-[76px] border-b border-white/10 shrink-0">
+          <div className="flex items-center gap-3">
+            <div className="h-10 w-10 rounded-xl bg-white flex items-center justify-center shrink-0 shadow-sm">
+              <Flower2 className="h-5 w-5 text-brand-700" strokeWidth={1.8} />
+            </div>
+            <div className="leading-tight">
+              <span className="block text-[15px] font-bold text-white tracking-tight">
+                Vaishnav One
+              </span>
+              <span className="block text-[10px] font-medium tracking-[0.08em] text-brand-300 uppercase">
+                Campus operations
+              </span>
+            </div>
+          </div>
+          <button
+            className="lg:hidden text-brand-400 hover:text-white p-1.5 rounded-lg hover:bg-white/10 transition"
+            onClick={() => setMobileOpen(false)}
+            aria-label="Close menu"
+          >
+            <X className="h-4.5 w-4.5" />
+          </button>
+        </div>
+
+        {/* Nav */}
+        <nav className="flex-1 px-3 py-5 space-y-1 overflow-y-auto">
+          <div className="flex items-center justify-between px-3 mb-3">
+            <p className="text-[10px] font-semibold text-brand-400 uppercase tracking-[0.16em]">
+              Workspace
+            </p>
+            <span className="rounded-full bg-white/8 px-2 py-0.5 text-[10px] font-medium text-brand-300">
+              {items.length} tools
+            </span>
+          </div>
+
+          {items.map((item: NavItem) => {
+            const Icon = item.icon;
+            const active = activePage === item.id;
+            return (
+              <button
+                key={item.id}
+                onClick={() => { onNavigate(item.id); setMobileOpen(false); }}
+                aria-current={active ? 'page' : undefined}
+                className={`
+                  group relative w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium
+                  transition-all duration-150
+                  ${active
+                    ? 'bg-white/12 text-white shadow-sm ring-1 ring-white/10'
+                    : 'text-brand-300 hover:bg-white/7 hover:text-white'
+                  }
+                `}
+              >
+                {active && <span className="absolute left-0 top-2 bottom-2 w-0.5 rounded-full bg-accent-300" />}
+                <div className={`flex h-8 w-8 items-center justify-center rounded-lg shrink-0 transition-colors ${
+                  active ? 'bg-brand-500/30' : 'bg-transparent group-hover:bg-white/8'
+                }`}>
+                  <Icon
+                    className={`h-[17px] w-[17px] ${active ? 'text-accent-300' : 'text-brand-400'}`}
+                    strokeWidth={2}
+                  />
+                </div>
+                <span className="flex-1 text-left">{item.label}</span>
+                {active && <ChevronRight className="h-4 w-4 text-brand-300 shrink-0" />}
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* User card */}
+        <div className="p-3 border-t border-white/10 shrink-0">
+          <div className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-white/6 hover:bg-white/10 transition cursor-default">
+            <Avatar name={user.name} color={user.avatarColor} size="sm" />
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-semibold text-white truncate leading-tight">
+                {user.name}
+              </p>
+              <p className="text-[11px] text-brand-400 truncate mt-0.5">
+                {ROLE_LABELS[user.role] ?? user.role}
+              </p>
+            </div>
+            <div className="h-2 w-2 rounded-full bg-emerald-400 shrink-0 ring-1 ring-brand-950" title="Online" />
+          </div>
+        </div>
+      </aside>
+    </>
+  );
+}
+
+// ─── Topbar ───────────────────────────────────────────────────────────────────
+
+interface CampusNotification {
+  id: string;
+  is_read: boolean;
+  message?: string;
+  title?: string;
+  created_at?: string;
+}
+
+export function Topbar({
+  user,
+  activePage,
+  onLogout,
+  onMenu,
+}: {
+  user: User;
+  activePage: PageId;
+  onLogout: () => void;
+  onMenu: () => void;
+}) {
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [notifications, setNotifications] = useState<CampusNotification[]>([]);
+  const [notifLoading, setNotifLoading] = useState(false);
+  const unreadCount = notifications.filter((n) => !n.is_read).length;
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      setNotifLoading(true);
+      const { data, error } = await api.from('event_notifications').select('*').eq('user_id', user.id).order('created_at', { ascending: false }).limit(12);
+      if (active && !error) setNotifications((data || []) as CampusNotification[]);
+      if (active) setNotifLoading(false);
+    };
+    void load();
+    const timer = window.setInterval(() => { void load(); }, 30000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [user.id]);
+  async function markNotificationRead(item: CampusNotification) {
+    if (item.is_read) return;
+    await api.from('event_notifications').update({ is_read: true }).eq('id', item.id);
+    setNotifications((items) => items.map((n) => n.id === item.id ? { ...n, is_read: true } : n));
+  }
+
+  return (
+    <header className="h-[76px] bg-white/90 backdrop-blur-sm border-b border-slate-200/80 flex items-center justify-between px-4 sm:px-7 shrink-0">
+      {/* Left */}
+      <div className="flex items-center gap-3">
+        <button
+          className="lg:hidden p-2 rounded-xl text-slate-500 hover:bg-brand-50 hover:text-brand-600 transition"
+          onClick={onMenu}
+          aria-label="Open menu"
+        >
+          <Menu className="h-5 w-5" />
+        </button>
+
+        <div className="flex items-center gap-2 lg:hidden">
+          <div className="h-7 w-7 rounded-lg bg-brand-600 flex items-center justify-center">
+            <Flower2 className="h-4 w-4 text-white" strokeWidth={1.8} />
+          </div>
+          <span className="text-sm font-bold text-brand-900 tracking-tight">
+            Vaishnav One
+          </span>
+        </div>
+        <div className="hidden lg:block min-w-0">
+          <div className="flex items-center gap-2">
+            <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-brand-500">Workspace</span>
+            <ChevronRight className="h-3.5 w-3.5 text-slate-300" />
+            <span className="truncate text-sm font-semibold text-slate-900">{PAGE_TITLES[activePage]}</span>
+          </div>
+          <p className="mt-0.5 text-xs text-slate-400">Vaishnav One · Campus operations</p>
+        </div>
+      </div>
+
+      {/* Right */}
+      <div className="flex items-center gap-1">
+        {/* Notification bell */}
+        <div className="relative">
+          <button
+            className="relative p-2 rounded-xl text-slate-500 hover:bg-brand-50 hover:text-brand-600 transition"
+            onClick={() => setNotifOpen((v) => !v)}
+            aria-label="Notifications"
+          >
+            <Bell className="h-5 w-5" />
+            {unreadCount > 0 && <span className="absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-rose-500 px-1 text-center text-[9px] font-bold text-white ring-2 ring-white">{unreadCount > 9 ? '9+' : unreadCount}</span>}
+          </button>
+
+          {notifOpen && createPortal(
+            <>
+              <button aria-label="Close notifications" className="fixed inset-0 z-[9998] bg-slate-900/10" onClick={() => setNotifOpen(false)} />
+              <div className="fixed right-4 top-16 z-[9999] w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl animate-scale-in">
+                <div className="flex items-center justify-between border-b border-slate-100 bg-gradient-to-r from-brand-50 to-white px-4 py-3">
+                  <p className="text-sm font-semibold text-slate-900">Notifications</p>
+                  <span className="rounded-full bg-rose-100 px-2 py-0.5 text-xs font-bold text-rose-600">{unreadCount}</span>
+                </div>
+                <div className="max-h-96 divide-y divide-slate-100 overflow-y-auto">
+                  {notifLoading && <p className="px-4 py-5 text-center text-xs text-slate-400">Loading notifications…</p>}
+                  {!notifLoading && notifications.length === 0 && <p className="px-4 py-8 text-center text-sm text-slate-400">You're all caught up.</p>}
+                  {notifications.map((item) => <button key={item.id} onClick={() => void markNotificationRead(item)} className={`flex w-full gap-3 px-4 py-3 text-left hover:bg-slate-50 ${item.is_read ? 'bg-white' : 'bg-brand-50/40'}`}><span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${item.is_read ? 'bg-slate-300' : 'bg-amber-400'}`} /><span className="min-w-0 flex-1"><span className="block text-sm leading-snug text-slate-700">{item.message || item.title}</span><span className="mt-0.5 block text-xs text-slate-400">{item.created_at ? new Date(item.created_at).toLocaleString() : 'Recently'}</span></span></button>)}
+                </div>
+                <div className="border-t border-slate-100 px-4 py-2.5"><button onClick={() => { void Promise.all(notifications.filter(n=>!n.is_read).map(markNotificationRead)); }} className="w-full text-center text-xs font-medium text-brand-600 hover:text-brand-700">Mark all as read</button></div>
+              </div>
+            </>, document.body
+          )}
+        </div>
+
+        {/* Divider */}
+        <div className="hidden sm:block h-6 w-px bg-slate-200 mx-1" />
+
+        {/* User chip */}
+        <div className="hidden sm:flex items-center gap-2.5 px-2 py-1.5 rounded-xl hover:bg-slate-50 transition cursor-default">
+          <Avatar name={user.name} color={user.avatarColor} size="sm" />
+          <div className="hidden md:block leading-tight">
+            <p className="text-sm font-semibold text-slate-900">{user.name}</p>
+            <p className="text-xs text-slate-400">
+              {ROLE_LABELS[user.role] ?? user.role}
+            </p>
+          </div>
+        </div>
+
+        {/* Logout */}
+        <button
+          onClick={onLogout}
+          className="p-2 rounded-xl text-slate-400 hover:bg-rose-50 hover:text-rose-600 transition"
+          title="Sign out"
+        >
+          <LogOut className="h-5 w-5" />
+        </button>
+      </div>
+    </header>
+  );
+}
+
+// ─── Notification item ────────────────────────────────────────────────────────
+

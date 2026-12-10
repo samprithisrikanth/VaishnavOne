@@ -317,7 +317,7 @@ export function EventAttendanceScanner({ onClose }: ScannerProps) {
 
       <div
         id="event-attendance-qr-reader"
-        className="mt-4 w-full overflow-hidden rounded-lg"
+        className="mx-auto mt-4 aspect-square w-full max-w-[420px] overflow-hidden rounded-lg bg-slate-950"
       />
 
       {starting && (

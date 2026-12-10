@@ -217,6 +217,29 @@ export function StudentDashboard({
   } catch (error) {
     console.error('Resolution review failed:', error);
 
+    // A stale card can remain after another request has already completed the
+    // review (or the server committed it before returning an error). Reload the
+    // authoritative complaint and pending-review state before showing the error.
+    let alreadyReviewed = false;
+    try {
+      const [complaintData, verificationData] = await Promise.all([
+        getStudentComplaints(studentId),
+        getStudentResolutionVerifications(studentId),
+      ]);
+      setComplaints(complaintData);
+      setVerifications(verificationData);
+      alreadyReviewed = !verificationData.some((item) => item.id === verificationId);
+    } catch (refreshError) {
+      console.error('Unable to refresh complaint review state:', refreshError);
+    }
+
+    if (alreadyReviewed) {
+      setReviewRemark('');
+      setReviewError('');
+      toast('This resolution was already reviewed. The latest complaint status is shown.', 'success');
+      return;
+    }
+
     setReviewError(
       error instanceof Error
         ? error.message

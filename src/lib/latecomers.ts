@@ -81,45 +81,18 @@ export async function createLatecomerRecord(
     throw new Error('Please select a student.');
   }
 
-  // Get the authenticated staff/admin user.
-  const {
-    data: { user },
-    error: authError,
-  } = await api.auth.getUser();
-
-  if (authError || !user) {
-    throw new Error('Authentication required.');
-  }
-
-  // Get the student's actual department from their profile.
-  const { data: student, error: studentError } = await api
-    .from('profiles')
-    .select('id, role, department_id')
-    .eq('id', studentId)
-    .single();
-
-  if (studentError || !student) {
-    throw new Error('Student profile not found.');
-  }
-
-  if (student.role !== 'student') {
-    throw new Error('Selected profile is not a student.');
-  }
-
   const { data, error } = await api
     .from('latecomer_records')
     .insert({
-      student_id: student.id,
-      department_id: student.department_id,
+      student_id: studentId,
       arrival_at: new Date().toISOString(),
       reason,
-      recorded_by: user.id,
       notes,
     })
     .select(LATECOMER_COLUMNS)
     .single();
 
-  if (error) throw error;
+  if (error) throw new Error(error.message || 'Unable to record late arrival.');
 
   return data as unknown as LatecomerRecord;
 }

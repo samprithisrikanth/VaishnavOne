@@ -389,15 +389,19 @@ export interface ResolutionVerification {
 export async function getStudentResolutionVerifications(
   studentId: string
 ): Promise<ResolutionVerification[]> {
-  // Get complaints submitted by this student.
+  // Only complaints still awaiting a student decision should have active
+  // verification cards. Ignore any orphaned pending verification rows left
+  // behind if the complaint itself has already moved to another status.
   const { data: complaints, error: complaintsError } = await api
     .from('complaints')
-    .select('id')
+    .select('id, status')
     .eq('submitted_by', studentId);
 
   if (complaintsError) throw complaintsError;
 
-  const complaintIds = (complaints ?? []).map((complaint: { id: string }) => complaint.id);
+  const complaintIds = (complaints ?? [])
+    .filter((complaint: { id: string; status: string }) => complaint.status === 'Pending Verification')
+    .map((complaint: { id: string }) => complaint.id);
 
   if (complaintIds.length === 0) {
     return [];
@@ -423,7 +427,16 @@ export async function getStudentResolutionVerifications(
 
   if (error) throw error;
 
-  return (data ?? []) as ResolutionVerification[];
+  // A complaint should have one active review card even if legacy data contains
+  // multiple pending verification rows for it. Keep its newest row.
+  const newestByComplaint = new Map<string, ResolutionVerification>();
+  for (const verification of (data ?? []) as ResolutionVerification[]) {
+    if (!newestByComplaint.has(verification.complaint_id)) {
+      newestByComplaint.set(verification.complaint_id, verification);
+    }
+  }
+
+  return Array.from(newestByComplaint.values());
 }
 
 export async function reviewResolutionVerification(

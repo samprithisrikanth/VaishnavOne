@@ -161,6 +161,7 @@ async function rpc(name,p,u){
   const verification=await M('resolution_verifications').findById(p.p_verification_id);if(!verification)throw Error('Verification not found.');
   if(!['verified','rejected'].includes(String(p.p_decision||'').toLowerCase()))throw Error('Decision must be verified or rejected.');
   const complaint=await M('complaints').findById(verification.complaint_id);if(!complaint)throw Error('Complaint not found.');
+  if(complaint.status!=='Pending Verification')throw Error(complaint.status==='Resolved'?'This complaint is already resolved.':'This complaint is no longer awaiting resolution review.');
   const isReviewer=['super_admin','campus_admin'].includes(u.role)||(u.role==='hod'&&String(complaint.department_id)===String(u.department_id||u.academic_department_id||''));
   const isOwner=u.role==='student'&&complaint.submitted_by===u.id;
   if(!isReviewer&&!isOwner)throw Object.assign(new Error('You are not authorized to verify this resolution.'),{status:403});

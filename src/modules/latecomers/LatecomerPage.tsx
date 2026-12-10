@@ -38,6 +38,7 @@ interface LatecomerPageProps {
 interface StudentOption {
   id: string;
   full_name: string;
+  email?: string;
 }
 
 interface DepartmentOption {
@@ -146,6 +147,8 @@ export function LatecomerPage({ userId, role }: LatecomerPageProps) {
 
   // Form state
   const [selectedStudent, setSelectedStudent] = useState('');
+  const [studentSearch, setStudentSearch] = useState('');
+  const [showStudentOptions, setShowStudentOptions] = useState(false);
   const [reason, setReason] = useState('');
   const [notes, setNotes] = useState('');
 
@@ -161,6 +164,17 @@ export function LatecomerPage({ userId, role }: LatecomerPageProps) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [actionId, setActionId] = useState<string | null>(null);
+
+  const filteredStudents = useMemo(() => {
+    const term = studentSearch.trim().toLowerCase();
+    return students
+      .filter((student) =>
+        !term ||
+        student.full_name.toLowerCase().includes(term) ||
+        student.email?.toLowerCase().includes(term)
+      )
+      .slice(0, 50);
+  }, [students, studentSearch]);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -184,8 +198,9 @@ export function LatecomerPage({ userId, role }: LatecomerPageProps) {
         const [studentsRes, deptsRes] = await Promise.all([
           api
             .from('profiles')
-            .select('id, full_name')
+            .select('id, full_name, email')
             .eq('role', 'student')
+            .eq('is_active', true)
             .order('full_name'),
           api
             .from('departments')
@@ -267,6 +282,7 @@ export function LatecomerPage({ userId, role }: LatecomerPageProps) {
         notes: notes.trim() || undefined,
       });
       setSelectedStudent('');
+      setStudentSearch('');
       setReason('');
       setNotes('');
       toast('Late arrival recorded successfully.', 'success');
@@ -397,22 +413,61 @@ export function LatecomerPage({ userId, role }: LatecomerPageProps) {
           </p>
 
           <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
-            <label className="text-sm font-medium text-slate-700">
-              Student
-              <select
-                value={selectedStudent}
-                onChange={(e) => setSelectedStudent(e.target.value)}
-                required
-                className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 font-normal outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
-              >
-                <option value="">Select a student</option>
-                {students.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.full_name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div className="relative text-sm font-medium text-slate-700">
+              <label htmlFor="latecomer-student-search">Student</label>
+              <div className="relative mt-1.5">
+                <input
+                  id="latecomer-student-search"
+                  type="text"
+                  role="combobox"
+                  aria-autocomplete="list"
+                  aria-expanded={showStudentOptions}
+                  aria-controls="latecomer-student-options"
+                  autoComplete="off"
+                  value={studentSearch}
+                  onFocus={() => setShowStudentOptions(true)}
+                  onBlur={() => window.setTimeout(() => setShowStudentOptions(false), 120)}
+                  onChange={(event) => {
+                    setStudentSearch(event.target.value);
+                    setSelectedStudent('');
+                    setShowStudentOptions(true);
+                  }}
+                  placeholder="Search students by name or email"
+                  required={!selectedStudent}
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 font-normal outline-none placeholder:text-slate-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
+                />
+                {showStudentOptions && (
+                  <div
+                    id="latecomer-student-options"
+                    role="listbox"
+                    className="absolute left-0 right-0 top-full z-30 mt-1 max-h-60 overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 shadow-lg"
+                  >
+                    {filteredStudents.length ? filteredStudents.map((student) => (
+                      <button
+                        key={student.id}
+                        type="button"
+                        role="option"
+                        aria-selected={selectedStudent === student.id}
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={() => {
+                          setSelectedStudent(student.id);
+                          setStudentSearch(student.full_name);
+                          setShowStudentOptions(false);
+                        }}
+                        className="flex w-full flex-col px-3 py-2 text-left font-normal hover:bg-brand-50 focus:bg-brand-50 focus:outline-none"
+                      >
+                        <span className="text-slate-800">{student.full_name}</span>
+                        {student.email && <span className="text-xs text-slate-500">{student.email}</span>}
+                      </button>
+                    )) : (
+                      <p className="px-3 py-2 font-normal text-slate-500">
+                        No matching active students found.
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
 
             <label className="text-sm font-medium text-slate-700">
               Reason

@@ -13,6 +13,25 @@ async function request(path: string, init: RequestInit = {}) {
   if (!response.ok) { const error: any = new Error(body.error || body.message || `Request failed (${response.status})`); error.status = response.status; error.context = { json: async () => body }; throw error; }
   return body;
 }
+async function subscribeNotifications(onNotification: (item: any) => void, signal: AbortSignal) {
+  const response = await fetch(`${API_URL}/notifications/stream`, { headers: { Authorization: `Bearer ${token()}` }, signal });
+  if (!response.ok || !response.body) throw new Error('Live notification stream is unavailable.');
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  while (!signal.aborted) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const frames = buffer.split('\n\n');
+    buffer = frames.pop() || '';
+    for (const frame of frames) {
+      const data = frame.split('\n').find((line) => line.startsWith('data:'))?.slice(5).trim();
+      if (data) { try { onNotification(JSON.parse(data)); } catch { /* ignore malformed notification frames */ } }
+    }
+  }
+  reader.releaseLock();
+}
 const errorResult = (error: any) => ({ data: null, error: error ? { message: error.message, code: error.status ? String(error.status) : 'API_ERROR', context: error.context } : null });
 
 class Query {
@@ -47,18 +66,50 @@ class Query {
 }
 
 const auth = {
-  async signUp({email,password,options}:any){try{const r=await request('/auth/signup',{method:'POST',body:JSON.stringify({email,password,name:options?.data?.full_name,department_id:options?.data?.department_id})});saveSession(r.session);notify('SIGNED_IN',r.session);return {data:{user:r.user,session:r.session},error:null};}catch(e){return errorResult(e);}},
+  async signUp({email,password,options}:any){try{const r=await request('/auth/signup',{method:'POST',body:JSON.stringify({email,password,name:options?.data?.full_name,department_id:options?.data?.department_id,register_number:options?.data?.register_number,academic_year:options?.data?.academic_year,section:options?.data?.section})});saveSession(r.session);notify('SIGNED_IN',r.session);return {data:{user:r.user,session:r.session},error:null};}catch(e){return errorResult(e);}},
   async signInWithPassword({email,password}:any){try{const r=await request('/auth/login',{method:'POST',body:JSON.stringify({email,password})});saveSession(r.session);localStorage.setItem(USER_KEY,JSON.stringify(r.user));notify('SIGNED_IN',r.session);return {data:{user:r.user,session:r.session},error:null};}catch(e){return errorResult(e);}},
   async getDepartments(){try{return await request('/auth/departments');}catch(e){throw e;}},
   async signOut(){clearSession();notify('SIGNED_OUT',null);return {error:null};},
   async getUser(){try{if(!token())return {data:{user:null},error:null};const r=await request('/auth/me');return {data:{user:{id:r.user.id,email:r.user.email,user_metadata:{full_name:r.user.full_name}}},error:null};}catch(e:any){if(e.status===401){clearSession();return {data:{user:null},error:null};}return {data:{user:null},error:e};}},
   async getSession(){if(!token())return {data:{session:null},error:null};return {data:{session:{access_token:token()}},error:null};},
-  onAuthStateChange(callback:(event:string,session:any)=>void){listeners.add(callback);queueMicrotask(()=>callback(token()?'INITIAL_SESSION':'SIGNED_OUT',token()?{access_token:token()}:null));return {data:{subscription:{unsubscribe:()=>listeners.delete(callback)}}};}
+  onAuthStateChange(callback:(event:string,session:any)=>void){
+    listeners.add(callback);
+    const handleStorage=(event:StorageEvent)=>{
+      if(event.key!==TOKEN_KEY)return;
+      callback(event.newValue?'SIGNED_IN':'SIGNED_OUT',event.newValue?{access_token:event.newValue}:null);
+    };
+    window.addEventListener('storage',handleStorage);
+    queueMicrotask(()=>callback(token()?'INITIAL_SESSION':'SIGNED_OUT',token()?{access_token:token()}:null));
+    return {data:{subscription:{unsubscribe:()=>{listeners.delete(callback);window.removeEventListener('storage',handleStorage);}}}};
+  },
 };
 const listeners=new Set<(event:string,session:any)=>void>();
 function notify(event:string,session:any){listeners.forEach(fn=>fn(event,session));}
 
 const api:any={
+  library:{
+    get:async(path:string)=>request(`/library${path}`),
+    post:async(path:string,body:any={})=>request(`/library${path}`,{method:'POST',body:JSON.stringify(body)}),
+    patch:async(path:string,body:any={})=>request(`/library${path}`,{method:'PATCH',body:JSON.stringify(body)}),
+    delete:async(path:string)=>request(`/library${path}`,{method:'DELETE'}),
+  },
+  serviceFeedback:{
+    get:async()=>request('/service-feedback'),
+    post:async(body:any={})=>request('/service-feedback',{method:'POST',body:JSON.stringify(body)}),
+    patch:async(id:string,body:any={})=>request(`/service-feedback/${encodeURIComponent(id)}`,{method:'PATCH',body:JSON.stringify(body)}),
+  },
+  academics:{
+    get:async(path:string)=>request(`/academics${path}`),
+    post:async(path:string,body:any={})=>request(`/academics${path}`,{method:'POST',body:JSON.stringify(body)}),
+    patch:async(path:string,body:any={})=>request(`/academics${path}`,{method:'PATCH',body:JSON.stringify(body)}),
+    delete:async(path:string)=>request(`/academics${path}`,{method:'DELETE'}),
+  },
+  subscribeNotifications,
+  medical:{
+    get:async(path:string)=>request(`/medical${path}`),
+    post:async(path:string,body:any={})=>request(`/medical${path}`,{method:'POST',body:JSON.stringify(body)}),
+    patch:async(path:string,body:any={})=>request(`/medical${path}`,{method:'PATCH',body:JSON.stringify(body)}),
+  },
   from:(table:string)=>new Query(table), auth,
   rpc:async(name:string,args:any={})=>{try{const r=await request(`/rpc/${name}`,{method:'POST',body:JSON.stringify(args)});return {data:r.data,error:null};}catch(e){return errorResult(e);}},
   functions:{invoke:async(name:string,{body}:any={})=>{try{const r=await request(`/functions/${name}`,{method:'POST',body:JSON.stringify(body||{})});return {data:r.data,error:null};}catch(e){return errorResult(e);}}},

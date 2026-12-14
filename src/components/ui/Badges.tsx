@@ -84,6 +84,8 @@ export function RoleBadge({ role }: { role: Role }) {
     security:          'bg-orange-100 text-orange-700',
     maintenance:       'bg-amber-100 text-amber-700',
     event_coordinator: 'bg-teal-100 text-teal-700',
+    apollo_caretaker:  'bg-rose-100 text-rose-700',
+    librarian:         'bg-violet-100 text-violet-700',
   };
   return (
     <span className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-medium ${ROLE_COLOURS[role]}`}>

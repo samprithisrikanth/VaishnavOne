@@ -22,6 +22,7 @@ export interface CampusEvent {
   title: string;
   category: EventCategory;
   description: string;
+  chief_guest?: string;
   event_date: string;
   start_time: string;
   end_time: string;
@@ -49,6 +50,8 @@ export interface CreateEventInput {
   title: string;
   category: EventCategory;
   description: string;
+  chief_guest?: string;
+  objectives?: string[];
   event_date: string;
   start_time: string;
   end_time: string;
@@ -121,6 +124,8 @@ export interface EventTeam {
   id: string;
   event_id: string;
   team_name: string;
+  join_code: string;
+  registration_id?: string;
   created_by: string;
   created_at: string;
   member_count: number;

@@ -3,15 +3,13 @@ import {
   Users,
   Plus,
   Loader2,
-  UserCheck,
   Crown,
-  Search,
   Copy,
   CheckCircle2,
+  UserCheck,
 } from 'lucide-react';
 import {
   createEventTeam,
-  getEventTeams,
   getMyEventTeam,
   joinEventTeam,
 } from '@/lib/events';
@@ -22,20 +20,19 @@ interface EventTeamRegistrationProps {
   onRegistered: (registrationId: string) => void;
 }
 
-type TeamView = 'my_team' | 'browse' | 'create';
+type TeamView = 'my_team' | 'join' | 'create';
 
 export function EventTeamRegistration({
   event,
   onRegistered,
 }: EventTeamRegistrationProps) {
-  const [view, setView] = useState<TeamView>('my_team');
+  const [view, setView] = useState<TeamView>('join');
   const [myTeam, setMyTeam] = useState<EventTeam | null>(null);
-  const [teams, setTeams] = useState<EventTeam[]>([]);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
-  const [teamSearch, setTeamSearch] = useState('');
+  const [teamCode, setTeamCode] = useState('');
   const [newTeamName, setNewTeamName] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
@@ -48,14 +45,10 @@ export function EventTeamRegistration({
     setError('');
 
     try {
-      const [currentTeam, allTeams] = await Promise.all([
-        getMyEventTeam(event.id),
-        getEventTeams(event.id),
-      ]);
+      const currentTeam = await getMyEventTeam(event.id);
       setMyTeam(currentTeam);
-      setTeams(allTeams);
       if (currentTeam) setView('my_team');
-      else setView('browse');
+      else setView('join');
     } catch (err) {
       setError(
         err instanceof Error ? err.message : 'Unable to load team data.'
@@ -81,17 +74,10 @@ export function EventTeamRegistration({
         team_name: newTeamName.trim(),
       });
       setMyTeam(team);
-      setSuccess(
-        `Team "${team.team_name}" created! Share your team ID with teammates.`
-      );
+      setNewTeamName('');
+      setSuccess(`Team "${team.team_name}" created. Share invite code ${team.join_code} with teammates.`);
       setView('my_team');
-      await loadData();
-
-      // The create_event_team RPC returns the registration_id in team.id context
-      // Notify parent if the registration was auto-created
-      if (team.id) {
-        onRegistered(team.id);
-      }
+      if (team.registration_id) onRegistered(team.registration_id);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : 'Unable to create team.'
@@ -101,13 +87,18 @@ export function EventTeamRegistration({
     }
   }
 
-  async function handleJoinTeam(teamId: string) {
+  async function handleJoinTeam() {
+    if (!teamCode.trim()) {
+      setError('Enter the team invite code shared by the team leader.');
+      return;
+    }
     setActionLoading(true);
     setError('');
     setSuccess('');
 
     try {
-      const registrationId = await joinEventTeam(teamId);
+      const registrationId = await joinEventTeam(event.id, teamCode);
+      setTeamCode('');
       setSuccess('You have joined the team successfully!');
       await loadData();
       onRegistered(registrationId);
@@ -129,11 +120,6 @@ export function EventTeamRegistration({
       // Clipboard API not available; silently ignore
     }
   }
-
-  const filteredTeams = teams.filter(
-    (t) =>
-      t.team_name.toLowerCase().includes(teamSearch.toLowerCase())
-  );
 
   const minSize = event.min_team_size ?? 2;
   const maxSize = event.max_team_size ?? 5;
@@ -174,7 +160,7 @@ export function EventTeamRegistration({
       {!myTeam && (
         <div className="flex gap-2 border-b border-slate-100 pb-2">
           {[
-            { id: 'browse' as TeamView, label: 'Browse Teams' },
+            { id: 'join' as TeamView, label: 'Join with Code' },
             { id: 'create' as TeamView, label: 'Create a Team' },
           ].map((tab) => (
             <button
@@ -207,14 +193,14 @@ export function EventTeamRegistration({
             </h4>
             <div className="mt-1 flex items-center gap-2">
               <span className="text-xs text-slate-500">
-                Team ID: {myTeam.id.slice(0, 8)}...
+                Invite code: <span className="font-mono font-semibold tracking-wider text-violet-800">{myTeam.join_code}</span>
               </span>
               <button
                 type="button"
-                onClick={() => void copyTeamId(myTeam.id)}
+                onClick={() => void copyTeamId(myTeam.join_code)}
                 className="inline-flex items-center gap-1 text-xs text-brand-600 hover:text-brand-700"
               >
-                {copiedId === myTeam.id ? (
+                {copiedId === myTeam.join_code ? (
                   <>
                     <CheckCircle2 className="h-3 w-3" />
                     Copied!
@@ -222,7 +208,7 @@ export function EventTeamRegistration({
                 ) : (
                   <>
                     <Copy className="h-3 w-3" />
-                    Copy ID
+                    Copy code
                   </>
                 )}
               </button>
@@ -255,7 +241,7 @@ export function EventTeamRegistration({
             ))}
             {myTeam.member_count < minSize && (
               <p className="mt-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-700">
-                Share your Team ID with {minSize - myTeam.member_count} more
+                Share your invite code with {minSize - myTeam.member_count} more
                 member{minSize - myTeam.member_count > 1 ? 's' : ''} to meet
                 the minimum team size.
               </p>
@@ -264,81 +250,24 @@ export function EventTeamRegistration({
         </div>
       )}
 
-      {/* Browse teams */}
-      {!myTeam && view === 'browse' && (
+      {/* Join with invite code */}
+      {!myTeam && view === 'join' && (
         <div className="space-y-4">
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              value={teamSearch}
-              onChange={(e) => setTeamSearch(e.target.value)}
-              placeholder="Search teams..."
-              className="input pl-9"
-            />
-          </div>
-
-          {filteredTeams.length === 0 ? (
-            <div className="flex flex-col items-center gap-3 py-8 text-center">
-              <Users className="h-9 w-9 text-slate-300" />
-              <p className="text-sm text-slate-500">
-                {teamSearch
-                  ? 'No teams match your search.'
-                  : 'No teams yet. Create the first one!'}
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {filteredTeams.map((team) => {
-                const full = team.member_count >= maxSize;
-                return (
-                  <div
-                    key={team.id}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-4"
-                  >
-                    <div>
-                      <p className="font-semibold text-slate-900">
-                        {team.team_name}
-                      </p>
-                      <p className="mt-0.5 text-xs text-slate-500">
-                        {team.member_count}/{maxSize} members
-                        {full && (
-                          <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-slate-500">
-                            Full
-                          </span>
-                        )}
-                      </p>
-                      <div className="mt-2 flex gap-1">
-                        {team.members.slice(0, 5).map((m) => (
-                          <div
-                            key={m.student_id}
-                            title={m.student_name}
-                            className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-100 text-[10px] font-bold text-brand-700 ring-1 ring-white"
-                          >
-                            {m.student_name.charAt(0).toUpperCase()}
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => void handleJoinTeam(team.id)}
-                      disabled={full || actionLoading}
-                      className="btn-primary shrink-0 text-sm"
-                    >
-                      {actionLoading ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      ) : (
-                        <UserCheck className="h-4 w-4" />
-                      )}
-                      Join
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          )}
+          <p className="text-sm text-slate-600">Ask the team leader for their invite code, then enter it below to join.</p>
+          <label className="label">Team invite code</label>
+          <input
+            type="text"
+            value={teamCode}
+            onChange={(e) => setTeamCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8))}
+            placeholder="e.g. A1B2C3D4"
+            className="input font-mono uppercase tracking-widest"
+            maxLength={8}
+            autoComplete="off"
+          />
+          <button type="button" onClick={() => void handleJoinTeam()} disabled={teamCode.length !== 8 || actionLoading} className="btn-primary">
+            {actionLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserCheck className="h-4 w-4" />}
+            Join Team
+          </button>
         </div>
       )}
 
@@ -362,8 +291,7 @@ export function EventTeamRegistration({
             <ul className="mt-1 list-inside list-disc space-y-1 text-xs">
               <li>You become the team leader.</li>
               <li>
-                Share your Team ID with teammates so they can join from "Browse
-                Teams".
+                Share your 8-character invite code with teammates so they can join this event team.
               </li>
               <li>
                 You need at least {minSize} members (including yourself) to

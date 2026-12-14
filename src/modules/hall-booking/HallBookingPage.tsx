@@ -1,7 +1,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
-import { CalendarDays, Clock, MapPin, Users, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { CalendarDays, Clock, MapPin, Users, AlertCircle, CheckCircle2, Pencil } from 'lucide-react';
 import type { Role } from '@/types';
 import { api } from '@/lib/api';
 import { canAccessModule } from '@/lib/permissions';
@@ -30,6 +30,7 @@ interface Booking {
   status: 'pending' | 'approved' | 'rejected' | 'cancelled';
   reviewed_at: string | null;
   review_comment: string | null;
+  requester_name?: string;
 }
 
 interface Props {
@@ -53,6 +54,7 @@ function formatTime(value: string) {
 export function HallBookingPage({ userId, role }: Props) {
   const [halls, setHalls] = useState<Hall[]>([]);
   const [bookings, setBookings] = useState<Booking[]>([]);
+  const [requesterNames, setRequesterNames] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
 
@@ -66,6 +68,7 @@ export function HallBookingPage({ userId, role }: Props) {
 
   const [hallId, setHallId] = useState('');
   const [eventName, setEventName] = useState('');
+  const [chiefGuest, setChiefGuest] = useState('');
   const [purpose, setPurpose] = useState('');
   const [bookingDate, setBookingDate] = useState('');
   const [startTime, setStartTime] = useState('');
@@ -73,6 +76,13 @@ export function HallBookingPage({ userId, role }: Props) {
   const [participants, setParticipants] = useState('');
   const [availability, setAvailability] = useState<Record<string, {available:boolean;pendingConflict:boolean}>>({});
   const [checkingAvailability, setCheckingAvailability] = useState(false);
+  const [showAddHall, setShowAddHall] = useState(false);
+  const [newHallName, setNewHallName] = useState('');
+  const [newHallLocation, setNewHallLocation] = useState('');
+  const [newHallCapacity, setNewHallCapacity] = useState('');
+  const [newHallFacilities, setNewHallFacilities] = useState('');
+  const [savingHall, setSavingHall] = useState(false);
+  const [editingHall, setEditingHall] = useState<Hall | null>(null);
 
   const isAdmin = role === 'campus_admin' || role === 'super_admin';
 
@@ -82,7 +92,7 @@ export function HallBookingPage({ userId, role }: Props) {
     'create'
   );
 
-  const canViewOwnBookings = canRequestBooking;
+  const canViewBookings = canAccessModule(role, 'hall-booking', 'view');
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -95,10 +105,10 @@ export function HallBookingPage({ userId, role }: Props) {
         .order('name');
 
       if (hallError) throw hallError;
-
       setHalls((hallData ?? []) as Hall[]);
 
-      if (isAdmin || canViewOwnBookings) {
+      let loadedBookings: Booking[] = [];
+      if (canViewBookings) {
         const { data: bookingData, error: bookingError } =
           await api
             .from('hall_bookings')
@@ -109,9 +119,39 @@ export function HallBookingPage({ userId, role }: Props) {
 
         if (bookingError) throw bookingError;
 
-        setBookings((bookingData ?? []) as Booking[]);
+        loadedBookings = (bookingData ?? []) as Booking[];
+        if (isAdmin && loadedBookings.length > 0) {
+          const requesterIds = [...new Set(loadedBookings.map((booking) => booking.requested_by).filter(Boolean))];
+          const { data: requesterData, error: requesterError } = await api
+            .from('profiles')
+            .select('id, full_name')
+            .in('id', requesterIds);
+          if (requesterError) throw requesterError;
+          setRequesterNames(Object.fromEntries(
+            (requesterData ?? []).map((profile: { id: string; full_name: string }) => [profile.id, profile.full_name])
+          ));
+        } else {
+          setRequesterNames({});
+        }
+        setBookings(loadedBookings);
       } else {
         setBookings([]);
+      }
+
+      if (role === 'student') {
+        const bookedHallIds = [...new Set(loadedBookings.map((booking) => booking.hall_id))];
+        if (!bookedHallIds.length) {
+          setHalls([]);
+        } else {
+          const { data: hallData, error: hallError } = await api
+            .from('campus_halls')
+            .select('id, name, location, capacity, facilities, is_active')
+            .in('id', bookedHallIds)
+            .eq('is_active', true)
+            .order('name');
+          if (hallError) throw hallError;
+          setHalls((hallData ?? []) as Hall[]);
+        }
       }
     } catch (err) {
       console.error('Hall Booking load error:', err);
@@ -119,7 +159,7 @@ export function HallBookingPage({ userId, role }: Props) {
     } finally {
       setLoading(false);
     }
-  }, [isAdmin, canViewOwnBookings]);
+  }, [canViewBookings, isAdmin, role]);
 
   useEffect(() => {
     void loadData();
@@ -137,6 +177,55 @@ export function HallBookingPage({ userId, role }: Props) {
       setAvailability(Object.fromEntries((body.data || []).map((h:any) => [h.id, {available:h.available,pendingConflict:h.pendingConflict}])));
     } catch (e) { toast(e instanceof Error ? e.message : 'Availability check failed.', 'error'); }
     finally { setCheckingAvailability(false); }
+  }
+
+  function openAddHall() {
+    setEditingHall(null);
+    setNewHallName('');
+    setNewHallLocation('');
+    setNewHallCapacity('');
+    setNewHallFacilities('');
+    setShowAddHall(true);
+  }
+
+  function openEditHall(hall: Hall) {
+    setEditingHall(hall);
+    setNewHallName(hall.name);
+    setNewHallLocation(hall.location);
+    setNewHallCapacity(String(hall.capacity));
+    setNewHallFacilities((hall.facilities ?? []).join(', '));
+    setShowAddHall(true);
+  }
+
+  async function saveHall(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!isAdmin) return;
+    setSavingHall(true);
+    try {
+      const hallDetails = {
+        name: newHallName.trim(),
+        location: newHallLocation.trim(),
+        capacity: Number(newHallCapacity),
+        facilities: newHallFacilities.split(',').map((item) => item.trim()).filter(Boolean),
+      };
+      const result = editingHall
+        ? await api.from('campus_halls').update(hallDetails).eq('id', editingHall.id)
+        : await api.from('campus_halls').insert({ ...hallDetails, is_active: true });
+      const { error } = result;
+      if (error) throw error;
+      toast(editingHall ? 'Hall details updated.' : 'Hall added to the available halls list.', 'success');
+      setShowAddHall(false);
+      setEditingHall(null);
+      setNewHallName('');
+      setNewHallLocation('');
+      setNewHallCapacity('');
+      setNewHallFacilities('');
+      await loadData();
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Unable to add this hall.', 'error');
+    } finally {
+      setSavingHall(false);
+    }
   }
 
   async function submitBooking(e: FormEvent<HTMLFormElement>) {
@@ -193,20 +282,27 @@ export function HallBookingPage({ userId, role }: Props) {
           hall_id: hallId,
           requested_by: userId,
           event_name: eventName.trim(),
+          chief_guest: chiefGuest.trim(),
           purpose: purpose.trim(),
           booking_date: bookingDate,
           start_time: startTime,
           end_time: endTime,
           participants: participantCount,
-          status: 'pending',
+          status: isAdmin ? 'approved' : 'pending',
         });
 
       if (insertError) throw insertError;
 
-      toast('Booking request submitted successfully.', 'success');
+      toast(
+        isAdmin
+          ? 'Hall booking confirmed successfully.'
+          : 'Booking request submitted successfully.',
+        'success'
+      );
 
       setHallId('');
       setEventName('');
+      setChiefGuest('');
       setPurpose('');
       setBookingDate('');
       setStartTime('');
@@ -290,7 +386,13 @@ export function HallBookingPage({ userId, role }: Props) {
       {/* Page header */}
       <div className="border-l-4 border-brand-500 pl-4">
         <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Hall Booking</h1>
-        <p className="mt-1 text-sm text-slate-500">Browse campus halls and manage booking requests.</p>
+        <p className="mt-1 text-sm text-slate-500">
+          {role === 'student'
+            ? 'See what is happening in campus halls.'
+            : isAdmin
+              ? 'Manage campus halls and review booking requests.'
+              : 'Submit hall booking requests and track their status.'}
+        </p>
       </div>
 
       {/* Stat cards */}
@@ -323,76 +425,53 @@ export function HallBookingPage({ userId, role }: Props) {
         </div>
       )}
 
-      {/* Available halls */}
-      <section className="card p-5">
-        <h2 className="text-base font-semibold text-slate-900 mb-4">Available Halls</h2>
+      {/* Hall directory and hall management are restricted to administrators. */}
+      {isAdmin && <section className="card border-violet-200 bg-violet-50/60 p-5">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-base font-semibold text-slate-900">Available Halls</h2>
+          {isAdmin && (
+            <button type="button" onClick={openAddHall} className="rounded-lg bg-violet-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-violet-800">
+              + Add Hall
+            </button>
+          )}
+        </div>
 
         {halls.length === 0 ? (
-          <p className="py-8 text-center text-slate-500 text-sm">No active halls are configured.</p>
+          <p className="py-6 text-center text-slate-500 text-sm">No active halls are configured.</p>
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2">
+          <ul className="divide-y divide-violet-100 overflow-hidden rounded-xl border border-violet-100 bg-white">
             {halls.map((hall) => (
-              <article
-                key={hall.id}
-                className={`rounded-xl border p-4 transition-all duration-200 ${
-                  hallId === hall.id
-                    ? 'border-brand-400 bg-brand-50 shadow-sm'
-                    : 'border-slate-200 bg-white hover:border-brand-200 hover:shadow-sm'
-                }`}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <h3 className="font-semibold text-slate-900">{hall.name}</h3>
-                  {hallId === hall.id && (
-                    <span className="shrink-0 rounded-full bg-brand-600 px-2 py-0.5 text-[10px] font-semibold text-white">
-                      Selected
-                    </span>
-                  )}
+              <li key={hall.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 transition hover:bg-violet-50">
+                <div className="min-w-0">
+                  <span className="block font-medium text-violet-950">{hall.name}</span>
+                  <span className="mt-0.5 block text-sm text-slate-500">{hall.location} · Capacity {hall.capacity}</span>
                 </div>
-
-                <div className="mt-2 space-y-1">
-                  <p className="flex items-center gap-1.5 text-sm text-slate-500">
-                    <MapPin className="h-3.5 w-3.5" /> {hall.location}
-                  </p>
-                  <p className="flex items-center gap-1.5 text-sm text-slate-500">
-                    <Users className="h-3.5 w-3.5" /> Capacity: <span className="font-medium text-slate-700">{hall.capacity}</span>
-                  </p>
-                </div>
-
-                {hall.facilities && hall.facilities.length > 0 && (
-                  <div className="mt-3 flex flex-wrap gap-1.5">
-                    {hall.facilities.map((f: string) => (
-                      <span key={f} className="rounded-md bg-slate-100 px-2 py-0.5 text-xs text-slate-600">{f}</span>
-                    ))}
-                  </div>
-                )}
-
-                {canRequestBooking && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setHallId(hall.id);
-                      document.getElementById('hall-booking-form')?.scrollIntoView({ behavior: 'smooth' });
-                    }}
-                    className={`mt-4 w-full rounded-lg px-4 py-2 text-sm font-medium transition ${
-                      hallId === hall.id
-                        ? 'bg-brand-600 text-white'
-                        : 'border border-brand-200 text-brand-700 hover:bg-brand-50'
-                    }`}
-                  >
-                    {hallId === hall.id ? '✓ Selected' : 'Select this hall'}
+                {isAdmin ? (
+                  <button type="button" onClick={() => openEditHall(hall)} className="inline-flex items-center gap-1.5 rounded-lg border border-violet-200 bg-white px-3 py-1.5 text-sm font-medium text-violet-800 transition hover:bg-violet-100">
+                    <Pencil className="h-3.5 w-3.5" /> Edit
                   </button>
-                )}
-              </article>
+                ) : canRequestBooking ? (
+                  <button type="button" onClick={() => { setHallId(hall.id); document.getElementById('hall-booking-form')?.scrollIntoView({ behavior: 'smooth' }); }} className={`rounded-lg px-3 py-1.5 text-sm font-medium transition ${hallId === hall.id ? 'bg-violet-700 text-white' : 'border border-violet-200 bg-white text-violet-800 hover:bg-violet-100'}`}>
+                    {hallId === hall.id ? 'Selected' : 'Select hall'}
+                  </button>
+                ) : null}
+              </li>
             ))}
-          </div>
+          </ul>
         )}
-      </section>
+      </section>}
 
       {/* Booking form */}
       {canRequestBooking && (
         <section id="hall-booking-form" className="card p-5">
-          <h2 className="text-base font-semibold text-slate-900 mb-1">New Booking Request</h2>
-          <p className="text-sm text-slate-500 mb-5">Fill in the details to request a hall booking.</p>
+          <h2 className="text-base font-semibold text-slate-900 mb-1">
+            {isAdmin ? 'Reserve a Hall' : 'New Booking Request'}
+          </h2>
+          <p className="text-sm text-slate-500 mb-5">
+            {isAdmin
+              ? 'Choose a hall and enter the event details to confirm your reservation.'
+              : 'Fill in the details to request a hall booking.'}
+          </p>
 
           <form onSubmit={submitBooking} className="grid gap-4 sm:grid-cols-2">
             <Field label="Hall *">
@@ -405,7 +484,7 @@ export function HallBookingPage({ userId, role }: Props) {
                 <option value="">Select a hall</option>
                 {halls.map((hall) => (
                   <option key={hall.id} value={hall.id}>
-                    {hall.name} — Capacity {hall.capacity}
+                    {hall.name}
                   </option>
                 ))}
               </select>
@@ -419,6 +498,16 @@ export function HallBookingPage({ userId, role }: Props) {
                 className="input"
                 placeholder="e.g. Technical Workshop"
                 maxLength={150}
+              />
+            </Field>
+
+            <Field label="Chief Guest (optional)">
+              <input
+                value={chiefGuest}
+                onChange={(e) => setChiefGuest(e.target.value)}
+                className="input"
+                placeholder="Guest name, if confirmed"
+                maxLength={180}
               />
             </Field>
 
@@ -466,8 +555,8 @@ export function HallBookingPage({ userId, role }: Props) {
               />
             </Field>
             <div className="md:col-span-2">
-              <button type="button" onClick={() => void checkAvailability()} disabled={checkingAvailability} className="rounded-lg border border-brand-200 px-3 py-2 text-xs font-medium text-brand-700 disabled:opacity-50">{checkingAvailability ? 'Checking availability…' : 'Check hall availability'}</button>
-              {Object.keys(availability).length > 0 && <div className="mt-2 grid gap-1 sm:grid-cols-2">{halls.map(h => <p key={h.id} className="text-xs">{h.name}: <span className={availability[h.id]?.available ? 'text-emerald-700' : 'text-rose-700'}>{availability[h.id]?.available ? (availability[h.id]?.pendingConflict ? 'No approved booking (pending request exists)' : 'Available') : 'Booked'}</span></p>)}</div>}
+                  <button type="button" onClick={() => void checkAvailability()} disabled={checkingAvailability} className="rounded-lg border border-brand-200 px-3 py-2 text-xs font-medium text-brand-700 disabled:opacity-50">{checkingAvailability ? 'Checking availability…' : 'Check hall availability'}</button>
+              {Object.keys(availability).length > 0 && <div className="mt-2 grid gap-1 sm:grid-cols-2">{halls.map(h => <p key={h.id} className="text-xs">{h.name}: <span className={availability[h.id]?.available ? 'text-emerald-700' : 'text-rose-700'}>{availability[h.id]?.available ? (availability[h.id]?.pendingConflict ? 'Available (pending request)' : 'Available') : 'Booked'}</span></p>)}</div>}
             </div>
 
             <div className="sm:col-span-2">
@@ -493,10 +582,10 @@ export function HallBookingPage({ userId, role }: Props) {
                 {submitting ? (
                   <>
                     <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                    Submitting...
+                    {isAdmin ? 'Confirming reservation…' : 'Submitting...'}
                   </>
                 ) : (
-                  'Submit Booking Request'
+                  isAdmin ? 'Confirm Hall Reservation' : 'Submit Booking Request'
                 )}
               </button>
             </div>
@@ -505,24 +594,50 @@ export function HallBookingPage({ userId, role }: Props) {
       )}
 
       {/* Booking history */}
-      {(canViewOwnBookings || isAdmin) && (
+      {canViewBookings && (
         <section className="card p-5">
           <h2 className="text-base font-semibold text-slate-900 mb-4">
-            {isAdmin ? 'All Booking Requests' : 'My Booking Requests'}
+            {role === 'student'
+              ? 'Booked Halls'
+              : isAdmin
+                ? 'Hall Bookings'
+                : 'My Booking Requests'}
           </h2>
 
           {bookings.length === 0 ? (
             <div className="flex flex-col items-center py-12 text-center">
               <CalendarDays className="mb-3 h-10 w-10 text-slate-300" />
-              <p className="text-slate-500 text-sm">No booking requests found.</p>
+              <p className="text-slate-500 text-sm">
+                {role === 'student'
+                  ? 'No hall bookings to show right now.'
+                  : 'No booking requests found.'}
+              </p>
             </div>
           ) : (
-            <div className="space-y-3">
+            <div className={role === 'student' ? 'grid gap-4 sm:grid-cols-2 xl:grid-cols-3' : 'space-y-3'}>
               {bookings.map((booking) => (
                 <article
                   key={booking.id}
-                  className="rounded-xl border border-slate-200 p-4 hover:border-brand-200 transition-colors"
+                  className={role === 'student'
+                    ? 'rounded-xl border border-violet-200 bg-violet-50/70 p-4 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-violet-300 hover:bg-violet-50 hover:shadow-md'
+                    : isAdmin
+                      ? 'rounded-xl border border-violet-200 bg-violet-50/40 p-4 shadow-sm transition hover:border-violet-300 hover:bg-violet-50'
+                      : 'rounded-xl border border-slate-200 p-4 hover:border-brand-200 transition-colors'}
                 >
+                  {role === 'student' ? (
+                    <div className="flex h-full flex-col">
+                      <h3 className="text-sm font-semibold text-violet-900">{hallName(booking.hall_id)}</h3>
+                      <p className="mt-1 text-base font-medium text-slate-900">{booking.event_name}</p>
+                      <p className="mt-2 line-clamp-2 text-sm leading-5 text-slate-600">{booking.purpose}</p>
+                      <div className="mt-auto pt-4">
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-white/80 px-2.5 py-1 text-xs font-medium text-violet-700">
+                          <Clock className="h-3.5 w-3.5" />
+                          {formatTime(booking.start_time)} – {formatTime(booking.end_time)}
+                        </span>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <h3 className="font-semibold text-slate-900">{booking.event_name}</h3>
@@ -550,6 +665,13 @@ export function HallBookingPage({ userId, role }: Props) {
                     </span>
                   </div>
 
+                  {isAdmin && (
+                    <p className="mt-3 text-sm text-slate-600">
+                      <span className="font-medium text-slate-700">Submitted by</span>{' '}
+                      {requesterNames[booking.requested_by] || 'Campus user'}
+                    </p>
+                  )}
+
                   <p className="mt-2 text-sm text-slate-600">{booking.purpose}</p>
 
                   {booking.review_comment && (
@@ -575,6 +697,8 @@ export function HallBookingPage({ userId, role }: Props) {
                         Reject
                       </button>
                     </div>
+                  )}
+                    </>
                   )}
                 </article>
               ))}
@@ -642,6 +766,34 @@ export function HallBookingPage({ userId, role }: Props) {
             </button>
           </div>
         </div>
+      </Modal>
+
+      <Modal
+        open={showAddHall}
+        title={editingHall ? 'Edit Hall' : 'Add a Hall'}
+        onClose={() => { if (!savingHall) { setShowAddHall(false); setEditingHall(null); } }}
+        size="md"
+      >
+        <form onSubmit={saveHall} className="space-y-4">
+          <Field label="Hall name *">
+            <input required maxLength={120} value={newHallName} onChange={(event) => setNewHallName(event.target.value)} className="input" placeholder="e.g. Main Auditorium" />
+          </Field>
+          <Field label="Location *">
+            <input required maxLength={120} value={newHallLocation} onChange={(event) => setNewHallLocation(event.target.value)} className="input" placeholder="Building and floor" />
+          </Field>
+          <Field label="Capacity *">
+            <input required type="number" min="1" value={newHallCapacity} onChange={(event) => setNewHallCapacity(event.target.value)} className="input" placeholder="Maximum participants" />
+          </Field>
+          <Field label="Facilities (comma separated)">
+            <input value={newHallFacilities} onChange={(event) => setNewHallFacilities(event.target.value)} className="input" placeholder="Projector, Wi-Fi, Audio system" />
+          </Field>
+          <div className="flex justify-end gap-2 pt-2">
+            <button type="button" className="btn-secondary" onClick={() => setShowAddHall(false)} disabled={savingHall}>Cancel</button>
+            <button type="submit" className="rounded-lg bg-violet-700 px-4 py-2 text-sm font-semibold text-white hover:bg-violet-800 disabled:opacity-50" disabled={savingHall}>
+              {savingHall ? 'Saving…' : editingHall ? 'Save Changes' : 'Add Hall'}
+            </button>
+          </div>
+        </form>
       </Modal>
     </div>
   );

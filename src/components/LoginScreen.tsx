@@ -16,6 +16,7 @@ import {
   Flower2,
 } from 'lucide-react';
 import { signIn, signUp } from '@/lib/auth';
+import type { User as AppUser } from '@/types';
 
 type AuthMode = 'login' | 'signup';
 type DepartmentOption = { id: string; name: string; code?: string };
@@ -50,6 +51,7 @@ const demoAccounts = [
   { role: 'Maintenance · CS', email: 'maintenance.cs@demo.vaishnavone.test' },
   { role: 'Maintenance · Bcom', email: 'maintenance.bcom@demo.vaishnavone.test' },
   { role: 'Event Coordinator · CS', email: 'events.cs@demo.vaishnavone.test' },
+  { role: 'Apollo Shine Caretaker', email: 'medical_caretaker@demo.vaishnavone.test' },
 ];
 
 
@@ -59,7 +61,7 @@ const inputBase =
   'h-11 w-full rounded-lg border bg-white pl-10 pr-4 text-sm text-[#30243D] outline-none transition placeholder:text-[#9C92A8] disabled:cursor-not-allowed disabled:opacity-60 ' +
   'border-[#E2DCEB] hover:border-[#B7A6CB] focus:border-[#7650A8] focus:ring-2 focus:ring-[#7650A8]/12';
 
-export function LoginScreen({ onLogin }: { onLogin: () => Promise<void> | void }) {
+export function LoginScreen({ onLogin }: { onLogin: (user?: AppUser) => Promise<void> | void }) {
   const [mode, setMode]               = useState<AuthMode>('login');
   const [name, setName]               = useState('');
   const [email, setEmail]             = useState('');
@@ -70,6 +72,9 @@ export function LoginScreen({ onLogin }: { onLogin: () => Promise<void> | void }
   const [message, setMessage]         = useState('');
   const [departments, setDepartments] = useState<DepartmentOption[]>([]);
   const [departmentId, setDepartmentId] = useState('');
+  const [registerNumber, setRegisterNumber] = useState('');
+  const [academicYear, setAcademicYear] = useState('');
+  const [section, setSection] = useState('');
   const [demoHint, setDemoHint] = useState('');
   const passwordRef = useRef<HTMLInputElement>(null);
   const showDemoAccess = import.meta.env.DEV || import.meta.env.VITE_SHOW_DEMO_ACCESS === 'true';
@@ -106,17 +111,17 @@ export function LoginScreen({ onLogin }: { onLogin: () => Promise<void> | void }
     setLoading(true);
     try {
       if (mode === 'signup') {
-        const data = await signUp(name.trim(), email.trim().toLowerCase(), password, departmentId);
+        const data = await signUp(name.trim(), email.trim().toLowerCase(), password, departmentId, { registerNumber, academicYear, section });
         if (!data.session) {
           setMessage('Account created! Please check your email to confirm before signing in.');
           setMode('login');
           setPassword('');
           return;
         }
-        await onLogin();
+        await onLogin(data.user);
       } else {
-        await signIn(email.trim().toLowerCase(), password);
-        await onLogin();
+        const data = await signIn(email.trim().toLowerCase(), password);
+        await onLogin(data.user);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
@@ -252,33 +257,34 @@ export function LoginScreen({ onLogin }: { onLogin: () => Promise<void> | void }
             {mode === 'login' && showDemoAccess && (
               <section
                 aria-label="Demo account access"
-                className="mb-5 rounded-xl border border-[#E9E1F0] bg-white p-3.5 shadow-sm"
+                className="mb-5 rounded-xl border border-[#DCCAF0] bg-[#F8F3FC] p-3.5 shadow-sm shadow-[#7650A8]/5"
               >
                 <div className="flex items-center justify-between gap-2">
                   <div>
                     <h3 className="text-sm font-semibold text-[#30243D]">Quick demo access</h3>
                     <p className="mt-0.5 text-[11px] text-[#86788F]">Choose a role to fill its demo email.</p>
                   </div>
-                  <span className="rounded-full bg-[#F3EDF8] px-2 py-1 text-[10px] font-semibold text-[#7650A8]">8 roles</span>
+                  <span className="rounded-full bg-[#EEE3F8] px-2.5 py-1 text-[10px] font-semibold text-[#68409A]">{demoAccounts.length} accounts</span>
                 </div>
-                <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  {demoAccounts.map((account) => {
-                    const selected = email === account.email;
-                    return (
-                      <button
-                        key={account.email}
-                        type="button"
-                        disabled={loading}
-                        onClick={() => chooseDemoAccount(account)}
-                        aria-pressed={selected}
-                        title={`${account.role} · ${account.email}`}
-                        className={`min-w-0 rounded-lg border px-2 py-2 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7650A8]/30 disabled:opacity-50 ${selected ? 'border-[#B99CD0] bg-[#F7F1FA] text-[#4D2F75]' : 'border-[#ECE6F1] bg-[#FCFAFD] text-[#463750] hover:border-[#CBB5DD] hover:bg-[#F8F3FB]'}`}
-                      >
-                        <span className="block truncate text-[10px] font-semibold leading-tight">{account.role}</span>
-                        <span className="mt-1 block truncate text-[9px] leading-tight text-[#92869D]">{account.email}</span>
-                      </button>
-                    );
-                  })}
+                <div className="mt-3">
+                  <label htmlFor="demo-role" className="sr-only">Choose a demo role</label>
+                  <select
+                    id="demo-role"
+                    value={demoAccounts.some((account) => account.email === email) ? email : ''}
+                    disabled={loading}
+                    onChange={(event) => {
+                      const account = demoAccounts.find((item) => item.email === event.target.value);
+                      if (account) chooseDemoAccount(account);
+                    }}
+                    className="h-11 w-full rounded-lg border border-[#CBB5DD] bg-white px-3 text-sm font-medium text-[#4D2F75] outline-none transition hover:border-[#9E78C2] focus:border-[#7650A8] focus:ring-2 focus:ring-[#7650A8]/20 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    <option value="">Select a demo role…</option>
+                    {demoAccounts.map((account) => (
+                      <option key={account.email} value={account.email}>
+                        {account.role}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 {demoHint && <p className="mt-2 text-[11px] leading-4 text-[#7650A8]" role="status">{demoHint}</p>}
               </section>
@@ -328,6 +334,23 @@ export function LoginScreen({ onLogin }: { onLogin: () => Promise<void> | void }
                       className={inputBase}
                     />
                   </div>
+                </div>
+              )}
+
+              {mode === 'signup' && (
+                <div className="grid grid-cols-3 gap-2">
+                  <label className="min-w-0 text-[11px] font-semibold text-[#463750]">
+                    Register no. <span className="font-normal text-[#988BA3]">(optional)</span>
+                    <input value={registerNumber} onChange={(e) => setRegisterNumber(e.target.value)} maxLength={40} disabled={loading} className="mt-1 h-10 w-full rounded-lg border border-[#E2DCEB] bg-white px-2 text-sm font-normal text-[#30243D] outline-none focus:border-[#7650A8]" placeholder="Register no." />
+                  </label>
+                  <label className="min-w-0 text-[11px] font-semibold text-[#463750]">
+                    Year <span className="font-normal text-[#988BA3]">(optional)</span>
+                    <input value={academicYear} onChange={(e) => setAcademicYear(e.target.value)} maxLength={30} disabled={loading} className="mt-1 h-10 w-full rounded-lg border border-[#E2DCEB] bg-white px-2 text-sm font-normal text-[#30243D] outline-none focus:border-[#7650A8]" placeholder="e.g. II" />
+                  </label>
+                  <label className="min-w-0 text-[11px] font-semibold text-[#463750]">
+                    Section <span className="font-normal text-[#988BA3]">(optional)</span>
+                    <input value={section} onChange={(e) => setSection(e.target.value)} maxLength={20} disabled={loading} className="mt-1 h-10 w-full rounded-lg border border-[#E2DCEB] bg-white px-2 text-sm font-normal text-[#30243D] outline-none focus:border-[#7650A8]" placeholder="e.g. A" />
+                  </label>
                 </div>
               )}
 

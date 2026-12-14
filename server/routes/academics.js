@@ -1,0 +1,260 @@
+import { Router } from 'express';
+import User from '../models/User.js';
+import { modelFor } from '../models/Record.js';
+import { publishNotification } from '../services/liveNotifications.js';
+
+const router = Router();
+const academicRoles = ['student', 'staff', 'hod', 'campus_admin', 'super_admin'];
+const managers = ['staff', 'hod', 'campus_admin', 'super_admin'];
+const asyncRoute = (handler) => (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
+const allowed = (...roles) => (req, res, next) => roles.includes(req.user?.role)
+  ? next() : res.status(403).json({ error: 'You do not have permission to access Academic Hub.' });
+const deptOf = (user) => user.department_id || user.academic_department_id || null;
+const clean = (doc) => {
+  const row = doc?.toObject ? doc.toObject() : { ...doc };
+  if (!row) return row;
+  row.id = String(row._id);
+  delete row._id;
+  delete row.__v;
+  return row;
+};
+const trim = (value, max = 180) => String(value || '').trim().slice(0, max);
+const validDate = (value) => {
+  const date = String(value || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+  const parsed = new Date(`${date}T12:00:00Z`);
+  return !Number.isNaN(parsed.valueOf()) && parsed.toISOString().slice(0, 10) === date;
+};
+const validTime = (value) => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(String(value || ''));
+const departmentScopedRoles = ['staff', 'hod'];
+
+function cohortFilter(departmentId, cohort = {}) {
+  const filter = { department_id: String(departmentId) };
+  for (const key of ['academic_program', 'academic_year', 'section']) {
+    const value = trim(cohort[key], 120);
+    if (value) filter[key] = { $in: [value, '', null] };
+  }
+  return filter;
+}
+
+async function resolveCohort(req, body) {
+  const assignedDepartment = deptOf(req.user);
+  const departmentId = departmentScopedRoles.includes(req.user.role)
+    ? assignedDepartment
+    : String(body.department_id || assignedDepartment || '').trim();
+  if (!departmentId) throw Object.assign(new Error('Assign this account to a department first.'), { status: 400 });
+  if (assignedDepartment && departmentScopedRoles.includes(req.user.role) && String(assignedDepartment) !== String(departmentId)) {
+    throw Object.assign(new Error('You can only manage students in your assigned department.'), { status: 403 });
+  }
+  const department = await modelFor('departments').findById(departmentId).select('name is_active').lean();
+  if (!department || department.is_active === false) throw Object.assign(new Error('Select an active department.'), { status: 400 });
+  return {
+    department_id: String(department._id), department_name: department.name,
+    academic_program: trim(body.academic_program, 120),
+    academic_year: trim(body.academic_year, 80), section: trim(body.section, 40),
+  };
+}
+
+async function studentsForCohort(cohort) {
+  const filter = { role: 'student', is_active: { $ne: false }, $or: [{ department_id: cohort.department_id }, { academic_department_id: cohort.department_id }] };
+  for (const key of ['academic_program', 'academic_year', 'section']) {
+    if (cohort[key]) filter[key] = cohort[key];
+  }
+  return User.find(filter).select('_id full_name register_number email department_id academic_department_id academic_program academic_year section').sort({ full_name: 1 }).lean();
+}
+
+async function notifyCohort(cohort, title, messageFor) {
+  const students = await studentsForCohort(cohort);
+  if (!students.length) return;
+  const createdAt = new Date().toISOString();
+  const Notification = modelFor('event_notifications');
+  const saved = await Notification.insertMany(students.map((student) => ({
+    user_id: String(student._id), title, message: messageFor(student), is_read: false,
+    created_at: createdAt, updated_at: createdAt,
+  })));
+  saved.forEach((notification) => publishNotification(String(notification.user_id), clean(notification)));
+}
+
+function audienceForStudent(user, departmentId) {
+  const filter = cohortFilter(departmentId, {
+    academic_program: user.academic_program,
+    academic_year: user.academic_year,
+    section: user.section,
+  });
+  filter.status = { $ne: 'cancelled' };
+  return filter;
+}
+
+router.get('/profile', allowed(...academicRoles), asyncRoute(async (req, res) => {
+  const user = await User.findById(req.user.id).select('full_name department_id academic_department_id academic_program academic_year section register_number').lean();
+  if (!user) return res.status(404).json({ error: 'Academic profile not found.' });
+  const departmentId = user.department_id || user.academic_department_id || null;
+  const department = departmentId ? await modelFor('departments').findById(departmentId).select('name').lean() : null;
+  res.json({ data: {
+    id: String(user._id), name: user.full_name,
+    department_id: departmentId, department_name: department?.name || '',
+    academic_program: user.academic_program || '', academic_year: user.academic_year || '',
+    section: user.section || '', register_number: user.register_number || '',
+  } });
+}));
+
+router.get('/students', allowed(...managers), asyncRoute(async (req, res) => {
+  const assignedDepartment = deptOf(req.user);
+  const departmentId = ['staff', 'hod'].includes(req.user.role)
+    ? assignedDepartment : String(req.query.department_id || assignedDepartment || '').trim();
+  if (!departmentId) return res.status(400).json({ error: 'Choose a department to load its student list.' });
+  if (assignedDepartment && ['staff', 'hod'].includes(req.user.role) && String(assignedDepartment) !== departmentId) return res.status(403).json({ error: 'You can only view students in your department.' });
+  const query = { role: 'student', is_active: { $ne: false }, $or: [{ department_id: departmentId }, { academic_department_id: departmentId }] };
+  for (const [key, queryKey] of [['academic_program', 'program'], ['academic_year', 'year'], ['section', 'section']]) {
+    const value = trim(req.query[queryKey], 120);
+    if (value) query[key] = value;
+  }
+  const rows = await User.find(query).select('_id full_name register_number academic_program academic_year section').sort({ full_name: 1 }).limit(1500).lean();
+  res.json({ data: rows.map((student) => ({ id: String(student._id), name: student.full_name, register_number: student.register_number || '', academic_program: student.academic_program || '', academic_year: student.academic_year || '', section: student.section || '' })) });
+}));
+
+const collections = {
+  attendance: 'academic_attendance_sessions',
+  timetable: 'academic_timetables',
+  exams: 'academic_exams',
+  assignments: 'academic_assignments',
+};
+
+for (const [kind, collection] of Object.entries(collections)) {
+  router.get(`/${kind}`, allowed(...academicRoles), asyncRoute(async (req, res) => {
+    const Model = modelFor(collection);
+    const departmentId = deptOf(req.user);
+    let filter = {};
+    if (req.user.role === 'student') {
+      if (!departmentId) return res.json({ data: [] });
+      filter = audienceForStudent(req.user, departmentId);
+    } else if (['staff', 'hod'].includes(req.user.role)) {
+      if (!departmentId) return res.json({ data: [] });
+      filter = { department_id: String(departmentId) };
+    } else if (req.query.department_id) filter = { department_id: String(req.query.department_id) };
+    if (kind === 'attendance' && req.user.role === 'student') filter['records.student_id'] = req.user.id;
+    const rows = await Model.find(filter).sort(kind === 'attendance' ? { session_date: -1, created_at: -1 } : kind === 'timetable' ? { semester: 1, day_order: 1, period_start: 1, weekday: 1, start_time: 1 } : kind === 'exams' ? { exam_date: 1, start_time: 1 } : { due_at: 1 }).limit(800).lean();
+    const data = rows.map((row) => {
+      const item = clean(row);
+      if (kind === 'attendance' && req.user.role === 'student') item.records = (item.records || []).filter((record) => String(record.student_id) === req.user.id);
+      return item;
+    });
+    res.json({ data });
+  }));
+}
+
+router.post('/attendance', allowed(...managers), asyncRoute(async (req, res) => {
+  const course = trim(req.body?.course, 120);
+  const sessionDate = String(req.body?.session_date || '');
+  if (!course || !validDate(sessionDate) || !Array.isArray(req.body?.records)) return res.status(400).json({ error: 'Course, class date, and attendance list are required.' });
+  const cohort = await resolveCohort(req, req.body);
+  const students = await studentsForCohort(cohort);
+  if (!students.length) return res.status(400).json({ error: 'No active students match this department and class.' });
+  const submitted = new Map(req.body.records.map((record) => [String(record.student_id || ''), String(record.status || '')]));
+  if (submitted.size !== students.length || students.some((student) => !submitted.has(String(student._id)))) return res.status(400).json({ error: 'Mark attendance for every student in the selected class.' });
+  if ([...submitted.values()].some((status) => !['present', 'absent', 'excused'].includes(status))) return res.status(400).json({ error: 'Attendance status must be present, absent, or excused.' });
+  const Model = modelFor('academic_attendance_sessions');
+  const duplicate = await Model.exists({ course, session_date: sessionDate, department_id: cohort.department_id, academic_program: cohort.academic_program, academic_year: cohort.academic_year, section: cohort.section });
+  if (duplicate) return res.status(409).json({ error: 'Attendance has already been recorded for this class and date.' });
+  const timestamp = new Date().toISOString();
+  const session = await Model.create({
+    course, session_date: sessionDate, ...cohort, marked_by: req.user.id, marked_by_name: req.user.name,
+    records: students.map((student) => ({ student_id: String(student._id), student_name: student.full_name, register_number: student.register_number || '', status: submitted.get(String(student._id)), marked_at: timestamp })),
+    created_at: timestamp, updated_at: timestamp,
+  });
+  const statuses = new Map((session.records || []).map((record) => [String(record.student_id), record.status]));
+  await notifyCohort(cohort, `Attendance recorded: ${course}`, (student) => `Your attendance for ${course} on ${sessionDate} was marked ${statuses.get(String(student._id))}.`);
+  res.status(201).json({ data: clean(session) });
+}));
+
+async function saveTimetableCell(req, body, existing = null) {
+  const source = { ...(existing || {}), ...(body || {}) };
+  const course = trim(source.course, 120), venue = trim(source.venue, 120);
+  const semester = Number(source.semester), dayOrder = Number(source.day_order);
+  const periodStart = Number(source.period_start), periodEnd = Number(source.period_end ?? source.period_start);
+  if (!course || !venue || !Number.isInteger(semester) || semester < 1 || semester > 8 || !Number.isInteger(dayOrder) || dayOrder < 1 || dayOrder > 6 || !Number.isInteger(periodStart) || periodStart < 1 || periodStart > 5 || !Number.isInteger(periodEnd) || periodEnd < periodStart || periodEnd > 5) {
+    throw Object.assign(new Error('Enter a subject, room, semester, day order, and valid period range.'), { status: 400 });
+  }
+  const cohort = await resolveCohort(req, { ...source, department_id: source.department_id || existing?.department_id });
+  const Model = modelFor('academic_timetables');
+  const candidates = await Model.find({ department_id: cohort.department_id, semester, day_order: dayOrder, status: { $ne: 'cancelled' } }).lean();
+  const cohortKeys = ['academic_program', 'academic_year', 'section'];
+  const overlapsCohort = (left, right) => cohortKeys.every((key) => !left[key] || !right[key] || left[key] === right[key]);
+  const conflict = candidates.find((row) => String(row._id) !== String(existing?._id || '') && overlapsCohort(row, cohort) && periodStart <= Number(row.period_end || row.period_start) && periodEnd >= Number(row.period_start));
+  if (conflict) throw Object.assign(new Error(`Periods ${conflict.period_start}–${conflict.period_end || conflict.period_start} already contain ${conflict.course} for this cohort.`), { status: 409 });
+  const timestamp = new Date().toISOString();
+  const values = { ...cohort, course, venue, semester, day_order: dayOrder, period_start: periodStart, period_end: periodEnd, created_by: existing?.created_by || req.user.id, created_by_name: existing?.created_by_name || req.user.name, status: 'active', updated_at: timestamp };
+  let record;
+  if (existing) {
+    Object.assign(existing, values);
+    record = await existing.save();
+  } else {
+    record = await Model.create({ ...values, created_at: timestamp });
+  }
+  const dayLabel = `Day order ${dayOrder}, periods ${periodStart}–${periodEnd}`;
+  await notifyCohort(cohort, 'Timetable updated', `${course} was scheduled for ${dayLabel} in ${venue} (Semester ${semester}).`);
+  return record;
+}
+
+router.post('/timetable', allowed(...managers), asyncRoute(async (req, res) => {
+  const body = req.body || {};
+  if (body.day_order !== undefined || body.period_start !== undefined) {
+    const record = await saveTimetableCell(req, body);
+    return res.status(201).json({ data: clean(record) });
+  }
+  // Continue accepting the earlier weekday/time timetable format for existing clients.
+  const course = trim(body.course, 120), weekday = trim(body.weekday, 20), venue = trim(body.venue, 120);
+  const weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+  if (!course || !weekdays.includes(weekday) || !validTime(body.start_time) || !validTime(body.end_time) || body.end_time <= body.start_time || !venue) return res.status(400).json({ error: 'Enter a course, weekday, valid time range, and room.' });
+  const cohort = await resolveCohort(req, body);
+  const timestamp = new Date().toISOString();
+  const record = await modelFor('academic_timetables').create({ ...cohort, course, weekday, start_time: body.start_time, end_time: body.end_time, venue, created_by: req.user.id, created_by_name: req.user.name, status: 'active', created_at: timestamp, updated_at: timestamp });
+  await notifyCohort(cohort, 'Timetable updated', `${course} was scheduled for ${weekday}, ${body.start_time}–${body.end_time} in ${venue}.`);
+  return res.status(201).json({ data: clean(record) });
+}));
+
+router.patch('/timetable/:id', allowed(...managers), asyncRoute(async (req, res) => {
+  const Model = modelFor('academic_timetables');
+  const existing = await Model.findById(req.params.id);
+  if (!existing) return res.status(404).json({ error: 'Timetable cell not found.' });
+  if (departmentScopedRoles.includes(req.user.role) && String(existing.department_id) !== String(deptOf(req.user) || '')) return res.status(403).json({ error: 'You can only edit your assigned department timetable.' });
+  const record = await saveTimetableCell(req, req.body || {}, existing);
+  res.json({ data: clean(record) });
+}));
+
+router.delete('/timetable/:id', allowed(...managers), asyncRoute(async (req, res) => {
+  const Model = modelFor('academic_timetables');
+  const existing = await Model.findById(req.params.id);
+  if (!existing) return res.status(404).json({ error: 'Timetable cell not found.' });
+  if (departmentScopedRoles.includes(req.user.role) && String(existing.department_id) !== String(deptOf(req.user) || '')) return res.status(403).json({ error: 'You can only edit your assigned department timetable.' });
+  await existing.deleteOne();
+  const cohort = { department_id: existing.department_id, department_name: existing.department_name, academic_program: existing.academic_program, academic_year: existing.academic_year, section: existing.section };
+  await notifyCohort(cohort, 'Timetable updated', `${existing.course} was removed from the Semester ${existing.semester} timetable.`);
+  res.json({ data: { success: true } });
+}));
+
+router.post('/exams', allowed(...managers), asyncRoute(async (req, res) => {
+  const body = req.body || {};
+  const title = trim(body.title, 160), course = trim(body.course, 120), examType = trim(body.exam_type, 60), venue = trim(body.venue, 120);
+  if (!title || !course || !examType || !validDate(body.exam_date) || !validTime(body.start_time) || !validTime(body.end_time) || body.end_time <= body.start_time || !venue) return res.status(400).json({ error: 'Complete exam name, course, type, date, time range, and venue.' });
+  const cohort = await resolveCohort(req, body);
+  const timestamp = new Date().toISOString();
+  const record = await modelFor('academic_exams').create({ ...cohort, title, course, exam_type: examType, exam_date: body.exam_date, start_time: body.start_time, end_time: body.end_time, venue, created_by: req.user.id, created_by_name: req.user.name, status: 'active', created_at: timestamp, updated_at: timestamp });
+  await notifyCohort(cohort, 'Exam schedule published', `${course}: ${title} is scheduled for ${body.exam_date}, ${body.start_time}–${body.end_time} at ${venue}.`);
+  res.status(201).json({ data: clean(record) });
+}));
+
+router.post('/assignments', allowed(...managers), asyncRoute(async (req, res) => {
+  const body = req.body || {};
+  const title = trim(body.title, 180), course = trim(body.course, 120), description = trim(body.description, 4000), dueAt = String(body.due_at || '');
+  if (!title || !course || !description || !dueAt || Number.isNaN(Date.parse(dueAt))) return res.status(400).json({ error: 'Enter the assignment title, course, details, and due date.' });
+  const resourceUrl = trim(body.resource_url, 1000);
+  if (resourceUrl && !/^https?:\/\//i.test(resourceUrl)) return res.status(400).json({ error: 'Resource links must begin with http:// or https://.' });
+  const cohort = await resolveCohort(req, body);
+  const timestamp = new Date().toISOString();
+  const record = await modelFor('academic_assignments').create({ ...cohort, title, course, description, due_at: dueAt, resource_url: resourceUrl, created_by: req.user.id, created_by_name: req.user.name, status: 'active', created_at: timestamp, updated_at: timestamp });
+  await notifyCohort(cohort, 'New assignment posted', `${course}: ${title} is due ${new Date(dueAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}.`);
+  res.status(201).json({ data: clean(record) });
+}));
+
+export default router;

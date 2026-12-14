@@ -10,6 +10,9 @@ import {
   ThumbsUp,
   Sparkles,
   Loader2,
+  Building2,
+  MessageCircle,
+  Lightbulb,
 } from 'lucide-react';
 
 import type { Complaint, ComplaintCategory } from '@/types';
@@ -71,12 +74,11 @@ function formatRelative(value: string | Date) {
 export function StudentDashboard({
   studentId,
   studentName,
-  onGoAssistant,
 }: {
   studentId: string;
   studentName: string;
-  onGoAssistant: () => void;
 }) {
+  const [activeSubmodule, setActiveSubmodule] = useState<'infrastructure' | 'anonymous-feedback' | 'student-suggestion'>('infrastructure');
   const [complaints, setComplaints] = useState<Complaint[]>([]);
   const [verifications, setVerifications] = useState<ResolutionVerification[]>([]);
   const [reviewingId, setReviewingId] = useState<string | null>(null);
@@ -88,6 +90,16 @@ export function StudentDashboard({
   const [selected, setSelected] = useState<Complaint | null>(null);
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
+  const [anonymousCategory, setAnonymousCategory] = useState('Teaching quality');
+  const [anonymousTarget, setAnonymousTarget] = useState('');
+  const [anonymousMessage, setAnonymousMessage] = useState('');
+  const [anonymousSubmitting, setAnonymousSubmitting] = useState(false);
+  const [anonymousSubmitted, setAnonymousSubmitted] = useState(false);
+  const [suggestionCategory, setSuggestionCategory] = useState('Course improvement');
+  const [suggestionTitle, setSuggestionTitle] = useState('');
+  const [suggestionText, setSuggestionText] = useState('');
+  const [suggestionSubmitting, setSuggestionSubmitting] = useState(false);
+  const [suggestionSubmitted, setSuggestionSubmitted] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -228,7 +240,9 @@ export function StudentDashboard({
       ]);
       setComplaints(complaintData);
       setVerifications(verificationData);
-      alreadyReviewed = !verificationData.some((item) => item.id === verificationId);
+      alreadyReviewed = !verificationData.some(
+        (item) => item.id === verificationId && item.decision === 'pending'
+      );
     } catch (refreshError) {
       console.error('Unable to refresh complaint review state:', refreshError);
     }
@@ -293,26 +307,93 @@ export function StudentDashboard({
     }
   }
 
+  async function submitAnonymousFeedback(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!anonymousMessage.trim()) return;
+    setAnonymousSubmitting(true);
+    try {
+      const { error } = await api.from('anonymous_feedback').insert({
+        category: anonymousCategory,
+        target: anonymousTarget.trim(),
+        message: anonymousMessage.trim(),
+      });
+      if (error) throw new Error(error.message || 'Unable to submit feedback.');
+      setAnonymousMessage('');
+      setAnonymousTarget('');
+      setAnonymousSubmitted(true);
+      toast('Your anonymous feedback was submitted.', 'success');
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Unable to submit feedback.', 'error');
+    } finally {
+      setAnonymousSubmitting(false);
+    }
+  }
+
+  async function submitStudentSuggestion(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!suggestionTitle.trim() || !suggestionText.trim()) return;
+    setSuggestionSubmitting(true);
+    try {
+      const { error } = await api.from('student_suggestions').insert({
+        title: suggestionTitle.trim(),
+        category: suggestionCategory,
+        suggestion: suggestionText.trim(),
+      });
+      if (error) throw new Error(error.message || 'Unable to submit suggestion.');
+      setSuggestionTitle('');
+      setSuggestionText('');
+      setSuggestionSubmitted(true);
+      toast('Your suggestion was submitted.', 'success');
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Unable to submit suggestion.', 'error');
+    } finally {
+      setSuggestionSubmitting(false);
+    }
+  }
+
   return (
     <div>
       <PageHeader
         title="My Complaints"
         subtitle={`Welcome, ${studentName}. Track the status of issues you have reported.`}
       >
-        <button className="btn-accent" onClick={onGoAssistant}>
-          <Bot className="h-4 w-4" />
-          AI Assistant
-        </button>
-
-        <button
-          className="btn-primary"
-          onClick={() => setShowForm(true)}
-        >
-          <Plus className="h-4 w-4" />
-          New Complaint
-        </button>
+        {activeSubmodule === 'infrastructure' && (
+          <button className="btn-primary" onClick={() => setShowForm(true)}>
+            <Plus className="h-4 w-4" />
+            New Complaint
+          </button>
+        )}
       </PageHeader>
 
+      <div className="mb-6 grid gap-3 sm:grid-cols-3" role="tablist" aria-label="Complaint submodules">
+        {([
+          { id: 'infrastructure', label: 'Infrastructure', description: 'Report facilities and infrastructure issues.', icon: Building2 },
+          { id: 'anonymous-feedback', label: 'Anonymous Feedback', description: 'Share feedback about teaching and behaviour.', icon: MessageCircle },
+          { id: 'student-suggestion', label: 'Student Suggestion', description: 'Suggest improvements for your course or department.', icon: Lightbulb },
+        ] as const).map((item) => {
+          const Icon = item.icon;
+          const active = activeSubmodule === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setActiveSubmodule(item.id)}
+              className={`rounded-xl border p-4 text-left transition-all hover:-translate-y-0.5 hover:shadow-md ${active ? 'border-violet-300 bg-violet-50 shadow-sm' : 'border-slate-200 bg-white hover:border-violet-200'}`}
+            >
+              <span className="flex items-center gap-2 font-semibold text-navy-900">
+                <Icon className={`h-4 w-4 ${active ? 'text-violet-700' : 'text-slate-500'}`} />
+                {item.label}
+              </span>
+              <span className="mt-1 block text-xs leading-5 text-slate-500">{item.description}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {activeSubmodule === 'infrastructure' && (
+      <>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         <StatCard
           label="Total Complaints"
@@ -343,33 +424,41 @@ export function StudentDashboard({
         />
       </div>
 
+      <div className="flex flex-col">
       {verifications.length > 0 && (
-  <div className="card p-5 mb-6">
+  <div className="card order-2 mt-6 border-violet-200 bg-violet-50/40 p-5">
     <div className="flex items-center justify-between mb-4">
       <div>
         <h2 className="text-lg font-semibold text-navy-900">
           Resolution Verification
         </h2>
         <p className="text-sm text-slate-500 mt-1">
-          Review the work completed on your complaints.
+          {verifications.some((item) => item.decision === 'pending')
+            ? 'Review the work completed on your complaints.'
+            : 'Your resolution response has been submitted.'}
         </p>
       </div>
 
-      <span className="badge bg-amber-100 text-amber-800">
-        {verifications.length} Awaiting Review
-      </span>
+      {verifications.some((item) => item.decision === 'pending') ? (
+        <span className="badge bg-violet-100 text-violet-800">
+          {verifications.filter((item) => item.decision === 'pending').length} Awaiting Review
+        </span>
+      ) : (
+        <span className="badge bg-violet-100 text-violet-800">Response Submitted</span>
+      )}
     </div>
 
-    <div className="space-y-4">
+    <div className="grid gap-4 md:grid-cols-2">
       {verifications.map((verification) => {
         const complaint = complaints.find(
           (item) => item.id === verification.complaint_id
         );
+        const isPending = verification.decision === 'pending';
 
         return (
           <div
             key={verification.id}
-            className="rounded-xl border border-amber-200 p-4 space-y-3"
+            className="rounded-xl border border-violet-200 bg-white p-4 shadow-sm transition-shadow hover:shadow-md"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -382,7 +471,14 @@ export function StudentDashboard({
                 </p>
               </div>
 
-              <StatusBadge status="Pending Verification" />
+              {isPending ? (
+                <StatusBadge status="Pending Verification" />
+              ) : (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-violet-100 px-3 py-1 text-xs font-medium text-violet-800">
+                  <span className="h-1.5 w-1.5 rounded-full bg-violet-500" />
+                  Resolution Response Submitted
+                </span>
+              )}
             </div>
 
             <div className="rounded-lg bg-slate-50 p-3">
@@ -396,62 +492,47 @@ export function StudentDashboard({
               </p>
             </div>
 
-            <p className="text-xs text-slate-400">
-              Submitted: {formatRelative(verification.created_at)}
-            </p>
-
-            <div>
-              <label className="label">
-                Remarks (required when rejecting)
-              </label>
-
-              <textarea
-                className="input min-h-[85px] resize-none"
-                placeholder="Share your feedback about the resolution..."
-                value={
-                  reviewingId === verification.id
-                    ? reviewRemark
-                    : ''
-                }
-                onChange={(event) => {
-                  setReviewRemark(event.target.value);
-                  setReviewError('');
-                }}
-                disabled={reviewingId !== null}
-              />
-            </div>
-
-            {reviewError && (
-              <p className="text-sm text-red-600">
-                {reviewError}
+            {isPending ? (
+              <>
+                <p className="text-xs text-slate-400">
+                  Submitted: {formatRelative(verification.created_at)}
+                </p>
+                <div>
+                  <label className="label">Remarks (required when rejecting)</label>
+                  <textarea
+                    className="input min-h-[85px] resize-none"
+                    placeholder="Share your feedback about the resolution..."
+                    value={reviewingId === verification.id ? reviewRemark : ''}
+                    onChange={(event) => {
+                      setReviewRemark(event.target.value);
+                      setReviewError('');
+                    }}
+                    disabled={reviewingId !== null}
+                  />
+                </div>
+                {reviewError && <p className="text-sm text-red-600">{reviewError}</p>}
+                <div className="flex flex-wrap justify-end gap-2">
+                  <button
+                    className="btn-secondary"
+                    onClick={() => handleReviewResolution(verification.id, 'rejected')}
+                    disabled={reviewingId !== null}
+                  >
+                    {reviewingId === verification.id ? 'Processing...' : 'Reject Resolution'}
+                  </button>
+                  <button
+                    className="btn-primary"
+                    onClick={() => handleReviewResolution(verification.id, 'verified')}
+                    disabled={reviewingId !== null}
+                  >
+                    {reviewingId === verification.id ? 'Processing...' : 'Approve Resolution'}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <p className="rounded-lg bg-violet-50 px-3 py-2 text-sm font-medium text-violet-800">
+                Resolution response submitted.
               </p>
             )}
-
-            <div className="flex flex-wrap justify-end gap-2">
-              <button
-                className="btn-secondary"
-                onClick={() =>
-                  handleReviewResolution(verification.id, 'rejected')
-                }
-                disabled={reviewingId !== null}
-              >
-                {reviewingId === verification.id
-                  ? 'Processing...'
-                  : 'Reject Resolution'}
-              </button>
-
-              <button
-                className="btn-primary"
-                onClick={() =>
-                  handleReviewResolution(verification.id, 'verified')
-                }
-                disabled={reviewingId !== null}
-              >
-                {reviewingId === verification.id
-                  ? 'Processing...'
-                  : 'Approve Resolution'}
-              </button>
-            </div>
           </div>
         );
       })}
@@ -459,7 +540,7 @@ export function StudentDashboard({
   </div>
 )}
 
-      <div className="card p-4">
+      <div className="card order-1 p-4">
         <div className="flex flex-col sm:flex-row gap-3 mb-4">
           <div className="relative flex-1">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
@@ -570,6 +651,92 @@ export function StudentDashboard({
           </div>
         )}
       </div>
+      </div>
+      </>
+      )}
+
+      {activeSubmodule === 'anonymous-feedback' && (
+        <section className="card border-violet-200 p-5">
+          <div className="mb-5">
+            <h2 className="text-lg font-semibold text-navy-900">Anonymous Feedback</h2>
+            <p className="mt-1 text-sm text-slate-500">Share constructive feedback about teaching, staff behaviour, or your learning experience.</p>
+            <p className="mt-3 rounded-lg bg-violet-50 px-3 py-2 text-xs text-violet-800">Your name, email, and student account ID are not attached to this feedback.</p>
+          </div>
+          {anonymousSubmitted && (
+            <div className="mb-4 rounded-lg bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-700" role="status">
+              Anonymous feedback submitted successfully.
+            </div>
+          )}
+          <form className="space-y-4" onSubmit={(event) => void submitAnonymousFeedback(event)}>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="block text-sm font-medium text-slate-700">
+                Feedback topic
+                <select className="input mt-1" value={anonymousCategory} onChange={(event) => setAnonymousCategory(event.target.value)}>
+                  <option>Teaching quality</option>
+                  <option>Staff behaviour</option>
+                  <option>Course improvement</option>
+                  <option>Department improvement</option>
+                  <option>Other</option>
+                </select>
+              </label>
+              <label className="block text-sm font-medium text-slate-700">
+                Course, subject, or staff (optional)
+                <input className="input mt-1" value={anonymousTarget} onChange={(event) => setAnonymousTarget(event.target.value)} maxLength={120} placeholder="Add context if helpful" />
+              </label>
+            </div>
+            <label className="block text-sm font-medium text-slate-700">
+              Your feedback
+              <textarea className="input mt-1 min-h-32 resize-y" required value={anonymousMessage} onChange={(event) => { setAnonymousMessage(event.target.value); setAnonymousSubmitted(false); }} maxLength={5000} placeholder="Describe your feedback or concern..." />
+            </label>
+            <div className="flex justify-end">
+              <button className="btn-primary" type="submit" disabled={anonymousSubmitting}>
+                {anonymousSubmitting ? 'Submitting...' : 'Submit Anonymous Feedback'}
+              </button>
+            </div>
+          </form>
+        </section>
+      )}
+
+      {activeSubmodule === 'student-suggestion' && (
+        <section className="card border-violet-200 p-5">
+          <div className="mb-5">
+            <h2 className="text-lg font-semibold text-navy-900">Student Suggestion</h2>
+            <p className="mt-1 text-sm text-slate-500">Suggest improvements to your course, teaching methods, or department.</p>
+          </div>
+          {suggestionSubmitted && (
+            <div className="mb-4 rounded-lg bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-700" role="status">
+              Your suggestion has been submitted successfully.
+            </div>
+          )}
+          <form className="space-y-4" onSubmit={(event) => void submitStudentSuggestion(event)}>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="block text-sm font-medium text-slate-700">
+                Suggestion area
+                <select className="input mt-1" value={suggestionCategory} onChange={(event) => setSuggestionCategory(event.target.value)}>
+                  <option>Course improvement</option>
+                  <option>Teaching methods</option>
+                  <option>Department improvement</option>
+                  <option>Student support</option>
+                  <option>Other</option>
+                </select>
+              </label>
+              <label className="block text-sm font-medium text-slate-700">
+                Title
+                <input className="input mt-1" required value={suggestionTitle} onChange={(event) => { setSuggestionTitle(event.target.value); setSuggestionSubmitted(false); }} maxLength={150} placeholder="Summarize your suggestion" />
+              </label>
+            </div>
+            <label className="block text-sm font-medium text-slate-700">
+              Suggestion details
+              <textarea className="input mt-1 min-h-32 resize-y" required value={suggestionText} onChange={(event) => { setSuggestionText(event.target.value); setSuggestionSubmitted(false); }} maxLength={5000} placeholder="What would you like to improve, and how?" />
+            </label>
+            <div className="flex justify-end">
+              <button className="btn-primary" type="submit" disabled={suggestionSubmitting}>
+                {suggestionSubmitting ? 'Submitting...' : 'Submit Suggestion'}
+              </button>
+            </div>
+          </form>
+        </section>
+      )}
 
       <ComplaintFormModal
         open={showForm}

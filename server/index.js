@@ -15,6 +15,12 @@ import { authenticate } from './middleware/auth.js';
 import { answerAppHelp } from './services/aiAssistant.js';
 import aiRoutes from './routes/ai.js';
 import campusRoutes from './routes/campus.js';
+import medicalRoutes from './routes/medical.js';
+import academicRoutes from './routes/academics.js';
+import notificationRoutes from './routes/notifications.js';
+import libraryRoutes from './routes/library.js';
+import serviceFeedbackRoutes from './routes/serviceFeedback.js';
+import { startLibraryReminderSchedule } from './services/libraryReminders.js';
 import { modelFor } from './models/Record.js';
 
 const app=express();
@@ -29,6 +35,20 @@ app.use(morgan('dev'));
 app.get('/api/health',(_req,res)=>res.json({status:'ok',service:'Vaishnav One API',database:mongoose.connection.readyState===1?'connected':'disconnected'}));
 app.use('/api/auth',authRoutes);
 app.use('/api',authenticate);
+app.use('/api', (req, res, next) => {
+  if (req.user?.role === 'apollo_caretaker' && !req.path.startsWith('/medical') && !req.path.startsWith('/service-feedback')) {
+    return res.status(403).json({ error: 'Apollo Caretaker accounts can only access Apollo Shine medical services.' });
+  }
+  if (req.user?.role === 'librarian' && !req.path.startsWith('/library') && !req.path.startsWith('/service-feedback') && !req.path.startsWith('/notifications') && req.path !== '/data/event_notifications' && !req.path.startsWith('/uploads')) {
+    return res.status(403).json({ error: 'Librarian accounts can only access Library and their own notifications.' });
+  }
+  next();
+});
+app.use('/api/medical', medicalRoutes);
+app.use('/api/notifications', notificationRoutes);
+app.use('/api/academics', academicRoutes);
+app.use('/api/library', libraryRoutes);
+app.use('/api/service-feedback', serviceFeedbackRoutes);
 app.post('/api/assistant/chat', async (req, res, next) => {
   try {
     const user = req.user;
@@ -66,10 +86,20 @@ app.use('/api/data',dataRoutes);
 app.use('/api',operationRoutes);
 const storage=multer.diskStorage({destination:(_req,_file,cb)=>cb(null,uploadDir),filename:(req,file,cb)=>{const ext=path.extname(file.originalname).slice(0,12);cb(null,`${Date.now()}-${Math.random().toString(36).slice(2)}${ext}`);}});
 const upload=multer({storage,limits:{fileSize:Number(process.env.MAX_UPLOAD_MB||10)*1024*1024},fileFilter:(_req,file,cb)=>{const ok=/^(image\/(jpeg|png|webp|gif)|application\/pdf)$/.test(file.mimetype);cb(ok?null:new Error('Only images and PDF files are allowed'),ok);}});
-app.post('/api/uploads',authenticate,upload.single('file'),async(req,res)=>{if(!req.file)return res.status(400).json({error:'No file uploaded'});const bucket=String(req.body.bucket||'general').replace(/[^a-zA-Z0-9_-]/g,'');const relative=String(req.body.path||req.file.filename).replace(/\\/g,'/');if(!relative||relative.split('/').some(part=>!part||part==='.'||part==='..'))return res.status(400).json({error:'Invalid upload path'});const destination=path.resolve(uploadDir,bucket,relative);if(!destination.startsWith(path.resolve(uploadDir)+path.sep))return res.status(400).json({error:'Invalid upload path'});fs.mkdirSync(path.dirname(destination),{recursive:true});fs.renameSync(req.file.path,destination);const filePath=`${bucket}/${relative}`;res.status(201).json({data:{path:relative,fullPath:filePath,size:req.file.size,mimetype:req.file.mimetype}});});
+app.post('/api/uploads',authenticate,upload.single('file'),async(req,res)=>{if(!req.file)return res.status(400).json({error:'No file uploaded'});const bucket=String(req.body.bucket||'general').replace(/[^a-zA-Z0-9_-]/g,'');const relative=String(req.body.path||req.file.filename).replace(/\\/g,'/');if(req.user.role==='librarian'&&(bucket!=='library-books'||!relative.startsWith(`${req.user.id}/`)||!req.file.mimetype.startsWith('image/')))return res.status(403).json({error:'Librarians can upload book cover images only.'});if(!relative||relative.split('/').some(part=>!part||part==='.'||part==='..'))return res.status(400).json({error:'Invalid upload path'});const destination=path.resolve(uploadDir,bucket,relative);if(!destination.startsWith(path.resolve(uploadDir)+path.sep))return res.status(400).json({error:'Invalid upload path'});fs.mkdirSync(path.dirname(destination),{recursive:true});fs.renameSync(req.file.path,destination);const filePath=`${bucket}/${relative}`;res.status(201).json({data:{path:relative,fullPath:filePath,size:req.file.size,mimetype:req.file.mimetype}});});
 app.get('/api/uploads/signed-url',authenticate,async(req,res)=>{
  try{
   const bucket=String(req.query.bucket||'');const relative=String(req.query.path||'').replace(/\\/g,'/');
+  if(bucket==='library-books'){
+    if(relative.split('/').some(part=>!part||part==='.'||part==='..'))return res.status(400).json({error:'Invalid book cover reference'});
+    if(req.user.role==='librarian'&&!relative.startsWith(`${req.user.id}/`))return res.status(403).json({error:'Invalid book cover reference'});
+    if(!await modelFor('library_books').exists({image_path:relative,status:{$ne:'inactive'}}))return res.status(404).json({error:'Book cover not found'});
+    const expires=Math.floor(Date.now()/1000)+Math.min(600,Math.max(30,Number(req.query.expiresIn)||300));
+    const signature=crypto.createHmac('sha256',process.env.JWT_SECRET).update(`${bucket}/${relative}:${expires}:${req.user.id}`).digest('hex');
+    const encoded=relative.split('/').map(encodeURIComponent).join('/');
+    const signedUrl=`${req.protocol}://${req.get('host')}/uploads/${bucket}/${encoded}?expires=${expires}&uid=${encodeURIComponent(req.user.id)}&sig=${signature}`;
+    return res.json({data:{signedUrl,expiresAt:new Date(expires*1000).toISOString()}});
+  }
   if(bucket!=='complaint-evidence'||!relative||relative.split('/').some(part=>!part||part==='.'||part==='..'))return res.status(400).json({error:'Invalid evidence file reference'});
   const attachment=await modelFor('complaint_attachments').findOne({storage_path:relative}).lean();
   if(!attachment)return res.status(404).json({error:'Evidence attachment not found'});
@@ -102,4 +132,30 @@ if(!process.env.MONGODB_URI)throw new Error('MONGODB_URI is required. Copy .env.
 if(!process.env.JWT_SECRET||process.env.JWT_SECRET.length<32)throw new Error('JWT_SECRET must be at least 32 characters.');
 await mongoose.connect(process.env.MONGODB_URI);
 console.log('MongoDB connected');
+startLibraryReminderSchedule();
+const bookableHalls = [
+  { id: 'demo-hall-auditorium', name: 'Main Auditorium', location: 'Central Campus', capacity: 500, facilities: ['Stage', 'Projector', 'Audio System', 'Wi-Fi'] },
+  { id: 'demo-hall-mini-auditorium', name: 'Mini Auditorium in Media Block', location: 'Media Block', capacity: 150, facilities: ['Stage', 'Projector', 'Audio System', 'Air Conditioning'], legacyNames: ['Mini Auditorium'] },
+  { id: 'demo-hall-seminar', name: 'Seminar hall 1 in GB Block', location: 'GB Block', capacity: 120, facilities: ['Projector', 'Smart Board', 'Wi-Fi', 'Air Conditioning'], legacyNames: ['GB Block Seminar Hall 1'] },
+  { id: 'demo-hall-seminar-two', name: 'Seminar hall 2 in GB Block', location: 'GB Block', capacity: 120, facilities: ['Projector', 'Smart Board', 'Wi-Fi', 'Air Conditioning'] },
+  { id: 'demo-hall-conference-room', name: 'Conference room in IT Block', location: 'IT Block', capacity: 40, facilities: ['Projector', 'Wi-Fi', 'Air Conditioning'] },
+  { id: 'demo-hall-preview-theatre', name: 'Preview theatre in Media Block', location: 'Media Block', capacity: 100, facilities: ['Projector', 'Audio System', 'Air Conditioning'] },
+  { id: 'demo-hall-indoor-stadium', name: 'Indoor Stadium', location: 'Central Campus', capacity: 1000, facilities: ['Stage', 'Audio System', 'Wi-Fi'] },
+];
+const Hall = modelFor('campus_halls');
+for (const { legacyNames = [], ...hall } of bookableHalls) {
+  let existing = await Hall.findOne({ name: hall.name }).lean();
+  if (!existing && legacyNames.length) existing = await Hall.findOne({ name: { $in: legacyNames } }).lean();
+  if (existing) {
+    await Hall.updateOne({ _id: existing._id }, { $set: { name: hall.name, is_active: true } });
+  } else {
+    const now = new Date().toISOString();
+    await Hall.updateOne(
+      { _id: hall.id },
+      { $setOnInsert: { _id: hall.id, name: hall.name, location: hall.location, capacity: hall.capacity, facilities: hall.facilities, availability_status: 'available', is_active: true, created_at: now, updated_at: now } },
+      { upsert: true },
+    );
+  }
+}
+console.log('Bookable hall list is ready');
 app.listen(PORT,()=>console.log(`Vaishnav One API listening on http://localhost:${PORT}`));

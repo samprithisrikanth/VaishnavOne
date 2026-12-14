@@ -122,21 +122,94 @@ export function AIAssistant({ role }: { role: Role }) {
   }
   function downloadEventPoster() {
     if (!eventDraft) return;
-    const safe = (v: string) =>
-      String(v || "").replace(
-        /[<>&"]/g,
-        (c) =>
-          ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" })[c] || c,
-      );
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 1080 1350"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#3b0764"/><stop offset="1" stop-color="#a855f7"/></linearGradient></defs><rect width="1080" height="1350" fill="#faf7ff"/><rect x="55" y="55" width="970" height="1240" rx="48" fill="url(#g)"/><circle cx="900" cy="180" r="180" fill="#fff" opacity=".09"/><text x="110" y="190" fill="#f3e8ff" font-family="Arial" font-size="34" letter-spacing="8">VAISHNAV ONE PRESENTS</text><text x="110" y="420" fill="#fff" font-family="Arial" font-size="76" font-weight="700">${safe(eventDraft.title).slice(0, 40)}</text><foreignObject x="110" y="500" width="850" height="250"><div xmlns="http://www.w3.org/1999/xhtml" style="font:32px Arial;color:#f3e8ff;line-height:1.35">${safe(eventDraft.description).slice(0, 180)}</div></foreignObject><text x="110" y="930" fill="#fff" font-family="Arial" font-size="38">${safe(eventDate)}  •  ${safe(eventStart)} – ${safe(eventEnd)}</text><text x="110" y="1010" fill="#fff" font-family="Arial" font-size="34">${safe(eventCategory)}  •  ${safe(eventCapacity)} participants</text><text x="110" y="1190" fill="#e9d5ff" font-family="Arial" font-size="28">Register through Vaishnav One</text></svg>`;
-    const blob = new Blob([svg], { type: "image/svg+xml" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "vaishnav-one-event-poster.svg";
-    link.click();
-    URL.revokeObjectURL(url);
-    toast("Event poster generated.", "success");
+    const width = 1080;
+    const height = 1350;
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d");
+    if (!context) {
+      toast("Unable to generate the event poster.", "error");
+      return;
+    }
+
+    const roundedRect = (x: number, y: number, w: number, h: number, radius: number) => {
+      context.beginPath();
+      context.roundRect(x, y, w, h, radius);
+    };
+    const wrapText = (text: string, x: number, y: number, maxWidth: number, lineHeight: number, maxLines: number) => {
+      const words = text.trim().split(/\s+/).filter(Boolean);
+      let line = "";
+      let lineCount = 0;
+      for (let i = 0; i < words.length; i += 1) {
+        const candidate = line ? `${line} ${words[i]}` : words[i];
+        if (line && context.measureText(candidate).width > maxWidth) {
+          context.fillText(line, x, y + lineCount * lineHeight);
+          lineCount += 1;
+          line = words[i];
+          if (lineCount === maxLines - 1) {
+            const remaining = [line, ...words.slice(i + 1)].join(" ");
+            let clipped = remaining;
+            while (clipped.length > 0 && context.measureText(`${clipped}…`).width > maxWidth) {
+              clipped = clipped.slice(0, -1);
+            }
+            context.fillText(`${clipped.trimEnd()}…`, x, y + lineCount * lineHeight);
+            return;
+          }
+        } else {
+          line = candidate;
+        }
+      }
+      if (line && lineCount < maxLines) context.fillText(line, x, y + lineCount * lineHeight);
+    };
+
+    context.fillStyle = "#faf7ff";
+    context.fillRect(0, 0, width, height);
+    const gradient = context.createLinearGradient(55, 55, 1025, 1295);
+    gradient.addColorStop(0, "#3b0764");
+    gradient.addColorStop(1, "#a855f7");
+    roundedRect(55, 55, 970, 1240, 48);
+    context.fillStyle = gradient;
+    context.fill();
+    context.beginPath();
+    context.arc(900, 180, 180, 0, Math.PI * 2);
+    context.fillStyle = "rgba(255,255,255,0.09)";
+    context.fill();
+
+    context.textAlign = "left";
+    context.textBaseline = "top";
+    context.fillStyle = "#f3e8ff";
+    context.font = "600 30px Arial, sans-serif";
+    context.fillText("VAISHNAV ONE PRESENTS", 110, 150);
+    context.fillStyle = "#ffffff";
+    context.font = "700 76px Arial, sans-serif";
+    wrapText(eventDraft.title, 110, 300, 850, 92, 3);
+    context.fillStyle = "#f3e8ff";
+    context.font = "32px Arial, sans-serif";
+    wrapText(eventDraft.description, 110, 610, 850, 46, 5);
+
+    context.fillStyle = "#ffffff";
+    context.font = "600 38px Arial, sans-serif";
+    context.fillText(`${eventDate}  •  ${eventStart} – ${eventEnd}`, 110, 980);
+    context.font = "32px Arial, sans-serif";
+    context.fillText(`${eventCategory}  •  ${eventCapacity} participants`, 110, 1050);
+    context.fillStyle = "#e9d5ff";
+    context.font = "28px Arial, sans-serif";
+    context.fillText("Register through Vaishnav One", 110, 1170);
+
+    canvas.toBlob((blob) => {
+      if (!blob) {
+        toast("Unable to generate the event poster.", "error");
+        return;
+      }
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "vaishnav-one-event-poster-1080x1350.png";
+      link.click();
+      URL.revokeObjectURL(url);
+      toast("1080 × 1350 event poster generated.", "success");
+    }, "image/png");
   }
   return (
     <div>

@@ -6,6 +6,7 @@ export interface LatecomerRecord {
   arrival_at: string;
   reason: string | null;
   id_card_collected_at: string | null;
+  id_card_received_by_hod_at: string | null;
   id_card_returned_at: string | null;
   recorded_by: string;
   notes: string | null;

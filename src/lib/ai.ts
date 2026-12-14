@@ -9,11 +9,19 @@ async function aiRequest<T = any>(path: string, init: RequestInit = {}): Promise
 
 export interface EventDraft {
   title: string;
+  category: string;
   description: string;
   objectives: string[];
+  eventDate: string;
+  startTime: string;
+  endTime: string;
+  registrationType: 'individual' | 'team';
+  minTeamSize: number;
+  maxTeamSize: number;
   suggestedDurationHours: number;
   suggestedCapacity: number;
-  suggestedHall: string;
+  suggestedHall: string | null;
+  suggestedVenueId: string | null;
   suggestedSchedule?: string;
   announcement?: string;
   provider?: string;
@@ -25,10 +33,26 @@ export interface EventDraft {
   }>;
 }
 
+export interface SmartEventContent {
+  eventName: string;
+  eventDate: string;
+  startTime: string;
+  endTime: string;
+  venue: string;
+  participants: number;
+  description: string;
+  objectives: string[];
+  category: string;
+  tagline: string;
+  provider?: string;
+}
+
 export const aiApi = {
   analyzeComplaint: (payload: { title?: string; description: string; category?: string; location?: string }) => aiRequest('/ai/complaint/analyze', { method: 'POST', body: JSON.stringify(payload) }),
-  draftEvent: (payload: { topic: string; category?: string; eventDate: string; startTime: string; endTime: string; capacity: number }) =>
+  draftEvent: (payload: { topic: string; category?: string; eventDate?: string; startTime?: string; endTime?: string; capacity?: number; venueId?: string }) =>
     aiRequest<EventDraft>('/ai/event/draft', { method: 'POST', body: JSON.stringify(payload) }),
+  generateSmartEventContent: (payload: { eventName: string; eventDate: string; startTime: string; endTime: string; venueId: string; participants: number }) =>
+    aiRequest<SmartEventContent>('/ai/event/smart-content', { method: 'POST', body: JSON.stringify(payload) }),
   getInsights: () => aiRequest('/ai/insights'),
   createComplaint: (payload: any) => aiRequest('/ai/complaint/create', { method: 'POST', body: JSON.stringify(payload) }),
   createEvent: (payload: any) => aiRequest('/ai/event/create', { method: 'POST', body: JSON.stringify(payload) }),

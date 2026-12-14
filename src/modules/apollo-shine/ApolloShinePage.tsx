@@ -1,0 +1,332 @@
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import * as QRCode from 'qrcode';
+import { Html5Qrcode } from 'html5-qrcode';
+import { Bell, CalendarDays, Check, HeartPulse, Loader2, MapPin, QrCode, RefreshCw, X } from 'lucide-react';
+import type { User } from '@/types';
+import { api } from '@/lib/api';
+import { toast } from '@/lib/toast';
+import { ServiceFeedbackPanel } from '@/components/ServiceFeedbackPanel';
+
+type MedicalStatus = 'PENDING_STAFF_APPROVAL' | 'STAFF_REJECTED' | 'PENDING_CARETAKER_APPROVAL' | 'CARETAKER_REJECTED' | 'ENTRY_APPROVED' | 'CHECKED_IN' | 'COMPLETED';
+type MedicalRequest = {
+  id: string; request_code: string; student_id: string; student_name: string; register_number: string;
+  department_id: string; department_name: string; academic_year: string; section: string;
+  reason: string; description: string; status: MedicalStatus; requested_at: string;
+  staff_reviewer_name?: string; staff_reviewed_at?: string; staff_remarks?: string;
+  caretaker_reviewer_name?: string; caretaker_reviewed_at?: string; caretaker_remarks?: string;
+  checked_in_at?: string; checked_out_at?: string;
+  approval_history: { action: string; actor_name: string; status: MedicalStatus; remarks?: string; at: string }[];
+};
+type StudentProfile = { student_id: string; full_name: string; register_number: string; department_id: string; department_name: string; academic_year: string; section: string };
+type ScannedPass = { id: string; request_code: string; student_name: string; register_number: string; department_name: string; academic_year: string; section: string; reason: string; description: string; staff_reviewer_name: string; staff_reviewed_at: string; staff_remarks: string };
+type Announcement = { id: string; title: string; description: string; category: string; event_date: string; event_time: string; venue: string; audience: 'all' | 'department'; department_ids: string[]; status: 'active' | 'cancelled'; approval_status?: 'pending' | 'approved' | 'rejected'; review_remarks?: string; };
+type MedicalDepartment = { id: string; name: string };
+type ViewTab = 'scan' | 'students' | 'feedback';
+
+const reasons = ['General illness', 'Headache/Fever', 'Stomach pain', 'Injury', 'Menstrual health concern', 'Other'];
+const statusLabels: Record<MedicalStatus, string> = {
+  PENDING_STAFF_APPROVAL: 'Waiting for staff', STAFF_REJECTED: 'Declined by staff',
+  PENDING_CARETAKER_APPROVAL: 'Staff approved — pass ready', CARETAKER_REJECTED: 'Entry declined',
+  ENTRY_APPROVED: 'Entry approved', CHECKED_IN: 'In medical room', COMPLETED: 'Visit completed',
+};
+const statusClasses: Record<MedicalStatus, string> = {
+  PENDING_STAFF_APPROVAL: 'bg-amber-100 text-amber-800', STAFF_REJECTED: 'bg-rose-100 text-rose-800',
+  PENDING_CARETAKER_APPROVAL: 'bg-violet-100 text-violet-800', CARETAKER_REJECTED: 'bg-rose-100 text-rose-800',
+  ENTRY_APPROVED: 'bg-emerald-100 text-emerald-800', CHECKED_IN: 'bg-sky-100 text-sky-800', COMPLETED: 'bg-slate-100 text-slate-700',
+};
+const inputClass = 'w-full rounded-lg border border-violet-200 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-violet-400 focus:ring-2 focus:ring-violet-100';
+const buttonClass = 'inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50';
+const formatDate = (date?: string) => date ? new Date(date).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }) : '—';
+const indiaDateKey = (date?: string) => date ? new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(date)) : '';
+const formatEventDate = (date: string) => new Date(`${date}T00:00:00+05:30`).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium' });
+
+function StatusPill({ status }: { status: MedicalStatus }) {
+  return <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${statusClasses[status]}`}>{statusLabels[status]}</span>;
+}
+
+function EntryPass({ record, onClose, embedded = false }: { record: MedicalRequest; onClose: () => void; embedded?: boolean }) {
+  const [pass, setPass] = useState<{ token: string; expires_at: string } | null>(null);
+  const [image, setImage] = useState('');
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let active = true;
+    void api.medical.get(`/requests/${encodeURIComponent(record.id)}/pass`).then(async ({ data }: { data: { token: string; expires_at: string } }) => {
+      const qr = await QRCode.toDataURL(JSON.stringify({ type: 'apollo-medical-entry', token: data.token }), { width: 280, margin: 2, errorCorrectionLevel: 'H' });
+      if (active) { setPass(data); setImage(qr); }
+    }).catch((cause: Error) => { if (active) setError(cause.message || 'Unable to load entry pass.'); });
+    return () => { active = false; };
+  }, [record.id]);
+  const passContent = <>
+    <div className="rounded-xl border border-violet-200 bg-violet-50/70 p-4"><p className="font-semibold text-violet-950">{record.student_name}</p><p className="mt-1 text-sm text-slate-600">Register no. {record.register_number || 'Not on profile'}</p><p className="mt-3 text-sm"><b>Staff approval:</b> Approved</p><p className="mt-1 text-sm"><b>Request ID:</b> {record.request_code}</p></div>
+    {image ? <img src={image} alt="Medical room entry pass QR code" className="mx-auto mt-4 h-56 w-56 rounded-lg border border-violet-100 bg-white p-2"/> : <div className="flex h-56 items-center justify-center text-sm text-slate-500">{error || <Loader2 className="animate-spin text-violet-600"/>}</div>}
+    {pass && <p className="mt-2 text-center text-xs text-slate-500">Pass expires {formatDate(pass.expires_at)}. Show it to the Apollo Shine caretaker.</p>}
+    {error && <p role="alert" className="mt-3 text-sm text-rose-700">{error}</p>}
+  </>;
+  if (embedded) return <section className="mt-5 rounded-xl border border-violet-200 bg-white p-4"><h3 className="font-semibold text-violet-950">Digital entry pass</h3><p className="mt-1 text-xs text-slate-500">Present this QR code to the caretaker for verification.</p><div className="mt-3">{passContent}</div></section>;
+  return <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4" onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}><section className="w-full max-w-md rounded-2xl border border-violet-200 bg-white p-5 shadow-2xl sm:p-6"><div className="flex items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-violet-700">Apollo Shine Medical Room</p><h2 className="mt-1 text-xl font-bold text-slate-900">Digital Entry Pass</h2></div><button type="button" onClick={onClose} className="rounded-lg p-2 text-slate-500 hover:bg-violet-50" aria-label="Close pass"><X size={18}/></button></div><div className="mt-4">{passContent}</div></section></div>;
+}
+
+function MedicalPassScanner({ onScan }: { onScan: (token: string) => Promise<void> }) {
+  const generatedId = useId();
+  const elementId = `apollo-scan-${generatedId.replace(/:/g, '')}`;
+  const scannerRef = useRef<Html5Qrcode | null>(null);
+  const callbackRef = useRef(onScan);
+  const [starting, setStarting] = useState(false);
+  const [running, setRunning] = useState(false);
+  const [error, setError] = useState('');
+  callbackRef.current = onScan;
+  const stop = useCallback(async () => {
+    const scanner = scannerRef.current;
+    if (!scanner) return;
+    try { if (scanner.isScanning) await scanner.stop(); scanner.clear(); } catch { /* scanner may already be stopped */ }
+    scannerRef.current = null; setRunning(false);
+  }, []);
+  useEffect(() => () => { void stop(); }, [stop]);
+  const start = async () => {
+    if (starting || scannerRef.current) return;
+    setError(''); setStarting(true);
+    const scanner = new Html5Qrcode(elementId); scannerRef.current = scanner;
+    try {
+      await scanner.start({ facingMode: 'environment' }, { fps: 10, qrbox: { width: 220, height: 220 }, aspectRatio: 1 }, (text) => {
+        try {
+          const payload = JSON.parse(text);
+          if (payload.type !== 'apollo-medical-entry' || !payload.token) throw new Error('This QR is not an Apollo Shine medical pass.');
+          void callbackRef.current(payload.token).then(() => stop()).catch((cause: Error) => setError(cause.message));
+        } catch (cause) { setError(cause instanceof Error ? cause.message : 'Invalid medical entry QR.'); }
+      }, () => undefined);
+      setRunning(true);
+    } catch (cause) { scannerRef.current = null; try { scanner.clear(); } catch { /* no camera started */ } setError(cause instanceof Error ? cause.message : 'Camera could not start.'); }
+    finally { setStarting(false); }
+  };
+  return <section className="rounded-2xl border border-violet-200 bg-violet-50/60 p-4 sm:p-5"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-semibold text-violet-950">Scan & Student Data Entry</h2><p className="mt-1 text-xs text-slate-600">Scan the QR, confirm staff approval and student details, then record the in time.</p></div><button type="button" onClick={() => void (running ? stop() : start())} disabled={starting} className={`${buttonClass} bg-violet-700 text-white hover:bg-violet-800`}><QrCode size={16}/>{starting ? 'Starting camera…' : running ? 'Stop scanner' : 'Scan student pass'}</button></div><div id={elementId} className="mt-3 max-w-sm overflow-hidden rounded-lg"/>{error && <p role="alert" className="mt-2 text-sm text-rose-700">{error}</p>}</section>;
+}
+
+export function ApolloShinePage({ user, view = 'default' }: { user: User; view?: 'default' | 'health-care' | 'updates' }) {
+  const isStudent = user.role === 'student';
+  const isStaff = user.role === 'staff';
+  const isCaretaker = user.role === 'apollo_caretaker';
+  const [requests, setRequests] = useState<MedicalRequest[]>([]);
+  const [profile, setProfile] = useState<StudentProfile | null>(null);
+  const [announcements, setAnnouncements] = useState<Announcement[]>([]);
+  const [medicalDepartments, setMedicalDepartments] = useState<MedicalDepartment[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [reason, setReason] = useState('');
+  const [description, setDescription] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [actionId, setActionId] = useState('');
+  const [activeTab, setActiveTab] = useState<ViewTab>('scan');
+  const [studentTab, setStudentTab] = useState<'request' | 'feedback'>('request');
+  const [studentRecordsMonth, setStudentRecordsMonth] = useState(() => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit' }).format(new Date()));
+  const [monthlyRecords, setMonthlyRecords] = useState<MedicalRequest[]>([]);
+  const [monthlyRecordsLoading, setMonthlyRecordsLoading] = useState(false);
+  const [announcementDraft, setAnnouncementDraft] = useState({ title: '', description: '', category: 'General Medical Update', event_date: '', event_time: '', venue: '', audience: 'all' as 'all' | 'department', department_id: '' });
+  const [announcementSubmitting, setAnnouncementSubmitting] = useState(false);
+  const [editingAnnouncementId, setEditingAnnouncementId] = useState('');
+  const [detailsRequest, setDetailsRequest] = useState<MedicalRequest | null>(null);
+  const [scannedPass, setScannedPass] = useState<{ token: string; record: ScannedPass } | null>(null);
+  const [reviewRequest, setReviewRequest] = useState<MedicalRequest | null>(null);
+  const [reviewRemarks, setReviewRemarks] = useState('');
+
+  const reload = useCallback(async () => {
+    setLoading(true);
+    try {
+      const jobs: Promise<any>[] = [];
+      if (!isCaretaker || view === 'health-care') jobs.push(api.medical.get('/requests'));
+      if (isStudent) jobs.push(api.medical.get('/profile'));
+      if (isCaretaker && view === 'updates') jobs.push(api.medical.get('/announcements'), api.medical.get('/departments'));
+      const result = await Promise.all(jobs);
+      let offset = 0;
+      if (!isCaretaker || view === 'health-care') setRequests(result[offset++].data || []);
+      if (isStudent) setProfile(result[offset++].data);
+      if (isCaretaker && view === 'updates') { setAnnouncements(result[offset++].data || []); setMedicalDepartments(result[offset].data || []); }
+    } catch (cause) { toast(cause instanceof Error ? cause.message : 'Unable to load Apollo Shine records.', 'error'); }
+    finally { setLoading(false); }
+  }, [isCaretaker, isStudent, view]);
+  useEffect(() => { void reload(); }, [reload]);
+
+  useEffect(() => {
+    if (!isCaretaker || view !== 'health-care' || activeTab !== 'students' || !/^\d{4}-\d{2}$/.test(studentRecordsMonth)) return;
+    let current = true;
+    setMonthlyRecordsLoading(true);
+    void api.medical.get(`/student-records?month=${encodeURIComponent(studentRecordsMonth)}`)
+      .then(({ data }: { data: MedicalRequest[] }) => { if (current) setMonthlyRecords(data || []); })
+      .catch((cause: Error) => { if (current) toast(cause.message || 'Unable to load monthly student records.', 'error'); })
+      .finally(() => { if (current) setMonthlyRecordsLoading(false); });
+    return () => { current = false; };
+  }, [activeTab, isCaretaker, studentRecordsMonth, view]);
+
+  const submitRequest = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault(); if (!reason) return;
+    setSubmitting(true);
+    try { await api.medical.post('/requests', { reason, description }); setReason(''); setDescription(''); toast('Medical room request sent to department staff.', 'success'); await reload(); }
+    catch (cause) { toast(cause instanceof Error ? cause.message : 'Unable to submit request.', 'error'); }
+    finally { setSubmitting(false); }
+  };
+
+  const openReview = (record: MedicalRequest) => { setReviewRequest(record); setReviewRemarks(''); };
+  const submitReview = async (decision: 'approve' | 'reject') => {
+    if (!reviewRequest) return;
+    setActionId(reviewRequest.id);
+    try {
+      const action = 'staff-review';
+      await api.medical.post(`/requests/${encodeURIComponent(reviewRequest.id)}/${action}`, { decision, remarks: reviewRemarks });
+      toast(decision === 'approve' ? 'Request approved. The student’s entry pass is ready.' : 'Request declined.', 'success');
+      setReviewRequest(null); await reload();
+    } catch (cause) { toast(cause instanceof Error ? cause.message : 'Unable to review request.', 'error'); }
+    finally { setActionId(''); }
+  };
+
+  const checkIn = async (token: string) => {
+    setActionId('checkin');
+    try {
+      const response = await api.medical.post('/check-in', { token });
+      toast(`${response.data.student_name} checked in to Apollo Shine.`, 'success');
+      setScannedPass(null);
+      await reload();
+      setActiveTab('scan');
+    } catch (cause) { toast(cause instanceof Error ? cause.message : 'Unable to check in this pass.', 'error'); }
+    finally { setActionId(''); }
+  };
+  const verifyPass = async (token: string) => {
+    const response = await api.medical.post('/verify-pass', { token });
+    setScannedPass({ token, record: response.data });
+  };
+  const checkOut = async (record: MedicalRequest) => {
+    setActionId(record.id);
+    try { await api.medical.post(`/requests/${encodeURIComponent(record.id)}/check-out`); toast(`${record.student_name} marked as returned home.`, 'success'); await reload(); setActiveTab('scan'); }
+    catch (cause) { toast(cause instanceof Error ? cause.message : 'Unable to check out student.', 'error'); }
+    finally { setActionId(''); }
+  };
+  const submitAnnouncement = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setAnnouncementSubmitting(true);
+    try {
+      const payload = {
+        title: announcementDraft.title, description: announcementDraft.description,
+        category: announcementDraft.category, event_date: announcementDraft.event_date,
+        event_time: announcementDraft.event_time, venue: announcementDraft.venue,
+        audience: announcementDraft.audience,
+        department_ids: announcementDraft.audience === 'department' ? [announcementDraft.department_id] : [],
+      };
+      if (editingAnnouncementId) await api.medical.patch(`/announcements/${encodeURIComponent(editingAnnouncementId)}`, payload);
+      else await api.medical.post('/announcements', payload);
+      setAnnouncementDraft({ title: '', description: '', category: 'General Medical Update', event_date: '', event_time: '', venue: '', audience: 'all', department_id: '' });
+      setEditingAnnouncementId('');
+      toast(editingAnnouncementId ? 'Update resubmitted to Campus Admin for approval.' : 'Update submitted to Campus Admin for approval.', 'success');
+      await reload();
+    } catch (cause) { toast(cause instanceof Error ? cause.message : 'Unable to submit healthcare update.', 'error'); }
+    finally { setAnnouncementSubmitting(false); }
+  };
+  const editAnnouncement = (item: Announcement) => {
+    setEditingAnnouncementId(item.id);
+    setAnnouncementDraft({ title: item.title, description: item.description, category: item.category, event_date: item.event_date, event_time: item.event_time, venue: item.venue, audience: item.audience, department_id: item.department_ids?.[0] || '' });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+  const cancelAnnouncement = async (item: Announcement) => {
+    if (!window.confirm(`Cancel “${item.title}”?`)) return;
+    try { await api.medical.patch(`/announcements/${encodeURIComponent(item.id)}`, { status: 'cancelled' }); toast('Healthcare update cancelled.', 'success'); await reload(); }
+    catch (cause) { toast(cause instanceof Error ? cause.message : 'Unable to cancel the update.', 'error'); }
+  };
+
+  const tabs: { id: ViewTab; label: string }[] = [
+    { id: 'scan', label: 'Scan & Student Data Entry' }, { id: 'students', label: 'Student Data' }, { id: 'feedback', label: 'Student suggestions & feedback' },
+  ];
+  const inside = requests.filter((item) => item.status === 'CHECKED_IN');
+  const returnedHome = requests.filter((item) => item.status === 'COMPLETED');
+  const returnedToday = returnedHome.filter((record) => indiaDateKey(record.checked_out_at) === indiaDateKey(new Date().toISOString()));
+
+  return <div className="space-y-5">
+    <header className="flex flex-wrap items-center justify-between gap-3 border-l-4 border-violet-500 pl-4">
+      <div><h1 className="text-2xl font-bold text-slate-900">{view === 'updates' ? 'Apollo Shine Updates' : isCaretaker ? 'Health Care' : 'Apollo Shine Medical Room'}</h1><p className="mt-1 text-sm text-slate-500">{view === 'updates' ? 'Review healthcare announcements and scheduled visits.' : isStudent ? 'Request a visit, follow approvals, and see healthcare updates.' : isStaff ? 'Review medical room permission requests from your department.' : 'Scan passes, record check-in and check-out, and review student records.'}</p></div>
+      <button type="button" onClick={() => void reload()} className={`${buttonClass} border border-violet-200 bg-white text-violet-800 hover:bg-violet-50`}><RefreshCw size={16}/>Refresh</button>
+    </header>
+
+    {isStudent && <nav aria-label="Apollo Shine sections" className="flex flex-wrap gap-2">
+      {([
+        ['request', 'Request a medical room visit'],
+        ['feedback', 'Student suggestions & feedback'],
+      ] as const).map(([id, label]) => <button key={id} type="button" onClick={() => setStudentTab(id)} aria-current={studentTab === id ? 'page' : undefined} className={`rounded-xl border px-4 py-3 text-sm font-semibold transition ${studentTab === id ? 'border-violet-300 bg-violet-100 text-violet-950' : 'border-violet-100 bg-white text-slate-600 hover:bg-violet-50'}`}>{label}</button>)}
+    </nav>}
+
+    {isCaretaker && view === 'health-care' && <nav aria-label="Health Care sections" className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+      {tabs.map((tab) => <button key={tab.id} type="button" onClick={() => setActiveTab(tab.id)} aria-current={activeTab === tab.id ? 'page' : undefined} className={`rounded-xl border px-3 py-3 text-sm font-semibold transition ${activeTab === tab.id ? 'border-violet-300 bg-violet-100 text-violet-950' : 'border-violet-100 bg-white text-slate-600 hover:bg-violet-50'}`}>{tab.label}{tab.id === 'scan' && inside.length > 0 ? ` · ${inside.length} inside` : ''}</button>)}
+    </nav>}
+
+    {isCaretaker && view === 'updates' && <>
+      <form onSubmit={submitAnnouncement} className="rounded-2xl border border-violet-200 bg-violet-50/60 p-4 shadow-sm sm:p-5">
+        <div className="mb-4 flex items-center gap-2"><Bell size={18} className="text-violet-700"/><div><h2 className="font-semibold text-violet-950">Circulate healthcare information</h2><p className="text-xs text-slate-600">Campus Admin approval is required before students can see an update.</p></div></div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="text-sm font-medium text-slate-700 sm:col-span-2">Title<input required maxLength={160} value={announcementDraft.title} onChange={(event) => setAnnouncementDraft({ ...announcementDraft, title: event.target.value })} className={`${inputClass} mt-1`} placeholder="Healthcare update title"/></label>
+          <label className="text-sm font-medium text-slate-700 sm:col-span-2">Information<textarea required maxLength={3000} rows={3} value={announcementDraft.description} onChange={(event) => setAnnouncementDraft({ ...announcementDraft, description: event.target.value })} className={`${inputClass} mt-1 resize-y`} placeholder="Write the information for students"/></label>
+          <label className="text-sm font-medium text-slate-700">Category<select value={announcementDraft.category} onChange={(event) => setAnnouncementDraft({ ...announcementDraft, category: event.target.value })} className={`${inputClass} mt-1`}>{['Gynaecologist Visit', 'Special Health Checkup', 'Health Awareness', 'General Medical Update'].map((category) => <option key={category}>{category}</option>)}</select></label>
+          <label className="text-sm font-medium text-slate-700">Audience<select value={announcementDraft.audience} onChange={(event) => setAnnouncementDraft({ ...announcementDraft, audience: event.target.value as 'all' | 'department' })} className={`${inputClass} mt-1`}><option value="all">All students</option><option value="department">Selected department</option></select></label>
+          {announcementDraft.audience === 'department' && <label className="text-sm font-medium text-slate-700">Department<select required value={announcementDraft.department_id} onChange={(event) => setAnnouncementDraft({ ...announcementDraft, department_id: event.target.value })} className={`${inputClass} mt-1`}><option value="">Select department</option>{medicalDepartments.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}</select></label>}
+          <label className="text-sm font-medium text-slate-700">Date<input required type="date" value={announcementDraft.event_date} onChange={(event) => setAnnouncementDraft({ ...announcementDraft, event_date: event.target.value })} className={`${inputClass} mt-1`}/></label>
+          <label className="text-sm font-medium text-slate-700">Time<input required type="time" value={announcementDraft.event_time} onChange={(event) => setAnnouncementDraft({ ...announcementDraft, event_time: event.target.value })} className={`${inputClass} mt-1`}/></label>
+          <label className="text-sm font-medium text-slate-700 sm:col-span-2">Venue<input required maxLength={160} value={announcementDraft.venue} onChange={(event) => setAnnouncementDraft({ ...announcementDraft, venue: event.target.value })} className={`${inputClass} mt-1`} placeholder="Apollo Shine Medical Room"/></label>
+        </div>
+        <div className="mt-4 flex flex-wrap gap-2"><button type="submit" disabled={announcementSubmitting} className={`${buttonClass} bg-violet-700 text-white hover:bg-violet-800`}><Bell size={16}/>{announcementSubmitting ? 'Submitting…' : editingAnnouncementId ? 'Resubmit for approval' : 'Submit for approval'}</button>{editingAnnouncementId && <button type="button" onClick={() => { setEditingAnnouncementId(''); setAnnouncementDraft({ title: '', description: '', category: 'General Medical Update', event_date: '', event_time: '', venue: '', audience: 'all', department_id: '' }); }} className={`${buttonClass} border border-violet-200 bg-white text-violet-800 hover:bg-violet-50`}>Stop editing</button>}</div>
+      </form>
+      <section className="overflow-hidden rounded-2xl border border-violet-200 bg-violet-50/50"><div className="flex items-center gap-2 border-b border-violet-100 bg-violet-100/70 px-4 py-3"><Bell size={17} className="text-violet-700"/><h2 className="font-semibold text-violet-950">Your healthcare updates</h2></div>{loading ? <Loading/> : <AnnouncementList items={announcements} isCaretaker onEdit={editAnnouncement} onCancel={(item) => void cancelAnnouncement(item)}/>}</section>
+    </>}
+
+    {isStudent && studentTab === 'request' && <>
+      <section className="rounded-2xl border border-violet-200 bg-violet-50/60 p-4 sm:p-5">
+        <div className="mb-4 flex items-center gap-2"><HeartPulse className="text-violet-700" size={20}/><div><h2 className="font-semibold text-violet-950">Request a medical room visit</h2><p className="text-xs text-slate-500">Your profile details are filled from your student account.</p></div></div>
+        {profile && <div className="mb-4 grid gap-2 rounded-xl border border-violet-100 bg-white p-3 text-sm sm:grid-cols-2 lg:grid-cols-3"><p><b>Student:</b> {profile.full_name}</p><p><b>Register no.:</b> {profile.register_number || 'Not provided in profile'}</p><p><b>Department:</b> {profile.department_name || 'Not assigned'}</p><p><b>Year:</b> {profile.academic_year || 'Not provided'}</p><p><b>Section:</b> {profile.section || 'No sections available'}</p></div>}
+        <form onSubmit={submitRequest} className="grid gap-3 sm:grid-cols-2">
+          <label className="text-sm font-medium text-slate-700">Reason<select required value={reason} onChange={(event) => setReason(event.target.value)} className={`${inputClass} mt-1`}><option value="">Select a reason</option>{reasons.map((item) => <option key={item}>{item}</option>)}</select></label>
+          <label className="text-sm font-medium text-slate-700 sm:col-span-2">Description <span className="font-normal text-slate-400">(optional)</span><textarea value={description} onChange={(event) => setDescription(event.target.value)} maxLength={1500} rows={3} className={`${inputClass} mt-1 resize-y`} placeholder="Share any details that may help the staff review your request." /></label>
+          <p className="text-xs text-slate-500 sm:col-span-2">Request time: recorded automatically when submitted. Your request first goes to department staff.</p>
+          <div className="sm:col-span-2"><button disabled={submitting || !profile?.department_id} className={`${buttonClass} bg-violet-700 text-white hover:bg-violet-800`}><HeartPulse size={16}/>{submitting ? 'Submitting…' : 'Submit visit request'}</button>{profile && !profile.department_id && <span className="ml-3 text-xs text-rose-700">Your profile needs a department before requesting a visit.</span>}</div>
+        </form>
+      </section>
+      <section className="overflow-hidden rounded-2xl border border-violet-200 bg-white"><div className="border-b border-violet-100 bg-violet-50/60 px-4 py-3"><h2 className="font-semibold text-violet-950">My requests and approval history</h2><p className="mt-1 text-xs text-slate-500">Select a request to view its notes, approval history, and entry pass.</p></div>{loading ? <Loading/> : requests.length === 0 ? <Empty text="Your submitted requests will appear here."/> : <div className="space-y-2 bg-violet-50/40 p-3 sm:p-4">{requests.map((record) => <RequestRow key={record.id} record={record} isStudent onViewDetails={() => setDetailsRequest(record)}/>)}</div>}</section>
+    </>}
+    {isStudent && studentTab === 'feedback' && <ServiceFeedbackPanel user={user} service="apollo_shine"/>}
+
+    {isStaff && <section className="overflow-hidden rounded-2xl border border-violet-200 bg-violet-50/50"><div className="border-b border-violet-100 px-4 py-3"><h2 className="font-semibold text-violet-950">Medical Room Permission Requests</h2><p className="mt-1 text-xs text-slate-500">Only requests from students in your authorised department are shown.</p></div>{loading ? <Loading/> : requests.length === 0 ? <Empty text="No department requests have been submitted."/> : <div className="space-y-3 p-3 sm:p-4">{requests.map((record) => <RequestRow key={record.id} record={record} isStudent={false} canReview={record.status === 'PENDING_STAFF_APPROVAL'} onReview={() => openReview(record)}/>)}</div>}</section>}
+
+    {isCaretaker && view === 'health-care' && activeTab === 'scan' && <>
+      <MedicalPassScanner onScan={verifyPass}/>
+      {scannedPass && <section className="rounded-2xl border border-violet-300 bg-violet-50 p-4 shadow-sm sm:p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-violet-700">Staff approval verified</p><h2 className="mt-1 text-lg font-bold text-violet-950">{scannedPass.record.student_name}</h2><p className="text-sm text-slate-600">{scannedPass.record.register_number || 'No register number'} · {scannedPass.record.department_name || 'Department not listed'}</p></div><span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800">Staff approved</span></div><div className="mt-3 grid gap-2 rounded-xl border border-violet-100 bg-white p-3 text-sm sm:grid-cols-2"><p><b>Request:</b> {scannedPass.record.request_code}</p><p><b>Reason:</b> {scannedPass.record.reason}</p><p><b>Approved by:</b> {scannedPass.record.staff_reviewer_name || 'Department staff'}</p><p><b>Approval time:</b> {formatDate(scannedPass.record.staff_reviewed_at)}</p>{scannedPass.record.staff_remarks && <p className="sm:col-span-2"><b>Staff note:</b> {scannedPass.record.staff_remarks}</p>}{scannedPass.record.description && <p className="sm:col-span-2">{scannedPass.record.description}</p>}</div><div className="mt-3 flex justify-end gap-2"><button type="button" onClick={() => setScannedPass(null)} className={`${buttonClass} border border-violet-200 bg-white text-violet-800 hover:bg-violet-100`}>Cancel</button><button type="button" disabled={!!actionId} onClick={() => void checkIn(scannedPass.token)} className={`${buttonClass} bg-violet-700 text-white hover:bg-violet-800`}><Check size={16}/>{actionId ? 'Checking in…' : 'Confirm and check in'}</button></div></section>}
+      <section className="overflow-hidden rounded-2xl border border-violet-200 bg-violet-50/50"><div className="border-b border-violet-100 bg-violet-100/70 px-4 py-3"><h2 className="font-semibold text-violet-950">In Time · Students currently inside</h2><p className="mt-1 text-xs text-slate-600">Record each student’s return home here after their visit.</p></div>{loading ? <Loading/> : inside.length === 0 ? <Empty text="No students are currently checked in."/> : <div className="divide-y divide-violet-100 bg-white">{inside.map((record) => <article key={record.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5"><div className="min-w-0"><p className="font-semibold text-slate-900">{record.student_name} <span className="font-normal text-slate-500">· {record.register_number || record.request_code}</span></p><p className="mt-1 text-sm text-slate-600">{record.reason} · In time {formatDate(record.checked_in_at)}</p></div><button type="button" disabled={actionId === record.id} onClick={() => void checkOut(record)} className={`${buttonClass} bg-violet-700 text-white hover:bg-violet-800`}>{actionId === record.id ? 'Saving…' : 'Record out time'}</button></article>)}</div>}</section>
+      <section className="overflow-hidden rounded-2xl border border-violet-200 bg-white"><div className="border-b border-violet-100 bg-violet-50/70 px-4 py-3"><h2 className="font-semibold text-violet-950">Returned home today</h2></div>{loading ? <Loading/> : returnedToday.length === 0 ? <Empty text="No students have been checked out today."/> : <div className="divide-y divide-violet-100">{returnedToday.map((record) => <div key={record.id} className="flex flex-wrap justify-between gap-2 px-4 py-3 text-sm"><span className="font-medium text-slate-800">{record.student_name} · {record.register_number || record.request_code}</span><span className="text-slate-500">In {formatDate(record.checked_in_at)} · Out {formatDate(record.checked_out_at)}</span></div>)}</div>}</section>
+    </>}
+
+    {isCaretaker && view === 'health-care' && activeTab === 'students' && <section className="overflow-hidden rounded-2xl border border-violet-200 bg-violet-50/50"><div className="flex flex-wrap items-center justify-between gap-3 border-b border-violet-100 bg-violet-100/70 px-4 py-3"><div><h2 className="font-semibold text-violet-950">Student Data</h2><p className="mt-1 text-xs text-slate-600">Monthly medical room entry records, including visit and return times.</p></div><label className="text-sm font-medium text-violet-950">Month <input type="month" value={studentRecordsMonth} onChange={(event) => setStudentRecordsMonth(event.target.value)} className="ml-2 rounded-lg border border-violet-200 bg-white px-3 py-2 text-sm text-slate-700"/></label></div>{monthlyRecordsLoading ? <Loading/> : monthlyRecords.length === 0 ? <Empty text="No student entries were recorded for this month."/> : <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left text-sm"><thead className="bg-white text-xs uppercase tracking-wide text-slate-500"><tr><th className="px-4 py-3">Student</th><th className="px-4 py-3">Register no.</th><th className="px-4 py-3">Department / Year</th><th className="px-4 py-3">Reason</th><th className="px-4 py-3">In time</th><th className="px-4 py-3">Out time</th><th className="px-4 py-3">Request</th></tr></thead><tbody className="divide-y divide-violet-100 bg-white">{monthlyRecords.map((record) => <tr key={record.id} className="hover:bg-violet-50/70"><td className="px-4 py-3 font-medium text-slate-800">{record.student_name}</td><td className="px-4 py-3 text-slate-600">{record.register_number || '—'}</td><td className="px-4 py-3 text-slate-600">{record.department_name || '—'}{record.academic_year ? ` · ${record.academic_year}` : ''}</td><td className="px-4 py-3 text-slate-600">{record.reason}</td><td className="px-4 py-3 text-slate-600">{formatDate(record.checked_in_at)}</td><td className="px-4 py-3 text-slate-600">{record.checked_out_at ? formatDate(record.checked_out_at) : 'Still inside'}</td><td className="px-4 py-3 text-slate-600">{record.request_code}</td></tr>)}</tbody></table></div>}</section>}
+    {isCaretaker && view === 'health-care' && activeTab === 'feedback' && <ServiceFeedbackPanel user={user} service="apollo_shine"/>}
+
+    {detailsRequest && isStudent && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4" onClick={(event) => { if (event.target === event.currentTarget) setDetailsRequest(null); }}><section className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-violet-200 bg-white p-4 shadow-2xl sm:p-6"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="break-words text-xs font-semibold uppercase tracking-wide text-violet-700">{detailsRequest.request_code}</p><h2 className="mt-1 text-xl font-bold text-slate-900">{detailsRequest.reason}</h2><p className="mt-1 text-sm text-slate-500">Submitted {formatDate(detailsRequest.requested_at)}</p></div><div className="flex shrink-0 items-center gap-2"><StatusPill status={detailsRequest.status}/><button type="button" onClick={() => setDetailsRequest(null)} className="rounded-lg p-2 text-slate-500 hover:bg-violet-50" aria-label="Close request details"><X size={18}/></button></div></div><div className="mt-4 grid gap-3 rounded-xl border border-violet-100 bg-violet-50/60 p-4 text-sm sm:grid-cols-2"><p><b>Student:</b> {detailsRequest.student_name}</p><p><b>Register no.:</b> {detailsRequest.register_number || 'Not provided'}</p><p><b>Department:</b> {detailsRequest.department_name || 'Not assigned'}</p><p><b>Year:</b> {detailsRequest.academic_year || 'Not provided'}</p><p><b>Section:</b> {detailsRequest.section || 'No sections available'}</p><p><b>Reason:</b> {detailsRequest.reason}</p></div>{detailsRequest.description && <section className="mt-4"><h3 className="text-sm font-semibold text-violet-950">Additional information</h3><p className="mt-2 whitespace-pre-wrap rounded-xl border border-violet-100 bg-white p-3 text-sm leading-6 text-slate-700">{detailsRequest.description}</p></section>}{(detailsRequest.staff_remarks || detailsRequest.caretaker_remarks) && <section className="mt-4"><h3 className="text-sm font-semibold text-violet-950">Review notes</h3><div className="mt-2 space-y-2">{detailsRequest.staff_remarks && <p className="rounded-lg border border-violet-100 bg-violet-50/60 px-3 py-2 text-sm text-slate-700"><b>Staff note:</b> {detailsRequest.staff_remarks}</p>}{detailsRequest.caretaker_remarks && <p className="rounded-lg border border-violet-100 bg-violet-50/60 px-3 py-2 text-sm text-slate-700"><b>Caretaker note:</b> {detailsRequest.caretaker_remarks}</p>}</div></section>}{detailsRequest.approval_history?.length > 0 && <section className="mt-4"><h3 className="text-sm font-semibold text-violet-950">Approval history</h3><ol className="mt-2 space-y-3 border-l-2 border-violet-200 pl-4">{detailsRequest.approval_history.map((entry, index) => <li key={`${entry.at}-${index}`} className="text-sm text-slate-600"><span className="font-semibold text-slate-800">{entry.action}</span><span className="block text-xs text-slate-500">{entry.actor_name || 'System'} · {formatDate(entry.at)}</span>{entry.remarks && <span className="mt-1 block">{entry.remarks}</span>}</li>)}</ol></section>}{['ENTRY_APPROVED', 'PENDING_CARETAKER_APPROVAL'].includes(detailsRequest.status) && <EntryPass record={detailsRequest} embedded onClose={() => setDetailsRequest(null)}/>}</section></div>}
+    {reviewRequest && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4" onClick={(event) => { if (event.target === event.currentTarget) setReviewRequest(null); }}><section className="w-full max-w-lg rounded-2xl border border-violet-200 bg-white p-5 shadow-2xl"><div className="flex items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-violet-700">{isStaff ? 'Department staff review' : 'Caretaker entry review'}</p><h2 className="mt-1 text-xl font-bold text-slate-900">{reviewRequest.student_name}</h2><p className="mt-1 text-sm text-slate-500">{reviewRequest.request_code} · {reviewRequest.reason}</p></div><button type="button" onClick={() => setReviewRequest(null)} className="rounded-lg p-2 hover:bg-violet-50"><X size={18}/></button></div><p className="mt-3 rounded-lg bg-violet-50 p-3 text-sm text-slate-700">{reviewRequest.description || 'No additional description.'}</p><label className="mt-4 block text-sm font-medium text-slate-700">Remarks <span className="font-normal text-slate-400">(optional)</span><textarea value={reviewRemarks} onChange={(event) => setReviewRemarks(event.target.value)} rows={3} maxLength={500} className={`${inputClass} mt-1 resize-y`} placeholder="Add a brief note for the student, if needed."/></label><div className="mt-4 flex justify-end gap-2"><button type="button" onClick={() => setReviewRequest(null)} className={`${buttonClass} border border-slate-200 bg-white text-slate-700 hover:bg-slate-50`}>Cancel</button><button type="button" onClick={() => void submitReview('reject')} className={`${buttonClass} border border-rose-200 bg-white text-rose-700 hover:bg-rose-50`} disabled={!!actionId}>Reject</button><button type="button" onClick={() => void submitReview('approve')} className={`${buttonClass} bg-violet-700 text-white hover:bg-violet-800`} disabled={!!actionId}>{actionId ? 'Saving…' : 'Approve'}</button></div></section></div>}
+  </div>;
+}
+
+function RequestRow({ record, isStudent, canReview = false, onReview, onViewDetails }: { record: MedicalRequest; isStudent: boolean; canReview?: boolean; onReview?: (decision: 'approve' | 'reject') => void; onViewDetails?: () => void }) {
+  if (isStudent) return <button type="button" onClick={onViewDetails} className="grid w-full grid-cols-1 items-center gap-2 rounded-lg border border-violet-100 bg-white px-4 py-3 text-left transition hover:border-violet-300 hover:bg-violet-50 focus:outline-none focus:ring-2 focus:ring-violet-300 sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_auto_auto] sm:gap-4">
+    <span className="min-w-0"><span className="block break-words text-xs font-semibold uppercase tracking-wide text-violet-700">{record.request_code}</span><span className="mt-1 block font-semibold text-slate-900">{record.reason}</span></span>
+    <span className="text-sm text-slate-500">{formatDate(record.requested_at)}</span>
+    <StatusPill status={record.status}/>
+    <span className="text-sm font-semibold text-violet-700">View details →</span>
+  </button>;
+  return <article className="min-w-0 rounded-xl border border-violet-200 bg-violet-50/80 p-4 shadow-sm transition hover:border-violet-300 hover:bg-violet-100/70 sm:p-5">
+    <div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0 flex-1"><p className="break-words text-xs font-semibold uppercase tracking-wide text-violet-700">{record.request_code} <span className="font-medium text-violet-500">· {formatDate(record.requested_at)}</span></p><h3 className="mt-1 break-words font-semibold text-slate-900">{record.student_name}{record.register_number && <span className="ml-2 text-sm font-normal text-slate-600">{record.register_number}</span>}</h3><p className="mt-1 break-words text-sm leading-6 text-slate-700">{record.reason}{record.department_name ? ` · ${record.department_name}` : ''}{record.academic_year ? ` · ${record.academic_year}` : ''}{record.section ? ` · Section ${record.section}` : ''}</p></div><div className="shrink-0"><StatusPill status={record.status}/></div></div>
+    {record.description && <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-6 text-slate-700">{record.description}</p>}
+    {record.staff_remarks && <p className="mt-3 break-words rounded-lg border border-violet-100 bg-white/80 px-3 py-2 text-sm text-slate-700"><b className="text-violet-900">Staff note:</b> {record.staff_remarks}</p>}
+    {record.caretaker_remarks && <p className="mt-2 break-words rounded-lg border border-violet-100 bg-white/80 px-3 py-2 text-sm text-slate-700"><b className="text-violet-900">Caretaker note:</b> {record.caretaker_remarks}</p>}
+    {record.approval_history?.length > 0 && <details className="mt-3"><summary className="cursor-pointer text-sm font-semibold text-violet-800">View approval history ({record.approval_history.length})</summary><ol className="mt-3 space-y-3 border-l-2 border-violet-300 pl-4">{record.approval_history.map((entry, index) => <li key={`${entry.at}-${index}`} className="break-words text-sm text-slate-600"><span className="font-semibold text-slate-800">{entry.action}</span><span className="block text-xs text-slate-500">{entry.actor_name || 'System'} · {formatDate(entry.at)}</span>{entry.remarks && <span className="mt-1 block">{entry.remarks}</span>}</li>)}</ol></details>}
+    {canReview && <div className="mt-4 flex flex-wrap items-center justify-start gap-2 border-t border-violet-200/80 pt-3"><button type="button" onClick={() => onReview?.('reject')} className={`${buttonClass} border border-rose-200 bg-white text-rose-700 hover:bg-rose-50`}>Reject</button><button type="button" onClick={() => onReview?.('approve')} className={`${buttonClass} bg-violet-700 text-white hover:bg-violet-800`}>Approve</button></div>}
+    {(record.checked_in_at || record.checked_out_at) && <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 border-t border-violet-200/80 pt-3 text-xs text-slate-600"><span>Checked in: {formatDate(record.checked_in_at)}</span><span>Checked out: {formatDate(record.checked_out_at)}</span></div>}
+  </article>;
+}
+
+function AnnouncementList({ items, isCaretaker, onEdit, onCancel }: { items: Announcement[]; isCaretaker: boolean; onEdit: (item: Announcement) => void; onCancel: (item: Announcement) => void }) {
+  const upcoming = items.filter((item) => item.status === 'active').sort((a, b) => `${a.event_date} ${a.event_time}`.localeCompare(`${b.event_date} ${b.event_time}`));
+  const cancelled = isCaretaker ? items.filter((item) => item.status === 'cancelled') : [];
+  const list = [...upcoming, ...cancelled];
+  if (!list.length) return <Empty text="There are no active healthcare announcements right now."/>;
+  return <div className="divide-y divide-violet-100">{list.map((item) => <article key={item.id} className="flex flex-wrap items-start justify-between gap-3 bg-white px-4 py-4 sm:px-5"><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold text-violet-950">{item.title}</h3><span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${item.status === 'cancelled' ? 'bg-slate-100 text-slate-600' : item.approval_status === 'rejected' ? 'bg-rose-50 text-rose-700' : item.approval_status === 'pending' ? 'bg-amber-50 text-amber-800' : 'bg-emerald-50 text-emerald-700'}`}>{item.status === 'cancelled' ? 'Cancelled' : item.approval_status === 'pending' ? 'Awaiting Campus Admin approval' : item.approval_status === 'rejected' ? 'Not approved' : item.category}</span></div><p className="mt-1 whitespace-pre-wrap text-sm text-slate-600">{item.description}</p>{item.review_remarks && <p className="mt-2 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-800">Review note: {item.review_remarks}</p>}<div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500"><span className="inline-flex items-center gap-1"><CalendarDays size={13}/>{formatEventDate(item.event_date)} · {item.event_time}</span><span className="inline-flex items-center gap-1"><MapPin size={13}/>{item.venue}</span><span>{item.audience === 'all' ? 'All students' : 'Selected departments'}</span></div></div>{isCaretaker && item.status === 'active' && <div className="flex gap-2"><button type="button" onClick={() => onEdit(item)} className={`${buttonClass} border border-violet-200 bg-white text-violet-800 hover:bg-violet-50`}>Edit / Reschedule</button><button type="button" onClick={() => onCancel(item)} className={`${buttonClass} border border-rose-200 bg-white text-rose-700 hover:bg-rose-50`}>Cancel</button></div>}</article>)}</div>;
+}
+
+function Loading() { return <div className="flex items-center justify-center gap-2 px-5 py-10 text-sm text-slate-500"><Loader2 size={17} className="animate-spin text-violet-700"/>Loading Apollo Shine…</div>; }
+function Empty({ text }: { text: string }) { return <div className="px-5 py-9 text-center text-sm text-slate-500">{text}</div>; }

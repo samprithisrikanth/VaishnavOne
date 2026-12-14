@@ -10,6 +10,8 @@ interface StudentAttendanceQRProps {
 }
 
 interface ScannerProps {
+  eventId: string;
+  eventTitle: string;
   onClose: () => void;
 }
 
@@ -117,7 +119,7 @@ export function StudentAttendanceQR({
   );
 }
 
-export function EventAttendanceScanner({ onClose }: ScannerProps) {
+export function EventAttendanceScanner({ eventId, eventTitle, onClose }: ScannerProps) {
   const scannerRef = useRef<Html5Qrcode | null>(null);
   const processingRef = useRef(false);
 
@@ -168,6 +170,7 @@ export function EventAttendanceScanner({ onClose }: ScannerProps) {
                   body: {
                     action: 'verify',
                     token: payload.token,
+                    eventId,
                   },
                 });
 
@@ -255,7 +258,7 @@ export function EventAttendanceScanner({ onClose }: ScannerProps) {
 
             const { data, error: functionError } =
               await api.functions.invoke('event-attendance', {
-                body: { action: 'verify', token: payload.token },
+                body: { action: 'verify', token: payload.token, eventId },
               });
 
             if (functionError) throw functionError;
@@ -298,10 +301,10 @@ export function EventAttendanceScanner({ onClose }: ScannerProps) {
       <div className="flex items-center justify-between gap-3">
         <div>
           <h3 className="text-lg font-semibold text-slate-900">
-            Event Attendance Scanner
+            Attendance Scanner
           </h3>
           <p className="text-sm text-slate-500">
-            Scan a student's event QR code
+            Scan QR codes for {eventTitle}
           </p>
         </div>
 

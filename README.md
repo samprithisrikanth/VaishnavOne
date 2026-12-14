@@ -227,10 +227,10 @@ To enforce campus GPS geofencing, set the campus centre and radius in `server/.e
 ```env
 CAMPUS_GEOFENCE_LAT=13.000000
 CAMPUS_GEOFENCE_LON=80.000000
-CAMPUS_GEOFENCE_RADIUS_M=250
+CAMPUS_GEOFENCE_RADIUS_M=5
 ```
 
-Replace the example coordinates with the campus's actual centre. If both coordinates are blank, QR verification remains enabled without GPS enforcement. Browser geolocation requires HTTPS in deployed environments (localhost is allowed for development). Gate movement now tracks campus exit and campus return separately; security/admin QR verification records the GPS coordinates when supplied.
+Replace the example coordinates with the campus's actual centre. The default verification radius is 5 metres. If both coordinates are blank, QR verification remains enabled without GPS enforcement; geofencing becomes active only after the real campus coordinates are configured. Browser geolocation requires HTTPS in deployed environments (localhost is allowed for development). Gate movement now tracks campus exit and campus return separately; security/admin QR verification records the GPS coordinates when supplied.
 
 ## Operational improvements
 
@@ -238,6 +238,19 @@ Replace the example coordinates with the campus's actual centre. If both coordin
 - Final Campus Admin event approval marks the event published and sends notifications to students.
 - Hall availability can be checked for a selected date/time range before submitting a booking.
 - Hall booking approval rechecks overlapping approved bookings to prevent double booking.
+
+## Apollo Shine Medical Room
+
+Apollo Shine uses the existing account system and adds a restricted `apollo_caretaker` role. Students can request visits and view only their own request history. Department staff approve or reject their own department's requests; approval immediately issues a one-time QR pass to the student. The caretaker scans the pass, checks the recorded staff approver and student details, confirms check-in, records check-out, and manages healthcare announcements. The API records each decision and visit timestamp and blocks caretaker access to non-medical API routes.
+
+Create the caretaker account from **Super Admin → Staff Account Management** using the `Apollo Caretaker` role. Set its password there (for the demo account, use the requested demo credential); the password is stored as a hash and is never embedded in the frontend. For local-only provisioning, set `APOLLO_CARETAKER_PASSWORD` in `server/.env` and run:
+
+```bash
+cd server
+npm run bootstrap:apollo-caretaker
+```
+
+To validate the complete workflow against a local MongoDB, run `npm run test:apollo-workflow` from `server`. For an explicitly configured non-production remote database, set `APOLLO_WORKFLOW_TEST_ALLOW_REMOTE=1` for that command only. The script inserts uniquely named temporary fixtures and removes them on exit; do not run it against a production database.
 
 
 ## Gate-pass schema migration

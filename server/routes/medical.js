@@ -1,0 +1,320 @@
+import { Router } from 'express';
+import crypto from 'node:crypto';
+import jwt from 'jsonwebtoken';
+import User from '../models/User.js';
+import { modelFor } from '../models/Record.js';
+
+const router = Router();
+const asyncHandler = (handler) => (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
+for (const method of ['get', 'post', 'patch']) {
+  const register = router[method].bind(router);
+  router[method] = (path, ...handlers) => register(path, ...handlers.map((handler, index) => index === handlers.length - 1 ? asyncHandler(handler) : handler));
+}
+const statuses = new Set([
+  'PENDING_STAFF_APPROVAL', 'STAFF_REJECTED', 'PENDING_CARETAKER_APPROVAL',
+  'CARETAKER_REJECTED', 'ENTRY_APPROVED', 'CHECKED_IN', 'COMPLETED',
+]);
+const reasons = new Set([
+  'General illness', 'Headache/Fever', 'Stomach pain', 'Injury',
+  'Menstrual health concern', 'Other',
+]);
+const role = (...allowed) => (req, res, next) => allowed.includes(req.user?.role)
+  ? next()
+  : res.status(403).json({ error: 'You do not have permission to access Apollo Shine.' });
+const clean = (doc) => {
+  const row = doc?.toObject ? doc.toObject() : { ...doc };
+  if (!row) return row;
+  row.id = String(row._id);
+  delete row._id;
+  delete row.__v;
+  return row;
+};
+const MedicalRequest = () => modelFor('medical_requests');
+const Announcement = () => modelFor('medical_announcements');
+const Notification = () => modelFor('event_notifications');
+const now = () => new Date().toISOString();
+const departmentOf = (user) => user.department_id || user.academic_department_id || null;
+const validAnnouncementDate = (date) => /^\d{4}-\d{2}-\d{2}$/.test(String(date || '')) && new Date(`${date}T12:00:00Z`).toISOString().slice(0, 10) === date;
+const validEventTime = (time) => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(String(time || ''));
+const isFriday = (date) => validAnnouncementDate(date) && new Date(`${date}T12:00:00Z`).getUTCDay() === 5;
+
+async function notifyUser(userId, title, message) {
+  await Notification().create({ user_id: userId, title, message, is_read: false, created_at: now(), updated_at: now() });
+}
+
+async function notifyStudents(announcement, title, action) {
+  const filter = { role: 'student', is_active: { $ne: false } };
+  const departments = announcement.audience === 'all'
+    ? []
+    : (announcement.department_ids || []).filter(Boolean);
+  if (announcement.audience !== 'all') {
+    if (!departments.length) return;
+    filter.$or = [{ department_id: { $in: departments } }, { academic_department_id: { $in: departments } }];
+  }
+  const students = await User.find(filter).select('_id').lean();
+  const message = `${announcement.title}: ${action}`;
+  if (students.length) {
+    await Notification().insertMany(students.map((student) => ({ user_id: String(student._id), title, message, is_read: false, created_at: now(), updated_at: now() })));
+  }
+}
+
+router.get('/profile', role('student'), async (req, res) => {
+  const user = await User.findById(req.user.id).select('full_name email department_id academic_department_id register_number academic_year academic_program section').lean();
+  if (!user) return res.status(404).json({ error: 'Student profile not found.' });
+  const departmentId = user.department_id || user.academic_department_id;
+  const department = departmentId ? await modelFor('departments').findById(departmentId).select('name').lean() : null;
+  res.json({ data: {
+    student_id: String(user._id), full_name: user.full_name,
+    register_number: user.register_number || '', department_id: departmentId || null,
+    department_name: user.academic_program || department?.name || '', academic_year: user.academic_year || '',
+    section: user.section || '',
+  } });
+});
+
+router.get('/departments', role('apollo_caretaker'), async (_req, res) => {
+  const departments = await modelFor('departments').find({ is_active: { $ne: false } }).select('name').sort({ name: 1 }).lean();
+  res.json({ data: departments.map((department) => ({ id: String(department._id), name: department.name })) });
+});
+
+router.get('/requests', async (req, res) => {
+  const user = req.user;
+  let filter;
+  if (user.role === 'student') filter = { student_id: user.id };
+  else if (user.role === 'staff') {
+    const departmentId = departmentOf(user);
+    filter = departmentId ? { department_id: departmentId } : { _id: '__no_medical_requests__' };
+  } else if (user.role === 'apollo_caretaker') filter = {};
+  else return res.status(403).json({ error: 'Not authorized.' });
+  const requests = await MedicalRequest().find(filter).sort({ created_at: -1 }).limit(500).lean();
+  res.json({ data: requests.map(clean) });
+});
+
+router.get('/student-records', role('apollo_caretaker'), async (req, res) => {
+  const month = String(req.query.month || '');
+  const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(month);
+  if (!match) return res.status(400).json({ error: 'Choose a valid month.' });
+  const year = Number(match[1]);
+  const monthIndex = Number(match[2]) - 1;
+  // Medical timestamps are ISO UTC strings; calculate the selected month in India time.
+  const indiaOffsetMs = 330 * 60 * 1000;
+  const start = new Date(Date.UTC(year, monthIndex, 1) - indiaOffsetMs).toISOString();
+  const end = new Date(Date.UTC(year, monthIndex + 1, 1) - indiaOffsetMs).toISOString();
+  const records = await MedicalRequest().find({ checked_in_at: { $gte: start, $lt: end } })
+    .sort({ checked_in_at: -1 }).limit(5000).lean();
+  res.json({ data: records.map(clean) });
+});
+
+router.post('/requests', role('student'), async (req, res) => {
+  const reason = String(req.body?.reason || '').trim();
+  if (!reasons.has(reason)) return res.status(400).json({ error: 'Choose a valid reason for the visit.' });
+  const student = await User.findById(req.user.id).lean();
+  if (!student || student.role !== 'student') return res.status(403).json({ error: 'Student account required.' });
+  const departmentId = student.department_id || student.academic_department_id || null;
+  const department = departmentId ? await modelFor('departments').findById(departmentId).select('name').lean() : null;
+  const timestamp = now();
+  const indiaYear = new Intl.DateTimeFormat('en', { timeZone: 'Asia/Kolkata', year: 'numeric' }).format(new Date());
+  const requestCode = `AS-${indiaYear}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+  const record = await MedicalRequest().create({
+    request_code: requestCode,
+    student_id: String(student._id), student_name: student.full_name,
+    register_number: student.register_number || '', department_id: departmentId,
+    department_name: student.academic_program || department?.name || '', academic_year: student.academic_year || '',
+    section: student.section || '', reason,
+    description: String(req.body?.description || '').trim().slice(0, 1500),
+    status: 'PENDING_STAFF_APPROVAL', requested_at: timestamp,
+    approval_history: [{ action: 'Request submitted', actor_id: req.user.id, actor_name: req.user.name, status: 'PENDING_STAFF_APPROVAL', at: timestamp }],
+    created_at: timestamp, updated_at: timestamp,
+  });
+  const dept = departmentId;
+  const staff = dept ? await User.find({ role: 'staff', is_active: { $ne: false }, $or: [{ department_id: dept }, { academic_department_id: dept }] }).select('_id').lean() : [];
+  if (staff.length) await Notification().insertMany(staff.map((member) => ({ user_id: String(member._id), title: 'Apollo Shine request needs review', message: `${student.full_name} submitted a medical room visit request.`, is_read: false, created_at: timestamp, updated_at: timestamp })));
+  res.status(201).json({ data: clean(record) });
+});
+
+router.post('/requests/:id/staff-review', role('staff'), async (req, res) => {
+  const decision = req.body?.decision;
+  if (!['approve', 'reject'].includes(decision)) return res.status(400).json({ error: 'Choose approve or reject.' });
+  const departmentId = departmentOf(req.user);
+  if (!departmentId) return res.status(403).json({ error: 'This staff account is not assigned to a department.' });
+  const timestamp = now();
+  const status = decision === 'approve' ? 'ENTRY_APPROVED' : 'STAFF_REJECTED';
+  const remarks = String(req.body?.remarks || '').trim().slice(0, 500);
+  const update = { status, staff_reviewed_by: req.user.id, staff_reviewer_name: req.user.name, staff_reviewed_at: timestamp, staff_remarks: remarks, updated_at: timestamp };
+  if (decision === 'approve') update.entry_pass_issued_at = timestamp;
+  const record = await MedicalRequest().findOneAndUpdate(
+    { _id: req.params.id, department_id: departmentId, status: 'PENDING_STAFF_APPROVAL' },
+    { $set: update, $push: { approval_history: { action: decision === 'approve' ? 'Staff approved request; entry pass issued' : 'Staff rejected request', actor_id: req.user.id, actor_name: req.user.name, status, remarks, at: timestamp } } },
+    { new: true },
+  );
+  if (!record) {
+    const scopedRecord = await MedicalRequest().exists({ _id: req.params.id, department_id: departmentId });
+    return scopedRecord
+      ? res.status(409).json({ error: 'This request has already been reviewed.' })
+      : res.status(404).json({ error: 'Request not found in your department.' });
+  }
+  await notifyUser(record.student_id, decision === 'approve' ? 'Apollo Shine visit approved' : 'Apollo Shine request update', decision === 'approve' ? `Your request ${record.request_code} was approved by department staff. Your digital entry pass is ready in Apollo Shine Medical.` : `Your request ${record.request_code} was not approved by department staff.${record.staff_remarks ? ` ${record.staff_remarks}` : ''}`);
+  if (decision === 'approve') {
+    const caretakers = await User.find({ role: 'apollo_caretaker', is_active: { $ne: false } }).select('_id').lean();
+    for (const caretaker of caretakers) await notifyUser(String(caretaker._id), 'Apollo Shine entry pass issued', `${record.request_code} has staff approval and is ready for QR verification at check-in.`);
+  }
+  res.json({ data: clean(record) });
+});
+
+router.get('/requests/:id/pass', role('student'), async (req, res) => {
+  const record = await MedicalRequest().findOne({
+    _id: req.params.id, student_id: req.user.id,
+    status: { $in: ['ENTRY_APPROVED', 'PENDING_CARETAKER_APPROVAL'] },
+    staff_reviewed_by: { $exists: true, $ne: null },
+  }).lean();
+  if (!record) return res.status(404).json({ error: 'An active approved entry pass was not found.' });
+  const token = jwt.sign({ type: 'apollo-medical-entry', request_id: String(record._id), student_id: req.user.id }, process.env.JWT_SECRET, { expiresIn: '12h' });
+  res.json({ data: { request_code: record.request_code, token, expires_at: new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString() } });
+});
+
+router.post('/verify-pass', role('apollo_caretaker'), async (req, res) => {
+  let pass;
+  try { pass = jwt.verify(String(req.body?.token || ''), process.env.JWT_SECRET); }
+  catch { return res.status(400).json({ error: 'Invalid or expired Apollo Shine entry pass.' }); }
+  if (pass.type !== 'apollo-medical-entry' || !pass.request_id || !pass.student_id) return res.status(400).json({ error: 'Invalid Apollo Shine entry pass.' });
+  const record = await MedicalRequest().findOne({
+    _id: pass.request_id, student_id: pass.student_id,
+    status: { $in: ['ENTRY_APPROVED', 'PENDING_CARETAKER_APPROVAL'] },
+    staff_reviewed_by: { $exists: true, $ne: null },
+    checked_in_at: null,
+  }).lean();
+  if (!record) return res.status(409).json({ error: 'This pass has already been used or the request has no active staff approval.' });
+  res.json({ data: {
+    id: String(record._id), request_code: record.request_code, student_name: record.student_name,
+    register_number: record.register_number || '', department_name: record.department_name || '',
+    academic_year: record.academic_year || '', section: record.section || '', reason: record.reason,
+    description: record.description || '', staff_reviewer_name: record.staff_reviewer_name || '',
+    staff_reviewed_at: record.staff_reviewed_at, staff_remarks: record.staff_remarks || '',
+  } });
+});
+
+router.post('/check-in', role('apollo_caretaker'), async (req, res) => {
+  let pass;
+  try { pass = jwt.verify(String(req.body?.token || ''), process.env.JWT_SECRET); }
+  catch { return res.status(400).json({ error: 'Invalid or expired Apollo Shine entry pass.' }); }
+  if (pass.type !== 'apollo-medical-entry' || !pass.request_id || !pass.student_id) return res.status(400).json({ error: 'Invalid Apollo Shine entry pass.' });
+  const timestamp = now();
+  const record = await MedicalRequest().findOneAndUpdate(
+    { _id: pass.request_id, student_id: pass.student_id, status: { $in: ['ENTRY_APPROVED', 'PENDING_CARETAKER_APPROVAL'] }, staff_reviewed_by: { $exists: true, $ne: null }, checked_in_at: null },
+    { $set: { status: 'CHECKED_IN', checked_in_at: timestamp, updated_at: timestamp }, $push: { approval_history: { action: 'Caretaker verified staff approval and checked student in', actor_id: req.user.id, actor_name: req.user.name, status: 'CHECKED_IN', at: timestamp } } },
+    { new: true },
+  );
+  if (!record) return res.status(409).json({ error: 'This pass is already used or the request is no longer approved for entry.' });
+  await notifyUser(record.student_id, 'Apollo Shine check-in recorded', `Your visit ${record.request_code} has been checked in.`);
+  res.json({ data: clean(record) });
+});
+
+router.post('/requests/:id/check-out', role('apollo_caretaker'), async (req, res) => {
+  const timestamp = now();
+  const record = await MedicalRequest().findOneAndUpdate(
+    { _id: req.params.id, status: 'CHECKED_IN', checked_in_at: { $ne: null }, checked_out_at: null },
+    { $set: { status: 'COMPLETED', checked_out_at: timestamp, updated_at: timestamp }, $push: { approval_history: { action: 'Visit completed and student checked out', actor_id: req.user.id, actor_name: req.user.name, status: 'COMPLETED', at: timestamp } } },
+    { new: true },
+  );
+  if (!record) return res.status(409).json({ error: 'Only a student currently checked in can be checked out.' });
+  await notifyUser(record.student_id, 'Apollo Shine visit completed', `Your visit ${record.request_code} is complete. Check-out has been recorded.`);
+  res.json({ data: clean(record) });
+});
+
+router.get('/announcements', async (req, res) => {
+  if (!['student', 'apollo_caretaker', 'campus_admin', 'super_admin'].includes(req.user.role)) return res.status(403).json({ error: 'Not authorized.' });
+  let filter;
+  if (req.user.role === 'apollo_caretaker') filter = { created_by: req.user.id };
+  else if (['campus_admin', 'super_admin'].includes(req.user.role)) filter = {};
+  else {
+    const departmentId = departmentOf(req.user);
+    filter = { status: 'active', $and: [
+      { $or: [{ approval_status: 'approved' }, { approval_status: { $exists: false } }] },
+      { $or: [{ audience: 'all' }, { department_ids: departmentId || '__no_department__' }] },
+    ] };
+  }
+  const records = await Announcement().find(filter).sort({ event_date: 1, created_at: -1 }).limit(250).lean();
+  res.json({ data: records.map(clean) });
+});
+
+router.post('/announcements', role('apollo_caretaker'), async (req, res) => {
+  const body = req.body || {};
+  const title = String(body.title || '').trim();
+  const description = String(body.description || '').trim();
+  const category = String(body.category || '');
+  const allowedCategories = ['Gynaecologist Visit', 'Special Health Checkup', 'Health Awareness', 'General Medical Update'];
+  if (!title || !description || !allowedCategories.includes(category) || !validAnnouncementDate(body.event_date) || !validEventTime(body.event_time) || !String(body.venue || '').trim()) {
+    return res.status(400).json({ error: 'Complete the title, details, category, date, time and venue.' });
+  }
+  if (category === 'Gynaecologist Visit' && !isFriday(body.event_date)) return res.status(400).json({ error: 'Gynaecologist visits must be scheduled on a Friday.' });
+  const audience = body.audience === 'department' ? 'department' : 'all';
+  const departmentIds = audience === 'department' && Array.isArray(body.department_ids) ? [...new Set(body.department_ids.map(String))] : [];
+  if (audience === 'department' && !departmentIds.length) return res.status(400).json({ error: 'Select at least one department.' });
+  const timestamp = now();
+  const announcement = await Announcement().create({
+    title: title.slice(0, 160), description: description.slice(0, 3000), category,
+    event_date: String(body.event_date), event_time: String(body.event_time), venue: String(body.venue).trim().slice(0, 160),
+    audience, department_ids: departmentIds, created_by: req.user.id, submitted_by_name: req.user.name || req.user.full_name || 'Apollo Shine Caretaker', updated_by: req.user.id,
+    status: 'active', approval_status: 'pending', created_at: timestamp, updated_at: timestamp,
+  });
+  const admins = await User.find({ role: 'campus_admin', is_active: { $ne: false } }).select('_id').lean();
+  if (admins.length) await Notification().insertMany(admins.map((admin) => ({ user_id: String(admin._id), title: 'Apollo Shine update awaiting approval', message: `${title} was submitted by the Apollo Shine caretaker.`, is_read: false, created_at: timestamp, updated_at: timestamp })));
+  res.status(201).json({ data: clean(announcement) });
+});
+
+router.patch('/announcements/:id', role('apollo_caretaker'), async (req, res) => {
+  const announcement = await Announcement().findOne({ _id: req.params.id, created_by: req.user.id });
+  if (!announcement) return res.status(404).json({ error: 'Announcement not found.' });
+  const wasApproved = announcement.approval_status === 'approved' || announcement.approval_status == null;
+  const body = req.body || {};
+  const allowedCategories = ['Gynaecologist Visit', 'Special Health Checkup', 'Health Awareness', 'General Medical Update'];
+  for (const key of ['title', 'description', 'category', 'event_date', 'event_time', 'venue']) {
+    if (body[key] !== undefined) announcement[key] = String(body[key]).trim();
+  }
+  if (body.audience !== undefined) announcement.audience = body.audience === 'department' ? 'department' : 'all';
+  if (body.department_ids !== undefined) announcement.department_ids = Array.isArray(body.department_ids) ? [...new Set(body.department_ids.map(String))] : [];
+  if (body.status !== undefined && ['active', 'cancelled'].includes(body.status)) announcement.status = body.status;
+  if (!String(announcement.title || '').trim() || !String(announcement.description || '').trim() || !allowedCategories.includes(announcement.category) || !validAnnouncementDate(announcement.event_date) || !validEventTime(announcement.event_time) || !String(announcement.venue || '').trim()) return res.status(400).json({ error: 'Announcement details are incomplete or invalid.' });
+  if (announcement.category === 'Gynaecologist Visit' && !isFriday(announcement.event_date)) return res.status(400).json({ error: 'Gynaecologist visits must be scheduled on a Friday.' });
+  if (announcement.audience === 'department' && !announcement.department_ids?.length) return res.status(400).json({ error: 'Select at least one department.' });
+  const contentChanged = ['title', 'description', 'category', 'event_date', 'event_time', 'venue', 'audience', 'department_ids'].some((key) => body[key] !== undefined);
+  if (contentChanged && announcement.status !== 'cancelled') {
+    announcement.approval_status = 'pending';
+    announcement.reviewed_by = null;
+    announcement.reviewer_name = null;
+    announcement.review_remarks = null;
+    announcement.reviewed_at = null;
+  }
+  announcement.updated_by = req.user.id;
+  announcement.updated_at = now();
+  await announcement.save();
+  if (announcement.status === 'cancelled' && wasApproved) await notifyStudents(announcement, 'Apollo Shine healthcare update cancelled', `${announcement.title} has been cancelled.`);
+  if (contentChanged && announcement.status !== 'cancelled') {
+    const admins = await User.find({ role: 'campus_admin', is_active: { $ne: false } }).select('_id').lean();
+    if (admins.length) await Notification().insertMany(admins.map((admin) => ({ user_id: String(admin._id), title: 'Apollo Shine update awaiting approval', message: `${announcement.title} was updated and resubmitted for approval.`, is_read: false, created_at: announcement.updated_at, updated_at: announcement.updated_at })));
+  }
+  res.json({ data: clean(announcement) });
+});
+
+router.post('/announcements/:id/review', role('campus_admin'), async (req, res) => {
+  const decision = String(req.body?.decision || '');
+  if (!['approve', 'reject'].includes(decision)) return res.status(400).json({ error: 'Choose approve or reject.' });
+  const timestamp = now();
+  const approvalStatus = decision === 'approve' ? 'approved' : 'rejected';
+  const remarks = String(req.body?.remarks || '').trim().slice(0, 500);
+  const announcement = await Announcement().findOneAndUpdate(
+    { _id: req.params.id, approval_status: 'pending' },
+    { $set: { approval_status: approvalStatus, reviewed_by: req.user.id, reviewer_name: req.user.name || req.user.full_name || 'Campus Admin', review_remarks: remarks, reviewed_at: timestamp, updated_by: req.user.id, updated_at: timestamp } },
+    { new: true },
+  );
+  if (!announcement) {
+    const exists = await Announcement().exists({ _id: req.params.id });
+    return exists ? res.status(409).json({ error: 'This announcement has already been reviewed.' }) : res.status(404).json({ error: 'Announcement not found.' });
+  }
+  const action = decision === 'approve' ? 'Apollo Shine healthcare announcement' : 'Apollo Shine update review';
+  const message = decision === 'approve' ? `${announcement.title} is now visible in Official Information.` : `${announcement.title} was not approved.${remarks ? ` ${remarks}` : ''}`;
+  await notifyUser(announcement.created_by, action, message);
+  if (decision === 'approve' && announcement.status === 'active') await notifyStudents(announcement, 'Apollo Shine healthcare announcement', 'A new approved update is available in Official Information.');
+  res.json({ data: clean(announcement) });
+});
+
+export default router;

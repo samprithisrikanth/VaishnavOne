@@ -2,11 +2,28 @@
 import { api } from './api';
 import type { User, Role } from '@/types';
 
+function appUserFromAuth(user: { id: string; email: string; full_name: string; role: Role; department_id?: string | null; academic_department_id?: string | null; register_number?: string | null; academic_year?: string | null; academic_program?: string | null; section?: string | null }): User {
+  return {
+    id: user.id,
+    name: user.full_name,
+    email: user.email,
+    role: user.role,
+    avatarColor: 'bg-brand-600',
+    department: user.department_id ?? undefined,
+    academicDepartmentId: user.academic_department_id ?? undefined,
+    registerNumber: user.register_number ?? undefined,
+    academicYear: user.academic_year ?? undefined,
+    academicProgram: user.academic_program ?? undefined,
+    section: user.section ?? undefined,
+  };
+}
+
 export async function signUp(
   name: string,
   email: string,
   password: string,
-  departmentId?: string
+  departmentId?: string,
+  profile?: { registerNumber?: string; academicYear?: string; academicProgram?: string; section?: string }
 ) {
   const { data, error } = await api.auth.signUp({
     email: email.trim().toLowerCase(),
@@ -15,13 +32,17 @@ export async function signUp(
       data: {
         full_name: name,
         department_id: departmentId,
+        register_number: profile?.registerNumber,
+        academic_year: profile?.academicYear,
+        academic_program: profile?.academicProgram,
+        section: profile?.section,
       },
     },
   });
 
   if (error) throw error;
 
-  return data;
+  return { ...data, user: appUserFromAuth(data.user) };
 }
 
 export async function signIn(email: string, password: string) {
@@ -32,7 +53,7 @@ export async function signIn(email: string, password: string) {
 
   if (error) throw error;
 
-  return data;
+  return { ...data, user: appUserFromAuth(data.user) };
 }
 
 export async function signOut() {
@@ -64,7 +85,7 @@ export async function getCurrentProfile(): Promise<User | null> {
   const { data: profile, error } = await api
     .from('profiles')
     .select(
-      'id, full_name, role, department_id, academic_department_id'
+      'id, full_name, role, department_id, academic_department_id, register_number, academic_year, academic_program, section'
     )
     .eq('id', user.id)
     .single();
@@ -85,5 +106,9 @@ export async function getCurrentProfile(): Promise<User | null> {
     department: profile.department_id ?? undefined,
     academicDepartmentId:
       profile.academic_department_id ?? undefined,
+    registerNumber: profile.register_number ?? undefined,
+    academicYear: profile.academic_year ?? undefined,
+    academicProgram: profile.academic_program ?? undefined,
+    section: profile.section ?? undefined,
   } satisfies User;
 }

@@ -19,8 +19,14 @@ const IDS = {
   maintenance: 'demo-user-maintenance',
   maintenanceBcom: 'demo-user-maintenance-bcom',
   coordinator: 'demo-user-event-coordinator',
+  apolloCaretaker: 'demo-user-apollo-caretaker',
   hallAuditorium: 'demo-hall-auditorium',
+  hallMiniAuditorium: 'demo-hall-mini-auditorium',
   hallSeminar: 'demo-hall-seminar',
+  hallSeminarTwo: 'demo-hall-seminar-two',
+  hallConferenceRoom: 'demo-hall-conference-room',
+  hallPreviewTheatre: 'demo-hall-preview-theatre',
+  hallIndoorStadium: 'demo-hall-indoor-stadium',
   eventPast: 'demo-event-design-day',
   eventPublished: 'demo-event-innovation-showcase',
   eventPendingHod: 'demo-event-community-workshop',
@@ -39,12 +45,13 @@ const DEMO_ACCOUNTS = [
   { _id: IDS.hodCs, full_name: 'Dr. Meera Krishnan', email: 'hod.cs@demo.vaishnavone.test', role: 'hod', department_id: IDS.departmentCs },
   { _id: IDS.hodBcom, full_name: 'Dr. Arjun Iyer', email: 'hod.bcom@demo.vaishnavone.test', role: 'hod', department_id: IDS.departmentBcom },
   { _id: IDS.staff, full_name: 'Nisha Kumar', email: 'staff.cs@demo.vaishnavone.test', role: 'staff', department_id: IDS.departmentCs },
-  { _id: IDS.student, full_name: 'Samprithi S', email: 'student.cs@demo.vaishnavone.test', role: 'student', department_id: IDS.departmentCs },
-  { _id: IDS.studentBcom, full_name: 'Pooja V K', email: 'student.bcom@demo.vaishnavone.test', role: 'student', department_id: IDS.departmentBcom },
+  { _id: IDS.student, full_name: 'Samprithi S', email: 'student.cs@demo.vaishnavone.test', role: 'student', department_id: IDS.departmentCs, register_number: 'E25CG015', academic_year: 'IInd Year', academic_program: 'BSc Computer Science with Cognitive Systems', section: null },
+  { _id: IDS.studentBcom, full_name: 'Pooja V K', email: 'student.bcom@demo.vaishnavone.test', role: 'student', department_id: IDS.departmentBcom, register_number: 'E25BC014', academic_year: 'II Year', section: 'B' },
   { _id: IDS.security, full_name: 'Karthik Raj', email: 'security@demo.vaishnavone.test', role: 'security' },
   { _id: IDS.maintenance, full_name: 'Suresh Balan', email: 'maintenance.cs@demo.vaishnavone.test', role: 'maintenance', department_id: IDS.departmentCs },
   { _id: IDS.maintenanceBcom, full_name: 'Ravi Subramanian', email: 'maintenance.bcom@demo.vaishnavone.test', role: 'maintenance', department_id: IDS.departmentBcom },
   { _id: IDS.coordinator, full_name: 'Priya Menon', email: 'events.cs@demo.vaishnavone.test', role: 'event_coordinator', department_id: IDS.departmentCs },
+  { _id: IDS.apolloCaretaker, full_name: 'Apollo Shine Caretaker', email: 'medical_caretaker@demo.vaishnavone.test', role: 'apollo_caretaker' },
 ];
 
 function dateOnly(daysFromToday = 0) {
@@ -83,7 +90,12 @@ function buildSeed(passwordHash) {
 
   const campusHalls = [
     { _id: IDS.hallAuditorium, name: 'Main Auditorium', location: 'Central Campus', capacity: 500, facilities: ['Stage', 'Projector', 'Audio System', 'Wi-Fi'], availability_status: 'available', description: 'Main venue for campus-wide events and performances.', is_active: true, created_at: now, updated_at: now },
-    { _id: IDS.hallSeminar, name: 'GB Block Seminar Hall 1', location: 'GB Block, 2nd Floor', capacity: 120, facilities: ['Projector', 'Smart Board', 'Wi-Fi', 'Air Conditioning'], availability_status: 'available', description: 'Flexible seminar and workshop space.', is_active: true, created_at: now, updated_at: now },
+    { _id: IDS.hallMiniAuditorium, name: 'Mini Auditorium in Media Block', location: 'Media Block', capacity: 150, facilities: ['Stage', 'Projector', 'Audio System', 'Air Conditioning'], availability_status: 'available', description: 'Auditorium for departmental events and screenings.', is_active: true, created_at: now, updated_at: now },
+    { _id: IDS.hallSeminar, name: 'Seminar hall 1 in GB Block', location: 'GB Block', capacity: 120, facilities: ['Projector', 'Smart Board', 'Wi-Fi', 'Air Conditioning'], availability_status: 'available', description: 'Seminar and workshop space.', is_active: true, created_at: now, updated_at: now },
+    { _id: IDS.hallSeminarTwo, name: 'Seminar hall 2 in GB Block', location: 'GB Block', capacity: 120, facilities: ['Projector', 'Smart Board', 'Wi-Fi', 'Air Conditioning'], availability_status: 'available', description: 'Seminar and workshop space.', is_active: true, created_at: now, updated_at: now },
+    { _id: IDS.hallConferenceRoom, name: 'Conference room in IT Block', location: 'IT Block', capacity: 40, facilities: ['Projector', 'Wi-Fi', 'Air Conditioning'], availability_status: 'available', description: 'Conference and meeting space.', is_active: true, created_at: now, updated_at: now },
+    { _id: IDS.hallPreviewTheatre, name: 'Preview theatre in Media Block', location: 'Media Block', capacity: 100, facilities: ['Projector', 'Audio System', 'Air Conditioning'], availability_status: 'available', description: 'Theatre for film previews and media screenings.', is_active: true, created_at: now, updated_at: now },
+    { _id: IDS.hallIndoorStadium, name: 'Indoor Stadium', location: 'Central Campus', capacity: 1000, facilities: ['Stage', 'Audio System', 'Wi-Fi'], availability_status: 'available', description: 'Indoor venue for sports and large campus events.', is_active: true, created_at: now, updated_at: now },
   ];
 
   const classrooms = [

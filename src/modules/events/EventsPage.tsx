@@ -9,6 +9,7 @@ import {
   Clock,
   ArrowLeft,
   MapPin,
+  User,
   Users,
   RefreshCw,
   CheckCircle2,
@@ -22,6 +23,7 @@ import {
   Award,
   Calendar,
   AlertTriangle,
+  Sparkles,
 } from 'lucide-react';
 
 import { toast } from '@/lib/toast';
@@ -48,6 +50,7 @@ import { EventFeedbackViewer } from './EventFeedbackViewer';
 import { EventCertificate } from './EventCertificate';
 import { EventCalendar } from './EventCalendar';
 import { EventTeamRegistration } from './EventTeamRegistration';
+import { SmartEventCreator } from './SmartEventCreator';
 import {
   EventNotificationsPanel,
   EventNotificationBell,
@@ -69,7 +72,8 @@ interface EventsPageProps {
 }
 
 type EventTab = 'all' | 'upcoming' | 'pending' | 'completed';
-type PageView = 'list' | 'calendar' | 'form';
+type PageView = 'list' | 'calendar' | 'form' | 'smart-event' | 'event-detail';
+type EventSubmodule = 'builder' | 'creator' | null;
 
 const STATUS_LABELS: Record<EventStatus, string> = {
   pending_hod: 'Pending HOD Approval',
@@ -128,6 +132,70 @@ function DecisionBadge({ decision }: { decision: 'approved' | 'rejected' }) {
   );
 }
 
+function createExcelWorkbook(rows: string[][]): Blob {
+  const xml = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+  const columnName = (number: number) => {
+    let result = '';
+    while (number > 0) {
+      const remainder = (number - 1) % 26;
+      result = String.fromCharCode(65 + remainder) + result;
+      number = Math.floor((number - 1) / 26);
+    }
+    return result;
+  };
+  const sheetRows = rows.map((row, rowIndex) => `<row r="${rowIndex + 1}">${row.map((value, colIndex) => `<c r="${columnName(colIndex + 1)}${rowIndex + 1}" t="inlineStr"><is><t xml:space="preserve">${xml(value)}</t></is></c>`).join('')}</row>`).join('');
+  const files = [
+    { name: '[Content_Types].xml', text: '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>' },
+    { name: '_rels/.rels', text: '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>' },
+    { name: 'xl/workbook.xml', text: '<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Participants" sheetId="1" r:id="rId1"/></sheets></workbook>' },
+    { name: 'xl/_rels/workbook.xml.rels', text: '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>' },
+    { name: 'xl/worksheets/sheet1.xml', text: `<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${sheetRows}</sheetData></worksheet>` },
+  ];
+  const encoder = new TextEncoder();
+  const crcTable = new Uint32Array(256);
+  for (let n = 0; n < 256; n += 1) {
+    let c = n;
+    for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    crcTable[n] = c >>> 0;
+  }
+  const crc32 = (bytes: Uint8Array) => {
+    let crc = 0xffffffff;
+    for (const byte of bytes) crc = crcTable[(crc ^ byte) & 0xff] ^ (crc >>> 8);
+    return (crc ^ 0xffffffff) >>> 0;
+  };
+  const localParts: Uint8Array[] = [];
+  const centralParts: Uint8Array[] = [];
+  let localOffset = 0;
+  for (const file of files) {
+    const name = encoder.encode(file.name);
+    const data = encoder.encode(file.text);
+    const checksum = crc32(data);
+    const local = new Uint8Array(30 + name.length + data.length);
+    const lv = new DataView(local.buffer);
+    lv.setUint32(0, 0x04034b50, true); lv.setUint16(4, 20, true); lv.setUint16(6, 0x0800, true);
+    lv.setUint16(8, 0, true); lv.setUint16(10, 0, true); lv.setUint16(12, 33, true);
+    lv.setUint32(14, checksum, true); lv.setUint32(18, data.length, true); lv.setUint32(22, data.length, true);
+    lv.setUint16(26, name.length, true); lv.setUint16(28, 0, true); local.set(name, 30); local.set(data, 30 + name.length);
+    localParts.push(local);
+    const central = new Uint8Array(46 + name.length);
+    const cv = new DataView(central.buffer);
+    cv.setUint32(0, 0x02014b50, true); cv.setUint16(4, 20, true); cv.setUint16(6, 20, true);
+    cv.setUint16(8, 0x0800, true); cv.setUint16(10, 0, true); cv.setUint16(12, 0, true); cv.setUint16(14, 33, true);
+    cv.setUint32(16, checksum, true); cv.setUint32(20, data.length, true); cv.setUint32(24, data.length, true);
+    cv.setUint16(28, name.length, true); cv.setUint16(30, 0, true); cv.setUint16(32, 0, true);
+    cv.setUint16(34, 0, true); cv.setUint16(36, 0, true); cv.setUint32(38, 0, true); cv.setUint32(42, localOffset, true);
+    central.set(name, 46); centralParts.push(central); localOffset += local.length;
+  }
+  const centralSize = centralParts.reduce((total, part) => total + part.length, 0);
+  const end = new Uint8Array(22);
+  const ev = new DataView(end.buffer);
+  ev.setUint32(0, 0x06054b50, true); ev.setUint16(4, 0, true); ev.setUint16(6, 0, true);
+  ev.setUint16(8, files.length, true); ev.setUint16(10, files.length, true);
+  ev.setUint32(12, centralSize, true); ev.setUint32(16, localOffset, true); ev.setUint16(20, 0, true);
+  const parts = [...localParts, ...centralParts, end].map((part) => part.slice().buffer as ArrayBuffer);
+  return new Blob(parts, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+
 // ─── Main page ────────────────────────────────────────────────────────────────
 
 export function EventsPage({ role, userName = 'Student' }: EventsPageProps) {
@@ -139,10 +207,11 @@ export function EventsPage({ role, userName = 'Student' }: EventsPageProps) {
   >({});
 
   const [pageView, setPageView] = useState<PageView>('list');
+  const [activeEventSubmodule, setActiveEventSubmodule] = useState<EventSubmodule>(null);
   const [activeTab, setActiveTab] = useState<EventTab>('all');
   const [search, setSearch] = useState('');
 
-  const [showAttendanceScanner, setShowAttendanceScanner] = useState(false);
+  const [attendanceEventId, setAttendanceEventId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [actionEventId, setActionEventId] = useState<string | null>(null);
@@ -156,6 +225,7 @@ export function EventsPage({ role, userName = 'Student' }: EventsPageProps) {
 
   // Approval history
   const [historyEvent, setHistoryEvent] = useState<CampusEvent | null>(null);
+  const [detailEvent, setDetailEvent] = useState<CampusEvent | null>(null);
   const [approvalHistory, setApprovalHistory] = useState<EventApproval[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState('');
@@ -170,6 +240,7 @@ export function EventsPage({ role, userName = 'Student' }: EventsPageProps) {
   const [participantStatus, setParticipantStatus] = useState<
     'all' | 'registered' | 'cancelled' | 'attended'
   >('all');
+  const [certificateMode, setCertificateMode] = useState(false);
 
   // Feedback modals
   const [feedbackEvent, setFeedbackEvent] = useState<CampusEvent | null>(null);
@@ -178,6 +249,7 @@ export function EventsPage({ role, userName = 'Student' }: EventsPageProps) {
 
   // Certificate modal
   const [certEvent, setCertEvent] = useState<CampusEvent | null>(null);
+  const [certRecipient, setCertRecipient] = useState<{ studentName: string; registrationId: string } | null>(null);
 
   // Team registration modal
   const [teamRegEvent, setTeamRegEvent] = useState<CampusEvent | null>(null);
@@ -195,11 +267,24 @@ export function EventsPage({ role, userName = 'Student' }: EventsPageProps) {
     currentRole === 'hod' ||
     currentRole === 'event_coordinator';
 
+  const canScanAttendance = ['campus_admin', 'super_admin', 'staff', 'hod', 'event_coordinator'].includes(currentRole);
+
   const isStudent = currentRole === 'student';
   const isHod = currentRole === 'hod';
+  const detailEventCompleted = Boolean(detailEvent && (
+    detailEvent.status === 'completed' ||
+    (detailEvent.status === 'approved' && new Date(`${detailEvent.event_date}T00:00:00`) < new Date(new Date().setHours(0, 0, 0, 0)))
+  ));
+  const detailEventUpcoming = Boolean(detailEvent && detailEvent.status === 'approved' && new Date(`${detailEvent.event_date}T00:00:00`) >= new Date(new Date().setHours(0, 0, 0, 0)));
+  const detailEventRegistered = Boolean(detailEvent && registrations.includes(detailEvent.id));
+  const detailRegistrationId = detailEvent ? registrationIds[detailEvent.id] : undefined;
 
   const isCampusAdmin =
     currentRole === 'campus_admin' || currentRole === 'super_admin';
+  const detailCanReview = Boolean(detailEvent && (
+    (isHod && detailEvent.status === 'pending_hod') ||
+    (isCampusAdmin && detailEvent.status === 'pending_admin')
+  ));
 
   const canViewApprovalHistory = [
     'campus_admin',
@@ -258,12 +343,25 @@ export function EventsPage({ role, userName = 'Student' }: EventsPageProps) {
     }
   }
 
+  async function openSmartEventCreator() {
+    try {
+      const availableHalls = await getCampusHalls();
+      setHalls(availableHalls);
+      setActiveEventSubmodule('creator');
+      setPageView('smart-event');
+      if (!availableHalls.length) toast('No active campus venues are configured. Ask an administrator to add or activate halls.', 'error');
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Unable to load campus venues.', 'error');
+    }
+  }
+
   async function handleCreateEvent(input: CreateEventInput) {
     setSubmitting(true);
 
     try {
       await createCampusEvent(input);
       setPageView('list');
+      setActiveEventSubmodule(null);
       toast('Event submitted successfully for HOD approval.', 'success');
       await loadEvents();
     } catch (err) {
@@ -350,8 +448,26 @@ export function EventsPage({ role, userName = 'Student' }: EventsPageProps) {
     }
   }
 
-  async function openParticipantManagement(event: CampusEvent) {
+  async function openEventDetails(event: CampusEvent) {
+    setDetailEvent(event);
+    setAttendanceEventId(null);
+    setApprovalHistory([]);
+    setHistoryError('');
+    setHistoryLoading(canViewApprovalHistory);
+    setPageView('event-detail');
+    if (!canViewApprovalHistory) return;
+    try {
+      setApprovalHistory(await getEventApprovalHistory(event.id));
+    } catch (err) {
+      setHistoryError(err instanceof Error ? err.message : 'Unable to load event history.');
+    } finally {
+      setHistoryLoading(false);
+    }
+  }
+
+  async function openParticipantManagement(event: CampusEvent, forCertificates = false) {
     setParticipantEvent(event);
+    setCertificateMode(forCertificates);
     setParticipants([]);
     setParticipantsError('');
     setParticipantSearch('');
@@ -476,6 +592,21 @@ export function EventsPage({ role, userName = 'Student' }: EventsPageProps) {
     URL.revokeObjectURL(url);
   }
 
+  function exportParticipantsExcel() {
+    if (!participantEvent || filteredParticipants.length === 0) return;
+    const headers = ['Student Name', 'Student ID', 'Team', 'Registration Status', 'Registered At'];
+    const rows = [headers, ...filteredParticipants.map((p) => [p.student_name, p.student_id, p.team_name ?? '', p.registration_status, new Date(p.registered_at).toLocaleString('en-IN')])];
+    const blob = createExcelWorkbook(rows);
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${participantEvent.title.replace(/[^a-z0-9]/gi, '_')}_participants.xlsx`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  }
+
   const tabs: { id: EventTab; label: string }[] = [
     { id: 'all', label: 'All Events' },
     { id: 'upcoming', label: 'Upcoming' },
@@ -492,26 +623,117 @@ export function EventsPage({ role, userName = 'Student' }: EventsPageProps) {
         subtitle="Discover, organise and manage college events from one place."
       />
 
-      {/* Attendance scanner (inline) */}
-      {showAttendanceScanner &&
-        [
-          'campus_admin',
-          'super_admin',
-          'staff',
-          'hod',
-          'event_coordinator',
-        ].includes(currentRole) && (
-          <EventAttendanceScanner
-            onClose={() => setShowAttendanceScanner(false)}
-          />
-        )}
+      {currentRole === 'event_coordinator' && (
+        <div className="mb-6 grid gap-3 sm:grid-cols-2" role="tablist" aria-label="Event creation submodules">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeEventSubmodule === 'builder'}
+            onClick={() => {
+              setActiveEventSubmodule('builder');
+              void openCreateForm();
+            }}
+            className={`rounded-xl border p-4 text-left transition-all hover:-translate-y-0.5 hover:shadow-md ${activeEventSubmodule === 'builder' ? 'border-violet-300 bg-violet-100 shadow-sm' : 'border-violet-100 bg-violet-50/60 hover:border-violet-300 hover:bg-violet-50'}`}
+          >
+            <span className="flex items-center gap-2 font-semibold text-navy-900"><CalendarCheck className="h-4 w-4 text-violet-700" />AI Smart Event Builder</span>
+            <span className="mt-1 block text-xs leading-5 text-slate-500">Create and submit a campus event with AI-assisted description and objectives.</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeEventSubmodule === 'creator'}
+            onClick={() => void openSmartEventCreator()}
+            className={`rounded-xl border p-4 text-left transition-all hover:-translate-y-0.5 hover:shadow-md ${activeEventSubmodule === 'creator' ? 'border-violet-300 bg-violet-100 shadow-sm' : 'border-violet-100 bg-violet-50/60 hover:border-violet-300 hover:bg-violet-50'}`}
+          >
+            <span className="flex items-center gap-2 font-semibold text-navy-900"><Sparkles className="h-4 w-4 text-violet-700" />AI Smart Event Creator</span>
+            <span className="mt-1 block text-xs leading-5 text-slate-500">Generate shareable event copy and a social media poster from event logistics.</span>
+          </button>
+        </div>
+      )}
 
       {/* ── Event creation form ──────────────────────────────────────────── */}
-      {pageView === 'form' ? (
+      {pageView === 'event-detail' && detailEvent ? (
+        <section className="mx-auto w-full max-w-6xl space-y-4">
+          <button type="button" onClick={() => setPageView('list')} className="btn-secondary"><ArrowLeft className="h-4 w-4" />Back to Events</button>
+          <article className="rounded-2xl border border-violet-300 bg-violet-50 p-5 shadow-sm sm:p-7">
+            <div>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-violet-700">{detailEvent.category}</p>
+                  <h2 className="mt-1 text-2xl font-bold text-navy-900">{detailEvent.title}</h2>
+                </div>
+                <StatusBadge status={detailEvent.status} />
+              </div>
+              <div className="mt-4 grid gap-3 text-sm text-violet-950 sm:grid-cols-2 lg:grid-cols-4">
+                <span className="flex items-center gap-2"><CalendarDays className="h-4 w-4 text-violet-600" />{formatDate(detailEvent.event_date)}</span>
+                <span className="flex items-center gap-2"><Clock className="h-4 w-4 text-violet-600" />{formatTime(detailEvent.start_time)} – {formatTime(detailEvent.end_time)}</span>
+                <span className="flex items-center gap-2"><MapPin className="h-4 w-4 text-violet-600" />{detailEvent.venue_name || 'Venue not specified'}</span>
+                <span className="flex items-center gap-2"><Users className="h-4 w-4 text-violet-600" />{detailEvent.capacity} participants</span>
+                <span className="flex items-center gap-2 sm:col-span-2"><User className="h-4 w-4 text-violet-600" />Chief guest: {detailEvent.chief_guest || 'To be announced'}</span>
+              </div>
+            </div>
+            <div className={`mt-5 grid gap-5 ${isStudent ? '' : 'lg:grid-cols-[1.1fr_0.9fr]'}`}>
+              <div>
+                <div className="rounded-xl border border-violet-200 bg-white/75 p-4 sm:p-5">
+                  <h3 className="font-semibold text-violet-950">Event description</h3>
+                  <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-violet-950/80">{detailEvent.description || 'No description provided.'}</p>
+                  {detailEvent.registration_type === 'team' && <p className="mt-3 inline-flex rounded-lg bg-violet-100 px-3 py-2 text-sm text-violet-900">Team registration · {detailEvent.min_team_size}–{detailEvent.max_team_size} members</p>}
+                </div>
+              </div>
+              {canViewApprovalHistory && <div>
+                <div className="rounded-xl border border-violet-200 bg-white/75 p-4 sm:p-5">
+                <h3 className="font-semibold text-violet-950">Approval history</h3>
+                {historyLoading ? (
+                  <div className="flex items-center gap-2 py-5 text-sm text-violet-800"><Loader2 className="h-4 w-4 animate-spin" />Loading history…</div>
+                ) : historyError ? (
+                  <p className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">{historyError}</p>
+                ) : approvalHistory.length === 0 ? (
+                  <p className="mt-3 text-sm text-violet-800">No approval history recorded yet.</p>
+                ) : (
+                  <ol className="mt-3 max-h-64 space-y-2 overflow-y-auto">
+                    {approvalHistory.map((approval) => (
+                      <li key={approval.id} className="rounded-lg border border-violet-100 bg-violet-50/70 p-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-sm font-semibold text-navy-900">{approval.approval_level === 'hod' ? 'HOD review' : 'Campus administrator review'}</span>
+                          <DecisionBadge decision={approval.decision} />
+                        </div>
+                        <p className="mt-1 text-sm text-slate-600">{approval.reviewer_name} · {approval.reviewer_role.replace(/_/g, ' ')}</p>
+                        <p className="mt-1 text-xs text-slate-500">{new Date(approval.reviewed_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</p>
+                        {approval.comments && <p className="mt-2 whitespace-pre-wrap border-t border-violet-100 pt-2 text-sm text-slate-600">{approval.comments}</p>}
+                      </li>
+                    ))}
+                  </ol>
+                )}
+                </div>
+              </div>}
+            </div>
+          </article>
+          <div className={isStudent ? 'space-y-4 rounded-2xl border border-violet-200 bg-white p-4 shadow-sm sm:p-5' : 'flex flex-wrap gap-2'}>
+            {detailCanReview && <><button type="button" onClick={() => handleReview(detailEvent.id, 'approved')} className="btn-primary"><CheckCircle2 className="h-4 w-4"/>Approve</button><button type="button" onClick={() => handleReview(detailEvent.id, 'rejected')} className="btn-secondary text-red-600"><XCircle className="h-4 w-4"/>Reject</button></>}
+            {isStudent && detailEventUpcoming && !detailEventRegistered && detailEvent.registration_type === 'individual' && <button type="button" onClick={() => void handleRegistration(detailEvent.id)} disabled={actionEventId === detailEvent.id} className="btn-primary">{actionEventId === detailEvent.id ? <Loader2 className="h-4 w-4 animate-spin"/> : <CalendarCheck className="h-4 w-4"/>}Register for Event</button>}
+            {isStudent && detailEventUpcoming && detailEvent.registration_type === 'team' && <button type="button" onClick={() => setTeamRegEvent(detailEvent)} className="btn-primary"><Users className="h-4 w-4"/>{detailEventRegistered ? 'View Team & Invite Code' : 'Register as a Team'}</button>}
+            {isStudent && detailEventRegistered && detailEventUpcoming && <><div className="flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-800"><CheckCircle2 className="h-4 w-4 shrink-0" />You are registered for this event.</div>{detailRegistrationId && <div className="w-full"><StudentAttendanceQR registrationId={detailRegistrationId}/></div>}</>}
+            {isStudent && detailEventRegistered && detailEventCompleted && <><button type="button" onClick={() => { setCertRecipient(null); setCertEvent(detailEvent); }} className="btn-secondary"><Award className="h-4 w-4"/>Certificate</button><button type="button" onClick={() => setFeedbackEvent(detailEvent)} className="btn-secondary"><Star className="h-4 w-4"/>Give Feedback</button></>}
+            {canScanAttendance && (
+              <button type="button" onClick={() => setAttendanceEventId((active) => active === detailEvent.id ? null : detailEvent.id)} aria-expanded={attendanceEventId === detailEvent.id} className="btn-primary">
+                <QrCode className="h-4 w-4" />{attendanceEventId === detailEvent.id ? 'Close attendance scanner' : 'Scan attendance'}
+              </button>
+            )}
+            {['campus_admin', 'super_admin', 'hod', 'staff', 'event_coordinator'].includes(currentRole) && <button type="button" onClick={() => void openParticipantManagement(detailEvent)} className="btn-secondary"><Users className="h-4 w-4" />Participants</button>}
+            {['campus_admin', 'super_admin', 'hod', 'staff', 'event_coordinator'].includes(currentRole) && detailEventCompleted && <button type="button" onClick={() => setFeedbackViewEvent(detailEvent)} className="btn-secondary"><Star className="h-4 w-4" />Feedback</button>}
+            {detailEventCompleted && canScanAttendance && <button type="button" onClick={() => void openParticipantManagement(detailEvent, true)} className="btn-secondary"><Award className="h-4 w-4" />Generate certificates</button>}
+          </div>
+          {canScanAttendance && attendanceEventId === detailEvent.id && (
+            <EventAttendanceScanner eventId={detailEvent.id} eventTitle={detailEvent.title} onClose={() => setAttendanceEventId(null)} />
+          )}
+        </section>
+      ) : pageView === 'smart-event' ? (
+        <SmartEventCreator halls={halls} onBack={() => { setPageView('list'); setActiveEventSubmodule(null); }} />
+      ) : pageView === 'form' ? (
         <div className="space-y-4">
           <button
             type="button"
-            onClick={() => setPageView('list')}
+            onClick={() => { setPageView('list'); setActiveEventSubmodule(null); }}
             className="btn-secondary"
             disabled={submitting}
           >
@@ -522,7 +744,8 @@ export function EventsPage({ role, userName = 'Student' }: EventsPageProps) {
           <EventForm
             halls={halls}
             onSubmit={handleCreateEvent}
-            onCancel={() => setPageView('list')}
+            onCancel={() => { setPageView('list'); setActiveEventSubmodule(null); }}
+            canUseAi={currentRole === 'event_coordinator'}
           />
         </div>
       ) : (
@@ -596,27 +819,6 @@ export function EventsPage({ role, userName = 'Student' }: EventsPageProps) {
                   onClick={() => setShowNotifications(true)}
                 />
 
-                {[
-                  'campus_admin',
-                  'super_admin',
-                  'staff',
-                  'hod',
-                  'event_coordinator',
-                ].includes(currentRole) && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setShowAttendanceScanner((prev) => !prev)
-                    }
-                    className="btn-secondary"
-                  >
-                    <QrCode className="h-4 w-4" />
-                    {showAttendanceScanner
-                      ? 'Close Scanner'
-                      : 'Scan Attendance'}
-                  </button>
-                )}
-
                 <button
                   type="button"
                   onClick={() =>
@@ -659,6 +861,7 @@ export function EventsPage({ role, userName = 'Student' }: EventsPageProps) {
                     Create Event
                   </button>
                 )}
+
               </div>
             </div>
 
@@ -724,7 +927,10 @@ export function EventsPage({ role, userName = 'Student' }: EventsPageProps) {
                     </p>
                   </div>
                 ) : (
-                  <div className="mt-5 grid grid-cols-1 gap-4 lg:grid-cols-2">
+                  <div className="mt-5 overflow-hidden rounded-xl border border-slate-200 bg-white">
+                    <div className="hidden grid-cols-[minmax(210px,2fr)_minmax(150px,1.1fr)_minmax(160px,1.2fr)_minmax(175px,auto)_minmax(170px,auto)] items-center gap-3 border-b border-slate-200 bg-slate-50 px-5 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500 lg:grid">
+                      <span>Event</span><span>Date &amp; time</span><span>Venue &amp; capacity</span><span>Status</span><span>Details</span>
+                    </div>
                     {filteredEvents.map((event) => {
                       const canHodReview =
                         isHod && event.status === 'pending_hod';
@@ -760,6 +966,25 @@ export function EventsPage({ role, userName = 'Student' }: EventsPageProps) {
                         isStudent && isCompleted && isRegistered;
 
                       const registrationId = registrationIds[event.id];
+
+                      if (['campus_admin', 'super_admin', 'hod', 'staff', 'student', 'security', 'maintenance', 'event_coordinator', 'apollo_caretaker', 'librarian'].includes(currentRole)) {
+                        return (
+                          <div key={event.id} className="border-b border-slate-100 transition last:border-b-0 hover:bg-violet-50/40">
+                            <div className="grid grid-cols-1 gap-3 px-4 py-4 transition lg:grid-cols-[minmax(210px,2fr)_minmax(150px,1.1fr)_minmax(160px,1.2fr)_minmax(175px,auto)_minmax(170px,auto)] lg:items-center lg:gap-3 lg:px-5">
+                              <button type="button" onClick={() => void openEventDetails(event)} className="min-w-0 text-left">
+                                <span className="text-xs font-semibold uppercase tracking-wide text-violet-700">{event.category}</span>
+                                <h3 className="mt-1 truncate font-semibold text-navy-900">{event.title}</h3>
+                              </button>
+                              <span className="text-sm text-slate-600"><span className="text-xs font-medium text-slate-400 lg:hidden">Date &amp; time: </span>{formatDate(event.event_date)}<span className="block text-xs text-slate-500">{formatTime(event.start_time)}–{formatTime(event.end_time)}</span></span>
+                              <span className="text-sm text-slate-600"><span className="text-xs font-medium text-slate-400 lg:hidden">Venue &amp; capacity: </span>{event.venue_name || 'Venue not specified'}<span className="block text-xs text-slate-500">{event.capacity} participants</span></span>
+                              <div className="flex items-center"><span className="mr-2 text-xs font-medium text-slate-400 lg:hidden">Status:</span>
+                                <StatusBadge status={event.status} />
+                              </div>
+                              <button type="button" onClick={() => void openEventDetails(event)} className="whitespace-nowrap text-left text-sm font-semibold text-violet-700 hover:text-violet-900 hover:underline">View more details <span aria-hidden="true">→</span></button>
+                            </div>
+                          </div>
+                        );
+                      }
 
                       return (
                         <article
@@ -816,6 +1041,7 @@ export function EventsPage({ role, userName = 'Student' }: EventsPageProps) {
 
                           {/* Admin/Staff actions */}
                           <div className="mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-4">
+                            {canScanAttendance && <button type="button" onClick={() => void openEventDetails(event)} className="btn-secondary"><CalendarCheck className="h-4 w-4" />View more details</button>}
                             {canViewApprovalHistory && (
                               <button
                                 type="button"
@@ -923,7 +1149,9 @@ export function EventsPage({ role, userName = 'Student' }: EventsPageProps) {
                             )}
 
                           {/* Student: team registration */}
-                          {canRegister &&
+                          {isStudent &&
+                            event.status === 'approved' &&
+                            isUpcoming &&
                             event.registration_type === 'team' && (
                               <div className="mt-3">
                                 <button
@@ -932,7 +1160,7 @@ export function EventsPage({ role, userName = 'Student' }: EventsPageProps) {
                                   className="btn-primary"
                                 >
                                   <Users className="h-4 w-4" />
-                                  Register as a Team
+                                  {isRegistered ? 'View Team & Invite Code' : 'Register as a Team'}
                                 </button>
                               </div>
                             )}
@@ -959,7 +1187,7 @@ export function EventsPage({ role, userName = 'Student' }: EventsPageProps) {
                             <div className="mt-3 flex flex-wrap gap-2">
                               <button
                                 type="button"
-                                onClick={() => setCertEvent(event)}
+                                onClick={() => { setCertRecipient(null); setCertEvent(event); }}
                                 className="btn-secondary"
                               >
                                 <Award className="h-4 w-4" />
@@ -991,6 +1219,7 @@ export function EventsPage({ role, userName = 'Student' }: EventsPageProps) {
                               HOD approved. Awaiting Campus Administrator.
                             </p>
                           )}
+
                         </article>
                       );
                     })}
@@ -1098,6 +1327,15 @@ export function EventsPage({ role, userName = 'Student' }: EventsPageProps) {
                   <Download className="h-4 w-4" />
                   Export CSV
                 </button>
+                <button
+                  type="button"
+                  onClick={exportParticipantsExcel}
+                  disabled={filteredParticipants.length === 0}
+                  className="btn-primary"
+                >
+                  <Download className="h-4 w-4" />
+                  Export Excel
+                </button>
               </div>
 
               <div className="mt-4 overflow-x-auto rounded-xl border border-slate-200">
@@ -1109,6 +1347,7 @@ export function EventsPage({ role, userName = 'Student' }: EventsPageProps) {
                       <th className="px-4 py-3">Team</th>
                       <th className="px-4 py-3">Registered On</th>
                       <th className="px-4 py-3">Status</th>
+                      {certificateMode && <th className="px-4 py-3">Certificate</th>}
                     </tr>
                   </thead>
 
@@ -1144,13 +1383,31 @@ export function EventsPage({ role, userName = 'Student' }: EventsPageProps) {
                             {p.registration_status}
                           </span>
                         </td>
+                        {certificateMode && (
+                          <td className="px-4 py-3">
+                            {p.registration_status === 'attended' ? (
+                              <button
+                                type="button"
+                                className="btn-secondary whitespace-nowrap"
+                                onClick={() => {
+                                  if (!participantEvent) return;
+                                  setCertRecipient({ studentName: p.student_name, registrationId: p.registration_id });
+                                  setCertEvent(participantEvent);
+                                  setParticipantEvent(null);
+                                }}
+                              >
+                                <Award className="h-4 w-4" />Generate
+                              </button>
+                            ) : <span className="text-xs text-slate-400">Attendance required</span>}
+                          </td>
+                        )}
                       </tr>
                     ))}
 
                     {filteredParticipants.length === 0 && (
                       <tr>
                         <td
-                          colSpan={5}
+                          colSpan={certificateMode ? 6 : 5}
                           className="px-4 py-10 text-center text-slate-500"
                         >
                           No participants found.
@@ -1283,14 +1540,14 @@ export function EventsPage({ role, userName = 'Student' }: EventsPageProps) {
       <Modal
         open={!!certEvent}
         title={`Participation Certificate — ${certEvent?.title ?? ''}`}
-        onClose={() => setCertEvent(null)}
+        onClose={() => { setCertEvent(null); setCertRecipient(null); }}
         size="xl"
       >
         {certEvent && (
           <EventCertificate
             event={certEvent}
-            studentName={userName}
-            registrationId={registrationIds[certEvent.id] ?? certEvent.id}
+            studentName={certRecipient?.studentName ?? userName}
+            registrationId={certRecipient?.registrationId ?? registrationIds[certEvent.id] ?? certEvent.id}
           />
         )}
       </Modal>
@@ -1317,8 +1574,7 @@ export function EventsPage({ role, userName = 'Student' }: EventsPageProps) {
                   : [...prev, teamRegEvent.id]
               );
 
-              setTeamRegEvent(null);
-              toast('Team registered successfully!', 'success');
+              toast('Team registration updated.', 'success');
             }}
           />
         )}

@@ -17,7 +17,9 @@ export type Role =
   | 'student'
   | 'security'
   | 'maintenance'
-  | 'event_coordinator';
+  | 'event_coordinator'
+  | 'apollo_caretaker'
+  | 'librarian';
 
 export type ComplaintCategory =
   | 'Classroom'
@@ -56,6 +58,10 @@ export interface User {
   avatarColor: string;
   department?: string;
   academicDepartmentId?: string;
+  registerNumber?: string;
+  academicYear?: string;
+  academicProgram?: string;
+  section?: string;
 }
 
 export interface ComplaintHistoryEntry {
@@ -113,4 +119,6 @@ export const ROLE_LABELS: Record<Role, string> = {
   security: 'Security Personnel',
   maintenance: 'Maintenance Staff',
   event_coordinator: 'Event Coordinator',
+  apollo_caretaker: 'Apollo Shine Caretaker',
+  librarian: 'Librarian',
 };

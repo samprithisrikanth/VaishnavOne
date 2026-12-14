@@ -22,6 +22,10 @@ interface Profile {
   role: Role;
   department_name?: string;
   department_id?: string;
+  register_number?: string;
+  academic_year?: string;
+  academic_program?: string;
+  section?: string;
   created_at: string;
   is_active: boolean;
 }
@@ -35,6 +39,8 @@ const ALL_ROLES: Role[] = [
   'security',
   'maintenance',
   'event_coordinator',
+  'apollo_caretaker',
+  'librarian',
 ];
 
 const ROLE_COLOURS: Record<Role, string> = {
@@ -46,6 +52,8 @@ const ROLE_COLOURS: Record<Role, string> = {
   security:          'bg-orange-100 text-orange-700',
   maintenance:       'bg-amber-100 text-amber-700',
   event_coordinator: 'bg-teal-100 text-teal-700',
+  apollo_caretaker:  'bg-rose-100 text-rose-700',
+  librarian:         'bg-violet-100 text-violet-700',
 };
 
 export function SuperAdminDashboard() {
@@ -67,6 +75,10 @@ export function SuperAdminDashboard() {
   const [editTarget, setEditTarget] = useState<Profile | null>(null);
   const [editRole, setEditRole] = useState<Role>('student');
   const [editActive, setEditActive] = useState(true);
+  const [editRegisterNumber, setEditRegisterNumber] = useState('');
+  const [editAcademicYear, setEditAcademicYear] = useState('');
+  const [editAcademicProgram, setEditAcademicProgram] = useState('');
+  const [editSection, setEditSection] = useState('');
   const [saving, setSaving] = useState(false);
 
   // Create user modal
@@ -87,7 +99,7 @@ export function SuperAdminDashboard() {
     try {
       const { data, error: err } = await api
         .from('profiles')
-        .select('id, full_name, email, role, department_id, created_at, is_active')
+        .select('id, full_name, email, role, department_id, register_number, academic_year, academic_program, section, created_at, is_active')
         .order('created_at', { ascending: false });
 
       if (err) throw err;
@@ -105,6 +117,10 @@ export function SuperAdminDashboard() {
           role: (p.role as Role) ?? 'student',
           department_name: departments.find((d) => d.id === p.department_id)?.name ?? (p.department_id as string) ?? undefined,
           department_id: (p.department_id as string) ?? undefined,
+          register_number: (p.register_number as string) ?? '',
+          academic_year: (p.academic_year as string) ?? '',
+          academic_program: (p.academic_program as string) ?? '',
+          section: (p.section as string) ?? '',
           created_at: p.created_at as string,
           is_active: p.is_active !== false,
         }))
@@ -124,7 +140,7 @@ export function SuperAdminDashboard() {
     try {
       const { error: err } = await api
         .from('profiles')
-        .update({ role: editRole, is_active: editActive, department_id: editDepartmentId || null, academic_department_id: editDepartmentId || null })
+        .update({ role: editRole, is_active: editActive, department_id: editDepartmentId || null, academic_department_id: editDepartmentId || null, register_number: editRegisterNumber.trim() || null, academic_year: editAcademicYear.trim() || null, academic_program: editAcademicProgram.trim() || null, section: editSection.trim() || null })
         .eq('id', editTarget.id);
       if (err) throw err;
       setSuccess(`${editTarget.full_name}'s role updated to ${ROLE_LABELS[editRole]}.`);
@@ -383,6 +399,10 @@ export function SuperAdminDashboard() {
                           setEditRole(p.role);
                           setEditActive(p.is_active);
                           setEditDepartmentId(p.department_id || '');
+                          setEditRegisterNumber(p.register_number || '');
+                          setEditAcademicYear(p.academic_year || '');
+                          setEditAcademicProgram(p.academic_program || '');
+                          setEditSection(p.section || '');
                           setError('');
                         }}
                         className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
@@ -419,7 +439,7 @@ export function SuperAdminDashboard() {
           onClick={() => setEditTarget(null)}
         >
           <div
-            className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl"
+            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl"
             onClick={(e) => e.stopPropagation()}
           >
             <h3 className="text-base font-semibold text-slate-900">
@@ -450,6 +470,13 @@ export function SuperAdminDashboard() {
                   {departments.map((d)=><option key={d.id} value={d.id}>{d.name}</option>)}
                 </select>
               </div>
+
+              {editRole === 'student' && <div className="grid gap-3 sm:grid-cols-2">
+                <div><label className="label">Register number</label><input value={editRegisterNumber} onChange={(e) => setEditRegisterNumber(e.target.value)} className="input" placeholder="e.g. E25CG015" /></div>
+                <div><label className="label">Year</label><input value={editAcademicYear} onChange={(e) => setEditAcademicYear(e.target.value)} className="input" placeholder="e.g. IInd Year" /></div>
+                <div className="sm:col-span-2"><label className="label">Course / programme name</label><input value={editAcademicProgram} onChange={(e) => setEditAcademicProgram(e.target.value)} className="input" placeholder="e.g. BSc Computer Science with Cognitive Systems" /></div>
+                <div><label className="label">Section</label><input value={editSection} onChange={(e) => setEditSection(e.target.value)} className="input" placeholder="Leave blank if there are no sections" /></div>
+              </div>}
 
               <div className="flex items-center gap-3">
                 <input

@@ -100,8 +100,10 @@ interface OrchestratorResult {
 export function AdminDashboard({
   complaints,
   onUpdateComplaint,
+  view = 'accounts',
 }: {
   complaints: Complaint[];
+  view?: 'accounts' | 'complaints';
   onUpdateComplaint: (
     id: string,
     patch: Partial<Complaint>,
@@ -793,11 +795,13 @@ async function handleCreateEventAccount(event: React.FormEvent<HTMLFormElement>)
   return (
     <div>
       <PageHeader
-        title="Administrator Dashboard"
-        subtitle="College-wide complaint overview and management."
+        title={view === 'accounts' ? 'Account Management' : 'Complaint Management'}
+        subtitle={view === 'accounts'
+          ? 'Manage staff and event management accounts.'
+          : 'Review, assign and track campus complaints.'}
       />
 
-      
+      {view === 'accounts' && <>
 {/* Staff Account Management */}
 <div className="card p-5 mb-6">
   <div className="flex items-center gap-3 mb-5">
@@ -1224,350 +1228,9 @@ async function handleCreateEventAccount(event: React.FormEvent<HTMLFormElement>)
         </div>
       </div>
 
-      {/* Solvix Intelligence Engine */}
-      <div className="card p-5 mb-6">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div>
-            <h3 className="font-semibold text-navy-900 flex items-center gap-2">
-              <Bot className="h-5 w-5 text-teal-600" />
-              Solvix Intelligence Engine
-            </h3>
-            <p className="text-xs text-slate-500 mt-1">
-              AI-powered complaint analysis and intelligence.
-            </p>
-          </div>
+      </>}
 
-          <div className="flex flex-wrap gap-2">
-            <button
-              onClick={handleOrchestratorTest}
-              disabled={orchestratorLoading || intelligenceLoading}
-              className="btn-primary flex items-center justify-center gap-2 disabled:opacity-50"
-            >
-              {orchestratorLoading ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Brain className="h-4 w-4" />
-              )}
-              {orchestratorLoading ? 'Analyzing...' : 'Run Complaint Agent'}
-            </button>
-
-            <button
-              onClick={handleIntelligenceTest}
-              disabled={orchestratorLoading || intelligenceLoading}
-              className="btn-primary flex items-center justify-center gap-2 disabled:opacity-50"
-            >
-              {intelligenceLoading ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Activity className="h-4 w-4" />
-              )}
-              {intelligenceLoading ? 'Analyzing Patterns...' : 'Run Intelligence Agent'}
-            </button>
-
-            <button
-              onClick={handleResolutionAgent}
-              disabled={orchestratorLoading || intelligenceLoading || resolutionLoading}
-              className="btn-primary flex items-center justify-center gap-2 disabled:opacity-50"
-            >
-              {resolutionLoading ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Clock3 className="h-4 w-4" />
-              )}
-              {resolutionLoading ? 'Monitoring...' : 'Run Resolution Agent'}
-            </button>
-          </div>
-        </div>
-
-        <div className="mt-3 text-xs text-slate-500">
-          Complaint analysis test record: {TEST_COMPLAINT_ID}
-        </div>
-
-        {resolutionLoading && (
-          <div className="mt-4 flex items-center gap-3 rounded-lg bg-brand-50 p-4 text-sm text-brand-700">
-            <Loader2 className="h-5 w-5 animate-spin" />
-            <div>
-              <p className="font-semibold">Resolution Agent is monitoring complaints</p>
-              <p className="text-xs mt-1">
-                Checking Verified, Assigned and In Progress complaints against their time thresholds. No AI request is made.
-              </p>
-            </div>
-          </div>
-        )}
-
-        {resolutionError && (
-          <div className="mt-4 rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
-            <div className="flex items-center gap-2 font-semibold">
-              <AlertTriangle className="h-4 w-4" />
-              Resolution Agent failed
-            </div>
-            <p className="mt-1">{resolutionError}</p>
-          </div>
-        )}
-
-        {resolutionResult?.result && (
-          <div className="mt-5 rounded-xl border border-brand-200 overflow-hidden">
-            <div className="bg-brand-50 p-4 flex items-center justify-between gap-3">
-              <div>
-                <h4 className="font-semibold text-brand-900 flex items-center gap-2">
-                  <Clock3 className="h-4 w-4" />
-                  Resolution Monitoring Complete
-                </h4>
-                <p className="text-xs text-brand-700 mt-1">
-                  Run ID: {resolutionResult.run?.id || 'Not returned'}
-                </p>
-              </div>
-              <CheckCircle2 className="h-6 w-6 text-emerald-600" />
-            </div>
-
-            <div className="p-4 space-y-4">
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <AnalysisMetric
-                  label="Complaints Checked"
-                  value={String(resolutionResult.result.metrics?.complaintsChecked ?? 0)}
-                />
-                <AnalysisMetric
-                  label="Overdue Complaints"
-                  value={String(resolutionResult.result.metrics?.overdueComplaints ?? 0)}
-                />
-                <AnalysisMetric
-                  label="Notifications Created"
-                  value={String(resolutionResult.result.metrics?.notificationsCreated ?? 0)}
-                />
-                <AnalysisMetric
-                  label="Existing Alerts"
-                  value={String(resolutionResult.result.metrics?.notificationsAlreadyPresent ?? 0)}
-                />
-              </div>
-
-              {resolutionResult.result.flaggedComplaints?.length ? (
-                <div>
-                  <p className="text-xs font-semibold text-slate-500 uppercase mb-2">
-                    Complaints Requiring Attention
-                  </p>
-                  <div className="space-y-2">
-                    {resolutionResult.result.flaggedComplaints.map((item) => (
-                      <div key={item.complaintId} className="rounded-lg border border-amber-200 bg-amber-50 p-3">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <p className="text-sm font-semibold text-navy-900">
-                            {item.complaintCode} · {item.title}
-                          </p>
-                          <span className="text-xs font-semibold text-amber-800">
-                            {item.ageHours}h / {item.thresholdHours}h
-                          </span>
-                        </div>
-                        <p className="mt-1 text-xs text-slate-600">
-                          {item.status} · {item.category} · {item.location}
-                        </p>
-                        <p className="mt-1 text-xs text-amber-800">
-                          {item.alertType}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ) : (
-                <p className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-700">
-                  No complaints exceeded their monitoring thresholds during this run.
-                </p>
-              )}
-
-              {resolutionResult.result.warnings?.map((warning, index) => (
-                <p key={index} className="text-xs text-amber-700">
-                  {warning}
-                </p>
-              ))}
-
-              <div className="border-t pt-3">
-                <p className="text-xs font-semibold text-slate-500 uppercase mb-2">
-                  Agent safeguards
-                </p>
-                <ul className="list-disc pl-5 space-y-1 text-xs text-slate-600">
-                  {(resolutionResult.result.safeguards || []).map((item, index) => (
-                    <li key={index}>{item}</li>
-                  ))}
-                </ul>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {orchestratorLoading && (
-          <div className="mt-4 flex items-center gap-3 rounded-lg bg-teal-50 p-4 text-sm text-teal-700">
-            <Loader2 className="h-5 w-5 animate-spin" />
-            <div>
-              <p className="font-semibold">Complaint Agent is working</p>
-              <p className="text-xs mt-1">
-                Retrieving complaint and requesting AI analysis...
-              </p>
-            </div>
-          </div>
-        )}
-
-        {orchestratorError && (
-          <div className="mt-4 rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
-            <div className="flex items-center gap-2 font-semibold">
-              <AlertTriangle className="h-4 w-4" />
-              Complaint Agent failed
-            </div>
-            <p className="mt-1">{orchestratorError}</p>
-          </div>
-        )}
-
-        {orchestratorResult?.analysis && (
-          <div className="mt-5 border border-teal-200 rounded-xl overflow-hidden">
-            <div className="bg-teal-50 p-4 flex items-center justify-between gap-3">
-              <div>
-                <h4 className="font-semibold text-teal-900 flex items-center gap-2">
-                  <Activity className="h-4 w-4" />
-                  Complaint Analysis Complete
-                </h4>
-                <p className="text-xs text-teal-700 mt-1">
-                  Run ID: {orchestratorResult.run?.id}
-                </p>
-              </div>
-              <CheckCircle2 className="h-6 w-6 text-emerald-600" />
-            </div>
-
-            <div className="p-4 space-y-4">
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <AnalysisMetric
-                  label="Category"
-                  value={orchestratorResult.analysis.category}
-                />
-                <AnalysisMetric
-                  label="Severity"
-                  value={orchestratorResult.analysis.severity}
-                />
-                <AnalysisMetric
-                  label="Urgency"
-                  value={orchestratorResult.analysis.urgency}
-                />
-                <AnalysisMetric
-                  label="Priority"
-                  value={orchestratorResult.analysis.priority}
-                />
-              </div>
-
-              <div>
-                <p className="text-xs font-semibold text-slate-500 uppercase mb-1">
-                  AI Summary
-                </p>
-                <p className="text-sm text-slate-700">
-                  {orchestratorResult.analysis.summary}
-                </p>
-              </div>
-
-              <div>
-                <p className="text-xs font-semibold text-slate-500 uppercase mb-1">
-                  Priority Reason
-                </p>
-                <p className="text-sm text-slate-700">
-                  {orchestratorResult.analysis.priorityReason}
-                </p>
-              </div>
-
-              <div>
-                <p className="text-xs font-semibold text-slate-500 uppercase mb-1">
-                  Recommended Department
-                </p>
-                <p className="text-sm font-medium text-navy-900">
-                  {orchestratorResult.analysis.recommendedDepartment}
-                </p>
-              </div>
-
-              <div>
-                <p className="text-xs font-semibold text-slate-500 uppercase mb-2">
-                  Evidence from Complaint
-                </p>
-                {orchestratorResult.analysis.evidence.length > 0 ? (
-                  <ul className="list-disc pl-5 space-y-1 text-sm text-slate-700">
-                    {orchestratorResult.analysis.evidence.map((item, index) => (
-                      <li key={index}>{item}</li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="text-sm text-slate-400">
-                    No specific evidence extracted.
-                  </p>
-                )}
-              </div>
-
-              {orchestratorResult.analysis.missingInformation.length > 0 && (
-                <div>
-                  <p className="text-xs font-semibold text-slate-500 uppercase mb-2">
-                    Missing Information
-                  </p>
-                  <ul className="list-disc pl-5 space-y-1 text-sm text-amber-700">
-                    {orchestratorResult.analysis.missingInformation.map(
-                      (item, index) => (
-                        <li key={index}>{item}</li>
-                      )
-                    )}
-                  </ul>
-                </div>
-              )}
-
-              <div className="flex items-center justify-between border-t pt-3 text-xs text-slate-500">
-                <span>
-                  Confidence:{' '}
-                  {(orchestratorResult.analysis.confidence * 100).toFixed(0)}%
-                </span>
-                <span>Human review required before action</span>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {intelligenceError && (
-          <div className="mt-4 rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
-            <div className="flex items-center gap-2 font-semibold">
-              <AlertTriangle className="h-4 w-4" />
-              Intelligence Agent failed
-            </div>
-            <p className="mt-1">{intelligenceError}</p>
-          </div>
-        )}
-
-        {intelligenceLoading && (
-          <div className="mt-4 flex items-center gap-3 rounded-lg bg-teal-50 p-4 text-sm text-teal-700">
-            <Loader2 className="h-5 w-5 animate-spin" />
-            <div>
-              <p className="font-semibold">Intelligence Agent is working</p>
-              <p className="text-xs mt-1">
-                Analyzing complaint clusters, affected students and recurring patterns...
-              </p>
-            </div>
-          </div>
-        )}
-
-        {intelligenceResult && (
-          <div className="mt-5 rounded-xl border border-teal-200 overflow-hidden">
-            <div className="bg-teal-50 p-4 flex items-center justify-between">
-              <div>
-                <h4 className="font-semibold text-teal-900 flex items-center gap-2">
-                  <Activity className="h-4 w-4" />
-                  Intelligence Analysis Complete
-                </h4>
-                <p className="text-xs text-teal-700 mt-1">
-                  Run ID: {intelligenceResult.run?.id || 'Not returned'}
-                </p>
-              </div>
-              <CheckCircle2 className="h-6 w-6 text-emerald-600" />
-            </div>
-
-            <div className="p-4">
-              <p className="text-xs font-semibold text-slate-500 uppercase mb-2">
-                Raw Agent Response
-              </p>
-              <pre className="text-xs bg-slate-950 text-green-300 rounded-lg p-4 overflow-x-auto whitespace-pre-wrap break-words max-h-96 overflow-y-auto">
-                {JSON.stringify(intelligenceResult, null, 2)}
-              </pre>
-            </div>
-          </div>
-        )}
-      </div>
-
+      {view === 'complaints' && <>
       {optionsError && (
         <div className="mb-5 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
           Unable to load assignment options: {optionsError}
@@ -1990,6 +1653,7 @@ async function handleCreateEventAccount(event: React.FormEvent<HTMLFormElement>)
         }}
         onAssign={handleAssign}
       />
+      </>}
     </div>
   );
 }

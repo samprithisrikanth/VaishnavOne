@@ -10,6 +10,7 @@ import {
   Power,
   RefreshCw,
   X,
+  ArrowLeft,
   CheckCircle2,
   AlertTriangle,
   Clock4,
@@ -91,7 +92,7 @@ const facilityIcons: Record<string, typeof Wifi> = {
   'Fire Exit': FlameKindling,
 };
 
-// ─── Detail Modal ──────────────────────────────────────────────────────────────
+// ─── Room details ──────────────────────────────────────────────────────────────
 
 function ClassroomDetailModal({
   room,
@@ -130,15 +131,9 @@ function ClassroomDetailModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="relative w-full max-w-lg rounded-2xl bg-white shadow-xl overflow-y-auto max-h-[90vh]">
+    <section className="mx-auto w-full max-w-5xl overflow-hidden rounded-2xl border border-violet-200 bg-violet-50/60 shadow-sm">
         {/* Header */}
-        <div className="flex items-start justify-between gap-4 p-6 border-b border-slate-100">
+        <div className="flex items-start justify-between gap-4 border-b border-violet-100 bg-violet-100/70 p-5 sm:p-6">
           <div>
             <p className="text-xs font-semibold text-brand-700 uppercase tracking-wide">
               {room.room_code}
@@ -149,22 +144,19 @@ function ClassroomDetailModal({
               {typeLabels[room.room_type] ?? room.room_type}
             </p>
           </div>
-          <button
-            onClick={onClose}
-            className="p-2 rounded-lg hover:bg-slate-100 shrink-0"
-          >
+          <button type="button" onClick={onClose} className="rounded-lg border border-violet-200 bg-white p-2 text-violet-700 transition hover:bg-violet-50">
             <X size={18} />
           </button>
         </div>
 
-        <div className="p-6 space-y-6">
+        <div className="space-y-5 p-5 sm:p-6">
           {/* Stats row */}
           <div className="grid grid-cols-2 gap-4">
-            <div className="rounded-xl bg-slate-50 p-4 text-center">
+            <div className="rounded-xl border border-violet-100 bg-white p-4 text-center">
               <p className="text-2xl font-bold text-slate-900">{room.capacity}</p>
               <p className="text-xs text-slate-500 mt-1">Seating Capacity</p>
             </div>
-            <div className="rounded-xl bg-slate-50 p-4 text-center">
+            <div className="rounded-xl border border-violet-100 bg-white p-4 text-center">
               <span
                 className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${avail.badge}`}
               >
@@ -217,7 +209,7 @@ function ClassroomDetailModal({
 
           {/* Availability quick-change (managers only) */}
           {canManage && (
-            <div className="rounded-xl border border-slate-200 p-4 space-y-3">
+            <div className="rounded-xl border border-violet-200 bg-white p-4 space-y-3">
               <h3 className="text-sm font-semibold text-slate-700">
                 Update Availability
               </h3>
@@ -235,7 +227,7 @@ function ClassroomDetailModal({
                       className={`rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${
                         pendingStatus === status
                           ? cfg.badge + ' ring-2 ring-offset-1 ring-brand-400'
-                          : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                          : 'border-violet-200 text-violet-800 hover:bg-violet-50'
                       }`}
                     >
                       {cfg.label}
@@ -264,13 +256,13 @@ function ClassroomDetailModal({
 
           {/* Actions */}
           {canManage && (
-            <div className="flex gap-2 pt-2">
+            <div className="flex flex-wrap gap-2 border-t border-violet-100 pt-4">
               <button
                 onClick={() => {
                   onClose();
                   onEdit(room);
                 }}
-                className="flex-1 inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 py-2 text-sm hover:bg-slate-50"
+                className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg border border-violet-200 bg-white px-3 py-2 text-sm text-violet-800 transition hover:bg-violet-50"
               >
                 <Pencil size={15} />
                 Edit Room
@@ -280,7 +272,7 @@ function ClassroomDetailModal({
                   onClose();
                   onToggleStatus(room);
                 }}
-                className="flex-1 inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 py-2 text-sm hover:bg-slate-50"
+                className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg border border-violet-200 bg-white px-3 py-2 text-sm text-violet-800 transition hover:bg-violet-50"
               >
                 <Power size={15} />
                 {room.is_active ? 'Deactivate' : 'Activate'}
@@ -288,8 +280,7 @@ function ClassroomDetailModal({
             </div>
           )}
         </div>
-      </div>
-    </div>
+    </section>
   );
 }
 
@@ -447,6 +438,51 @@ export function ClassroomPage({ role }: Props) {
     setEditing(null);
     setShowForm(true);
   };
+
+  if (viewing) {
+    return (
+      <div className="space-y-5">
+        <button
+          type="button"
+          onClick={() => setViewing(null)}
+          className="inline-flex items-center gap-2 rounded-lg border border-violet-200 bg-white px-3 py-2 text-sm font-medium text-violet-800 transition hover:bg-violet-50"
+        >
+          <ArrowLeft size={16} /> Back to classrooms
+        </button>
+        <ClassroomDetailModal
+          room={viewing}
+          canManage={canManage}
+          onClose={() => setViewing(null)}
+          onEdit={openEdit}
+          onToggleStatus={toggleStatus}
+          onAvailabilityChange={handleAvailabilityChange}
+        />
+        <Modal
+          open={!!confirmToggleRoom}
+          title={confirmToggleRoom?.is_active ? 'Deactivate Room' : 'Activate Room'}
+          onClose={() => setConfirmToggleRoom(null)}
+          size="sm"
+        >
+          <div className="space-y-4">
+            <div className="flex items-start gap-3 rounded-xl bg-amber-50 p-4">
+              <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+              <p className="text-sm text-amber-700">
+                Are you sure you want to <strong>{confirmToggleRoom?.is_active ? 'deactivate' : 'activate'}</strong>{' '}
+                <strong>{confirmToggleRoom?.room_code}</strong>?
+                {confirmToggleRoom?.is_active && ' Deactivated rooms will not be available for booking.'}
+              </p>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button type="button" className="btn-secondary" onClick={() => setConfirmToggleRoom(null)}>Cancel</button>
+              <button type="button" disabled={toggling} className="btn-primary disabled:opacity-50 disabled:cursor-not-allowed" onClick={() => void confirmToggleStatus()}>
+                {toggling ? 'Saving...' : confirmToggleRoom?.is_active ? 'Yes, Deactivate' : 'Yes, Activate'}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -607,126 +643,40 @@ export function ClassroomPage({ role }: Props) {
         </div>
       </div>
 
-      {/* Grid */}
+      {/* Room list */}
       {loading ? (
-        <div className="bg-white rounded-xl border border-slate-200 p-12 text-center text-sm text-slate-500">
+        <div className="rounded-xl border border-violet-100 bg-white p-12 text-center text-sm text-slate-500">
           <RefreshCw className="animate-spin mx-auto mb-2 text-slate-400" size={22} />
           Loading classrooms...
         </div>
       ) : filteredClassrooms.length === 0 ? (
-        <div className="bg-white rounded-xl border border-slate-200 p-12 text-center">
-          <DoorOpen className="mx-auto text-slate-300 mb-3" size={36} />
+        <div className="rounded-xl border border-violet-100 bg-white p-12 text-center">
+          <DoorOpen className="mx-auto mb-3 text-violet-300" size={36} />
           <p className="font-medium text-slate-700">No classrooms found</p>
           <p className="text-sm text-slate-500 mt-1">
             Try changing your search or filters.
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+        <div className="overflow-hidden rounded-xl border border-violet-200 bg-violet-50/50">
           {filteredClassrooms.map((room) => {
             const avail =
               availabilityConfig[room.availability_status ?? 'available'];
             return (
-              <article
-                key={room.id}
-                className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm flex flex-col gap-4"
-              >
-                {/* Top */}
-                <div className="flex justify-between items-start gap-3">
-                  <div>
-                    <p className="text-xs font-semibold text-brand-700 uppercase tracking-wide">
-                      {room.room_code}
-                    </p>
-                    <h3 className="font-semibold text-slate-900 mt-0.5">
-                      {room.name}
-                    </h3>
-                    <p className="text-xs text-slate-500 mt-0.5">
-                      {room.building} · Floor {room.floor}
-                    </p>
-                  </div>
-                  <div className="flex flex-col items-end gap-1.5 shrink-0">
-                    <span
-                      className={`text-xs px-2 py-1 rounded-full ${
-                        room.is_active
-                          ? 'bg-green-50 text-green-700'
-                          : 'bg-slate-100 text-slate-500'
-                      }`}
-                    >
-                      {room.is_active ? 'Active' : 'Inactive'}
-                    </span>
-                    <span
-                      className={`inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full ${avail.badge}`}
-                    >
-                      <span className={`h-1.5 w-1.5 rounded-full ${avail.dot}`} />
-                      {avail.label}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Type + Capacity */}
-                <div className="flex items-center justify-between text-sm">
-                  <span className="text-slate-500">
-                    {typeLabels[room.room_type] ?? room.room_type}
+              <article key={room.id} className="border-b border-violet-100 bg-white/80 last:border-b-0 transition-colors hover:bg-violet-50/70">
+                <button type="button" onClick={() => setViewing(room)} className="grid w-full grid-cols-1 items-center gap-3 px-4 py-4 text-left sm:grid-cols-[minmax(180px,1.5fr)_minmax(130px,1fr)_minmax(125px,0.8fr)_minmax(130px,auto)] sm:px-5">
+                  <span className="min-w-0">
+                    <span className="block text-xs font-semibold uppercase tracking-wide text-violet-700">{room.room_code}</span>
+                    <span className="mt-0.5 block truncate font-semibold text-slate-900">{room.name}</span>
                   </span>
-                  <span className="font-medium text-slate-800">
-                    {room.capacity} seats
+                  <span className="text-sm text-slate-600"><span className="sm:hidden">Location: </span>{room.building} · Floor {room.floor}</span>
+                  <span className="text-sm text-slate-600">{typeLabels[room.room_type] ?? room.room_type} · {room.capacity} seats</span>
+                  <span className="flex flex-wrap items-center gap-2 sm:justify-end">
+                    <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${room.is_active ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>{room.is_active ? 'Active' : 'Inactive'}</span>
+                    <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${avail.badge}`}><span className={`h-1.5 w-1.5 rounded-full ${avail.dot}`} />{avail.label}</span>
+                    <span className="inline-flex items-center gap-1 text-sm font-semibold text-violet-700"><Eye size={14} />View details <span aria-hidden="true">→</span></span>
                   </span>
-                </div>
-
-                {/* Availability note */}
-                {room.availability_note && (
-                  <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-                    {room.availability_note}
-                  </p>
-                )}
-
-                {/* Facilities */}
-                {room.facilities?.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5">
-                    {room.facilities.slice(0, 4).map((f) => (
-                      <span
-                        key={f}
-                        className="rounded-md bg-slate-100 px-2 py-1 text-xs text-slate-600"
-                      >
-                        {f}
-                      </span>
-                    ))}
-                    {room.facilities.length > 4 && (
-                      <span className="rounded-md bg-slate-100 px-2 py-1 text-xs text-slate-500">
-                        +{room.facilities.length - 4} more
-                      </span>
-                    )}
-                  </div>
-                )}
-
-                {/* Actions */}
-                <div className="flex gap-2 border-t border-slate-100 pt-4 mt-auto">
-                  <button
-                    onClick={() => setViewing(room)}
-                    className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 py-2 text-xs font-medium hover:bg-slate-50"
-                  >
-                    <Eye size={14} />
-                    View
-                  </button>
-                  {canManage && (
-                    <>
-                      <button
-                        onClick={() => openEdit(room)}
-                        className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 py-2 text-xs font-medium hover:bg-slate-50"
-                      >
-                        <Pencil size={14} />
-                        Edit
-                      </button>
-                      <button
-                        onClick={() => toggleStatus(room)}
-                        className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 py-2 text-xs font-medium hover:bg-slate-50"
-                      >
-                        <Power size={14} />
-                        {room.is_active ? 'Deactivate' : 'Activate'}
-                      </button>
-                    </>
-                  )}
-                </div>
+                </button>
               </article>
             );
           })}
@@ -736,18 +686,6 @@ export function ClassroomPage({ role }: Props) {
       <p className="text-xs text-slate-400 text-right">
         Showing {filteredClassrooms.length} of {classrooms.length} rooms
       </p>
-
-      {/* Detail Modal */}
-      {viewing && (
-        <ClassroomDetailModal
-          room={viewing}
-          canManage={canManage}
-          onClose={() => setViewing(null)}
-          onEdit={openEdit}
-          onToggleStatus={toggleStatus}
-          onAvailabilityChange={handleAvailabilityChange}
-        />
-      )}
 
       {/* Confirm Activate/Deactivate Modal */}
       <Modal

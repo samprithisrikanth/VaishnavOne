@@ -88,19 +88,67 @@ router.post('/event/create', roles('super_admin','campus_admin','hod','staff','e
 
 router.post('/event/draft', roles('super_admin','campus_admin','hod','staff','event_coordinator'), async(req,res,next)=>{
   try {
-    const topic=String(req.body.topic||'').trim().slice(0,180), category=String(req.body.category||'').slice(0,60), date=String(req.body.eventDate||''), start=String(req.body.startTime||''), end=String(req.body.endTime||''), capacity=Number(req.body.capacity||0);
+    const topic=String(req.body.title||req.body.topic||'').trim().slice(0,180), category=String(req.body.category||'').slice(0,60), preferredVenueId=String(req.body.venueId||'').trim();
     if(!topic) return res.status(400).json({error:'Enter an event topic or title.'});
-    if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!/^\d{2}:\d{2}$/.test(start)||!/^\d{2}:\d{2}$/.test(end)||end<=start||!Number.isInteger(capacity)||capacity<1) return res.status(400).json({error:'Choose a valid future date, time range and participant capacity.'});
-    if(new Date(`${date}T${start}:00+05:30`)<=new Date()) return res.status(400).json({error:'Event date and start time must be in the future.'});
-    const halls=await M('campus_halls').find({is_active:{$ne:false},capacity:{$gte:capacity}}).select('name location capacity facilities').limit(20).lean();
-    const bookings=await M('hall_bookings').find({booking_date:date,status:{$in:['approved','pending']},start_time:{$lt:end},end_time:{$gt:start}}).select('hall_id status start_time end_time').lean();
-    const existingEvents=await M('events').find({event_date:date,status:{$in:['approved','pending_admin','pending_hod']},start_time:{$lt:end},end_time:{$gt:start}}).select('venue_id').lean();
+    const preferredDate=String(req.body.eventDate||'').trim(),preferredStart=String(req.body.startTime||'').trim(),preferredEnd=String(req.body.endTime||'').trim(),preferredCapacity=req.body.capacity?Number(req.body.capacity):null;
+    if(preferredDate&&!/^\d{4}-\d{2}-\d{2}$/.test(preferredDate))return res.status(400).json({error:'Choose a valid preferred event date.'});
+    if(preferredStart&&!/^\d{2}:\d{2}$/.test(preferredStart)||preferredEnd&&!/^\d{2}:\d{2}$/.test(preferredEnd))return res.status(400).json({error:'Choose a valid preferred time.'});
+    if(preferredStart&&preferredEnd&&preferredEnd<=preferredStart)return res.status(400).json({error:'End time must be later than start time.'});
+    if(preferredCapacity!==null&&(!Number.isInteger(preferredCapacity)||preferredCapacity<1))return res.status(400).json({error:'Enter a valid participant capacity.'});
+    const campusDate=()=>{const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());const v=Object.fromEntries(parts.map(x=>[x.type,x.value]));return `${v.year}-${v.month}-${v.day}`;};
+    const futureDate=()=>{const [y,m,d]=campusDate().split('-').map(Number);return new Date(Date.UTC(y,m-1,d+7)).toISOString().slice(0,10);};
+    const activeHalls=await M('campus_halls').find({is_active:{$ne:false}}).select('name location capacity facilities').limit(40).lean();
+    if(!activeHalls.length)return res.status(400).json({error:'No active campus venues are configured.'});
+    const maxCapacity=Math.max(...activeHalls.map(h=>Number(h.capacity)||0));
+    if(preferredCapacity&&preferredCapacity>maxCapacity)return res.status(400).json({error:`No campus venue can accommodate more than ${maxCapacity} participants.`});
+    const inputHall=preferredVenueId?activeHalls.find(h=>String(h._id)===preferredVenueId):null;
+    if(preferredVenueId&&!inputHall)return res.status(400).json({error:'Selected venue is not active or could not be found.'});
+    const result=await generateAI({json:true,system:'You create an event description and clear, practical objectives for a campus event coordinator. Return JSON only with keys title, category, description, objectives (array of 2-5 concise strings), eventDate, startTime, endTime, suggestedDurationHours, suggestedCapacity, registrationType, minTeamSize, maxTeamSize, suggestedHall, suggestedSchedule, announcement. Use the supplied title, date, times, venue, and participant count exactly. Tailor the description and objectives to those event details. Never invent missing logistics or submit the event; all values are suggestions for review.',prompt:`Event name: ${topic}\nPreferred category: ${category||'AI choose'}\nDate: ${preferredDate||'AI choose'}\nStart time: ${preferredStart||'AI choose'}\nEnd time: ${preferredEnd||'AI choose'}\nVenue: ${inputHall?`${inputHall.name}, ${inputHall.location}`:'AI choose from available halls'}\nParticipant count: ${preferredCapacity||'AI choose'}\nAvailable halls: ${JSON.stringify(activeHalls.map(h=>({name:h.name,location:h.location,capacity:h.capacity})))}\nWrite a polished event description and 2-5 objectives.`,maxChars:4200,maxOutputTokens:750});
+    const draft=parseJSON(result.content);
+    const validCategories=['Technical','Cultural','Sports','Workshop','Seminar','Other'];
+    const eventDate=preferredDate||(/^\d{4}-\d{2}-\d{2}$/.test(String(draft.eventDate||''))&&String(draft.eventDate)>=campusDate()?String(draft.eventDate):futureDate());
+    let startTime=preferredStart||(/^\d{2}:\d{2}$/.test(String(draft.startTime||''))?String(draft.startTime):'10:00');
+    const addTwoHours=time=>{const [h,m]=time.split(':').map(Number),total=h*60+m+120;return `${String(Math.floor(total/60)%24).padStart(2,'0')}:${String(total%60).padStart(2,'0')}`;};
+    if(preferredEnd&&!preferredStart&&startTime>=preferredEnd)startTime=preferredEnd>'09:00'?'09:00':'08:00';
+    const endTime=preferredEnd||(/^\d{2}:\d{2}$/.test(String(draft.endTime||''))&&String(draft.endTime)>startTime?String(draft.endTime):addTwoHours(startTime));
+    const suggestedCapacity=preferredCapacity||Math.min(maxCapacity,Math.max(1,Math.round(Number(draft.suggestedCapacity)||100)));
+    const registrationType=draft.registrationType==='team'?'team':'individual';
+    const minTeamSize=registrationType==='team'?Math.max(2,Math.min(suggestedCapacity,Math.round(Number(draft.minTeamSize)||2))):1;
+    const maxTeamSize=registrationType==='team'?Math.max(minTeamSize,Math.min(suggestedCapacity,Math.round(Number(draft.maxTeamSize)||5))):1;
+    if(new Date(`${eventDate}T${startTime}:00+05:30`)<=new Date()||endTime<=startTime)return res.status(400).json({error:'AI suggested a past or invalid schedule. Generate suggestions again.'});
+    const capacityHalls=activeHalls.filter(h=>Number(h.capacity)>=suggestedCapacity);
+    const [bookings,existingEvents]=await Promise.all([
+      M('hall_bookings').find({booking_date:eventDate,status:{$in:['approved','pending']},start_time:{$lt:endTime},end_time:{$gt:startTime}}).select('hall_id').lean(),
+      M('events').find({event_date:eventDate,status:{$in:['approved','pending_admin','pending_hod']},start_time:{$lt:endTime},end_time:{$gt:startTime}}).select('venue_id').lean(),
+    ]);
     const busyIds=new Set([...bookings.map(x=>String(x.hall_id)),...existingEvents.map(x=>String(x.venue_id))]);
-    const availableHalls=halls.filter(h=>!busyIds.has(String(h._id))).map(h=>({id:String(h._id),name:h.name,location:h.location,capacity:h.capacity,facilities:h.facilities||[]}));
-    const result=await generateAI({json:true,system:'You help campus event coordinators draft event proposals. Return JSON only with title, description, objectives (array), suggestedDurationHours (number), suggestedCapacity (number), suggestedHall (exact hall name from availableHalls or null), suggestedSchedule (short string), announcement. Only recommend one of the supplied availableHalls. If none fit, use null. Human approval is mandatory.',prompt:`Topic: ${topic}\nCategory: ${category}\nRequested date/time: ${date} ${start}-${end}\nExpected capacity: ${capacity}\nAvailable halls for this exact slot and capacity: ${JSON.stringify(availableHalls)}\nCreate a concise event proposal.`,maxChars:2500,maxOutputTokens:420});
-    const draft=parseJSON(result.content);if(!availableHalls.some(h=>h.name===draft.suggestedHall))draft.suggestedHall=null;
-    res.json({data:{...draft,eventDate:date,startTime:start,endTime:end,suggestedCapacity:capacity,availableHalls,provider:result.provider,requiresApproval:true}});
+    const availableHalls=capacityHalls.filter(h=>!busyIds.has(String(h._id))).map(h=>({id:String(h._id),name:h.name,location:h.location,capacity:h.capacity,facilities:h.facilities||[]}));
+    const suggested=(inputHall&&availableHalls.find(h=>h.id===String(inputHall._id)))||availableHalls.find(h=>h.name===draft.suggestedHall)||availableHalls.sort((a,b)=>a.capacity-b.capacity)[0]||null;
+    res.json({data:{title:String(draft.title||topic).slice(0,150),category:validCategories.includes(draft.category)?draft.category:(validCategories.includes(category)?category:'Other'),description:String(draft.description||'').slice(0,3000),objectives:Array.isArray(draft.objectives)?draft.objectives.map(x=>String(x).trim()).filter(Boolean).slice(0,8):[],eventDate,startTime,endTime,suggestedDurationHours:Number(draft.suggestedDurationHours)||2,suggestedCapacity,registrationType,minTeamSize,maxTeamSize,suggestedHall:suggested?.name||null,suggestedVenueId:suggested?.id||null,suggestedSchedule:draft.suggestedSchedule||`${eventDate}, ${startTime}–${endTime}`,announcement:draft.announcement||'',availableHalls,provider:result.provider,requiresApproval:true}});
   } catch(e){ if(e instanceof SyntaxError) return res.status(502).json({error:'AI returned an invalid event draft. Please retry.'}); next(e); }
+});
+
+router.post('/event/smart-content', roles('event_coordinator'), async(req,res,next)=>{
+  try {
+    const eventName=String(req.body.eventName||'').trim().slice(0,180);
+    const eventDate=String(req.body.eventDate||'').trim();
+    const startTime=String(req.body.startTime||'').trim();
+    const endTime=String(req.body.endTime||'').trim();
+    const venueId=String(req.body.venueId||'').trim();
+    const participants=Number(req.body.participants);
+    if(!eventName||!venueId||!eventDate||!startTime||!endTime||!Number.isInteger(participants)||participants<1)return res.status(400).json({error:'Enter the event name, date, start and end time, venue, and participant count.'});
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(eventDate)||!/^\d{2}:\d{2}$/.test(startTime)||!/^\d{2}:\d{2}$/.test(endTime)||endTime<=startTime)return res.status(400).json({error:'Enter a valid event date and time range.'});
+    const venueRecord=await M('campus_halls').findOne({_id:venueId,is_active:{$ne:false}}).select('name location capacity').lean();
+    if(!venueRecord)return res.status(400).json({error:'Select an active campus venue.'});
+    if(participants>Number(venueRecord.capacity))return res.status(400).json({error:`This venue supports up to ${venueRecord.capacity} participants.`});
+    const venue=[venueRecord.name,venueRecord.location].filter(Boolean).join(', ');
+    const result=await generateAI({json:true,system:'You are a campus event communications writer. Create ready-to-share event copy from the exact logistics supplied. Return JSON only with keys description (a polished, engaging paragraph), objectives (array of 3-5 concise outcomes), category (one of Technical, Cultural, Sports, Workshop, Seminar, Other), and tagline (short promotional phrase). Preserve the exact event name, date, time, venue, and participant count in your copy where natural. Do not invent additional details such as registration links, fees, speakers, or contact information.',prompt:`Event name: ${eventName}\nDate: ${eventDate}\nStart time: ${startTime}\nEnd time: ${endTime}\nVenue: ${venue}\nExpected participants: ${participants}\nWrite polished event information and clear objectives.`,maxChars:2400,maxOutputTokens:450});
+    const content=parseJSON(result.content);
+    const allowedCategories=['Technical','Cultural','Sports','Workshop','Seminar','Other'];
+    const objectives=Array.isArray(content.objectives)?content.objectives.map(x=>String(x).trim()).filter(Boolean).slice(0,5):[];
+    if(!String(content.description||'').trim()||!objectives.length)return res.status(502).json({error:'AI could not create complete event content. Please try again.'});
+    res.json({data:{eventName,eventDate,startTime,endTime,venue,participants,description:String(content.description).trim().slice(0,3000),objectives,category:allowedCategories.includes(content.category)?content.category:'Other',tagline:String(content.tagline||'').trim().slice(0,160),provider:result.provider}});
+  }catch(e){if(e instanceof SyntaxError)return res.status(502).json({error:'AI returned invalid event content. Please retry.'});next(e);}
 });
 
 router.get('/insights', roles('super_admin','campus_admin','hod'), async(req,res,next)=>{

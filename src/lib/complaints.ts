@@ -389,9 +389,8 @@ export interface ResolutionVerification {
 export async function getStudentResolutionVerifications(
   studentId: string
 ): Promise<ResolutionVerification[]> {
-  // Only complaints still awaiting a student decision should have active
-  // verification cards. Ignore any orphaned pending verification rows left
-  // behind if the complaint itself has already moved to another status.
+  // Keep the latest resolution response visible after a student has reviewed
+  // it, while excluding stale pending rows for complaints that moved on.
   const { data: complaints, error: complaintsError } = await api
     .from('complaints')
     .select('id, status')
@@ -399,15 +398,16 @@ export async function getStudentResolutionVerifications(
 
   if (complaintsError) throw complaintsError;
 
-  const complaintIds = (complaints ?? [])
-    .filter((complaint: { id: string; status: string }) => complaint.status === 'Pending Verification')
-    .map((complaint: { id: string }) => complaint.id);
+  const complaintStatuses = new Map<string, string>(
+    (complaints ?? []).map((complaint: { id: string; status: string }) => [complaint.id, complaint.status] as const)
+  );
+  const complaintIds = Array.from(complaintStatuses.keys());
 
   if (complaintIds.length === 0) {
     return [];
   }
 
-  // Fetch pending verification records for those complaints.
+  // Fetch pending and completed review records for those complaints.
   const { data, error } = await api
     .from('resolution_verifications')
     .select(`
@@ -422,7 +422,6 @@ export async function getStudentResolutionVerifications(
       verified_at
     `)
     .in('complaint_id', complaintIds)
-    .eq('decision', 'pending')
     .order('created_at', { ascending: false });
 
   if (error) throw error;
@@ -431,6 +430,10 @@ export async function getStudentResolutionVerifications(
   // multiple pending verification rows for it. Keep its newest row.
   const newestByComplaint = new Map<string, ResolutionVerification>();
   for (const verification of (data ?? []) as ResolutionVerification[]) {
+    const complaintStatus = complaintStatuses.get(verification.complaint_id);
+    const stillAwaitingReview = complaintStatus === 'Pending Verification' && verification.decision === 'pending';
+    const responseSubmitted = ['Resolved', 'In Progress'].includes(complaintStatus ?? '') && verification.decision !== 'pending';
+    if (!stillAwaitingReview && !responseSubmitted) continue;
     if (!newestByComplaint.has(verification.complaint_id)) {
       newestByComplaint.set(verification.complaint_id, verification);
     }

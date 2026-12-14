@@ -8,7 +8,9 @@
     "dev": "node --watch index.js",
     "migrate:gatepass": "node scripts/migrate-gatepass-schema.js",
     "bootstrap:admin": "node scripts/bootstrap-super-admin.js",
-    "seed:demo": "node scripts/seed-demo.js"
+    "seed:demo": "node scripts/seed-demo.js",
+    "bootstrap:apollo-caretaker": "node scripts/bootstrap-apollo-caretaker.js",
+    "test:apollo-workflow": "node scripts/test-apollo-workflow.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

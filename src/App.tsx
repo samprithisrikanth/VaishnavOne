@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Complaint, Role, User } from '@/types';
 
 import { LoginScreen } from '@/components/LoginScreen';
@@ -15,6 +15,7 @@ import { MaintenanceDashboard } from '@/pages/MaintenanceDashboard';
 import { SecurityDashboard } from '@/pages/SecurityDashboard';
 
 import { getCurrentProfile, signOut } from '@/lib/auth';
+import { canAccessModule } from '@/lib/permissions';
 import { api } from '@/lib/api';
 import { getUnionComplaints } from '@/lib/complaints';
 
@@ -25,6 +26,11 @@ import { LatecomerPage } from '@/modules/latecomers/LatecomerPage';
 import { EventsPage } from '@/modules/events/EventsPage';
 import { HelpChatbot } from '@/components/HelpChatbot';
 import { ToastHost } from '@/components/ui/ToastHost';
+import { OfficialInformationPage } from '@/modules/official-information/OfficialInformationPage';
+import { ApolloShinePage } from '@/modules/apollo-shine/ApolloShinePage';
+import { AcademicPage } from '@/modules/academics/AcademicPage';
+import { LibraryPage } from '@/modules/library/LibraryPage';
+import { StudentProfilePage } from '@/modules/student-profile/StudentProfilePage';
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
@@ -32,6 +38,7 @@ export default function App() {
   const [page, setPage] = useState<PageId>('student');
   const [complaints, setComplaints] = useState<Complaint[]>([]);
   const [mobileNav, setMobileNav] = useState(false);
+  const authRevision = useRef(0);
 
   const role: Role | null = user?.role ?? null;
 
@@ -61,6 +68,7 @@ export default function App() {
     const { data: { subscription } } = api.auth.onAuthStateChange(
       (event: string, session: unknown) => {
         if (event === 'SIGNED_OUT' || !session) {
+          authRevision.current += 1;
           if (mounted) {
             setUser(null);
             setPage('student');
@@ -78,9 +86,10 @@ export default function App() {
           event === 'TOKEN_REFRESHED' ||
           event === 'USER_UPDATED'
         ) {
+          const revision = ++authRevision.current;
           void getCurrentProfile()
             .then((profile) => {
-              if (!mounted) return;
+              if (!mounted || revision !== authRevision.current) return;
               if (profile) {
                 setUser(profile);
                 // Only set the page on initial load, not on token refresh.
@@ -88,10 +97,18 @@ export default function App() {
                   const first = NAV_ITEMS.find((n) => n.roles.includes(profile.role));
                   setPage(first?.id ?? 'student');
                 }
+              } else {
+                setUser(null);
+                setPage('student');
+                setComplaints([]);
               }
             })
-            .catch((err) => console.error('Profile refresh failed:', err))
-            .finally(() => { if (mounted) setLoading(false); });
+            .catch((err) => {
+              if (mounted && revision === authRevision.current) console.error('Profile refresh failed:', err);
+            })
+            .finally(() => {
+              if (mounted && revision === authRevision.current) setLoading(false);
+            });
         }
       }
     );
@@ -109,8 +126,10 @@ export default function App() {
     };
   }, []);
 
-  const login = async () => {
-    const profile = await getCurrentProfile();
+  const login = async (authenticatedUser?: User) => {
+    const revision = ++authRevision.current;
+    const profile = authenticatedUser ?? await getCurrentProfile();
+    if (revision !== authRevision.current) return;
     if (!profile) throw new Error('Your user profile could not be found.');
     setUser(profile);
     const first = NAV_ITEMS.find((n) => n.roles.includes(profile.role));
@@ -184,14 +203,31 @@ export default function App() {
 
             {/* ── Super Admin ─────────────────────────────────────────── */}
             {page === 'super-admin' && role === 'super_admin' && (
+              <AdminDashboard
+                complaints={complaints}
+                onUpdateComplaint={updateComplaint}
+                view="accounts"
+              />
+            )}
+
+            {page === 'user-management' && role === 'super_admin' && (
               <SuperAdminDashboard />
             )}
 
             {/* ── Campus Admin overview ────────────────────────────────── */}
-            {page === 'campus-admin' && role === 'campus_admin' && (
+            {page === 'campus-admin' && role && ['campus_admin', 'super_admin'].includes(role) && (
               <AdminDashboard
                 complaints={complaints}
                 onUpdateComplaint={updateComplaint}
+                view="accounts"
+              />
+            )}
+
+            {page === 'admin-complaints' && role && ['campus_admin', 'super_admin'].includes(role) && (
+              <AdminDashboard
+                complaints={complaints}
+                onUpdateComplaint={updateComplaint}
+                view="complaints"
               />
             )}
 
@@ -200,8 +236,26 @@ export default function App() {
               <StudentDashboard
                 studentId={user.id}
                 studentName={user.name}
-                onGoAssistant={() => setPage('ai-assistant')}
               />
+            )}
+
+            {page === 'official-information' && (
+              <OfficialInformationPage user={user} />
+            )}
+
+            {page === 'student-profile' && role === 'student' && (
+              <StudentProfilePage user={user} />
+            )}
+
+            {page === 'academic-hub' && role && (
+              <AcademicPage user={user} />
+            )}
+
+            {page === 'library' && role && (
+              <LibraryPage user={user} onNavigate={setPage} />
+            )}
+            {page === 'library-add-book' && role === 'librarian' && (
+              <LibraryPage user={user} view="add-book" onNavigate={setPage} />
             )}
 
             {/* ── AI Complaint Assistant ───────────────────────────────── */}
@@ -238,12 +292,12 @@ export default function App() {
             )}
 
             {/* ── Hall Booking ─────────────────────────────────────────── */}
-            {page === 'hall-booking' && (
+            {page === 'hall-booking' && role && canAccessModule(role, 'hall-booking', 'view') && (
               <HallBookingPage userId={user.id} role={role} />
             )}
 
             {/* ── Classroom Management ─────────────────────────────────── */}
-            {page === 'classrooms' && (
+            {page === 'classrooms' && role && canAccessModule(role, 'classrooms', 'view') && (
               <ClassroomPage role={role} />
             )}
 
@@ -262,10 +316,20 @@ export default function App() {
               <EventsPage role={role} userName={user.name} />
             )}
 
+            {page === 'apollo-shine' && ['student', 'staff'].includes(role) && (
+              <ApolloShinePage user={user} />
+            )}
+            {page === 'health-care' && role === 'apollo_caretaker' && (
+              <ApolloShinePage user={user} view="health-care" />
+            )}
+            {page === 'apollo-updates' && role === 'apollo_caretaker' && (
+              <ApolloShinePage user={user} view="updates" />
+            )}
+
           </div>
         </main>
       </div>
-      <HelpChatbot role={role} currentModule={String(page)} />
+      {!['apollo_caretaker', 'librarian'].includes(role) && <HelpChatbot role={role} currentModule={String(page)} />}
     </div>
     </>
   );

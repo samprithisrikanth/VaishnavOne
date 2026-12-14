@@ -69,7 +69,9 @@ export async function getCampusHalls(): Promise<CampusHall[]> {
   const { data, error } = await api
     .from('campus_halls')
     .select('id, name, location, capacity, is_active')
-    .eq('is_active', true)
+    // Older campus hall records may not have is_active set. The backend treats
+    // those as active, so keep the event venue selector consistent with it.
+    .neq('is_active', false)
     .order('name');
 
   if (error) throw error;
@@ -88,6 +90,8 @@ export async function createCampusEvent(
     p_title: input.title,
     p_category: input.category,
     p_description: input.description,
+    p_chief_guest: input.chief_guest || '',
+    p_objectives: input.objectives ?? [],
     p_event_date: input.event_date,
     p_start_time: input.start_time,
     p_end_time: input.end_time,
@@ -330,9 +334,10 @@ export async function createEventTeam(
 /**
  * Join an existing team by team ID.
  */
-export async function joinEventTeam(teamId: string): Promise<string> {
+export async function joinEventTeam(eventId: string, teamCode: string): Promise<string> {
   const { data, error } = await api.rpc('join_event_team', {
-    p_team_id: teamId,
+    p_event_id: eventId,
+    p_team_code: teamCode.trim().toUpperCase(),
   });
 
   if (error) throw error;
@@ -357,37 +362,12 @@ export async function getEventTeams(eventId: string): Promise<EventTeam[]> {
 export async function getMyEventTeam(
   eventId: string
 ): Promise<EventTeam | null> {
-  const {
-    data: { user },
-    error: userError,
-  } = await api.auth.getUser();
-
-  if (userError) throw userError;
-  if (!user) return null;
-
-  const { data, error } = await api
-    .from('event_team_members')
-    .select(`
-      team_id,
-      is_leader,
-      joined_at,
-      team:event_teams!event_team_members_team_id_fkey (
-        id,
-        event_id,
-        team_name,
-        created_by,
-        created_at
-      )
-    `)
-    .eq('student_id', user.id)
-    .maybeSingle();
+  const { data, error } = await api.rpc('get_my_event_team', {
+    p_event_id: eventId,
+  });
 
   if (error) throw error;
-  if (!data) return null;
-
-  // Fetch full team with members using the RPC
-  const teams = await getEventTeams(eventId);
-  return teams.find((t) => t.id === data.team_id) ?? null;
+  return (data ?? null) as EventTeam | null;
 }
 
 // ─── Notifications ────────────────────────────────────────────────────────────

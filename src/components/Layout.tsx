@@ -23,7 +23,9 @@ export function Sidebar({
   mobileOpen: boolean;
   setMobileOpen: (v: boolean) => void;
 }) {
+  const studentOrder = ['student-profile', 'official-information', 'library', 'events', 'gate-pass', 'latecomers', 'apollo-shine', 'student'];
   const items = NAV_ITEMS.filter((i) => i.roles.includes(user.role));
+  if (user.role === 'student') items.sort((left, right) => studentOrder.indexOf(left.id) - studentOrder.indexOf(right.id));
 
   return (
     <>
@@ -140,6 +142,7 @@ interface CampusNotification {
   message?: string;
   title?: string;
   created_at?: string;
+  user_id?: string;
 }
 
 export function Topbar({
@@ -158,16 +161,24 @@ export function Topbar({
   const [notifLoading, setNotifLoading] = useState(false);
   const unreadCount = notifications.filter((n) => !n.is_read).length;
   useEffect(() => {
+    if (user.role === 'apollo_caretaker') return;
     let active = true;
+    const streamController = new AbortController();
     const load = async () => {
       setNotifLoading(true);
       const { data, error } = await api.from('event_notifications').select('*').eq('user_id', user.id).order('created_at', { ascending: false }).limit(12);
       if (active && !error) setNotifications((data || []) as CampusNotification[]);
       if (active) setNotifLoading(false);
     };
+    void api.subscribeNotifications((notification: CampusNotification) => {
+      if (!active) return;
+      setNotifications((items) => [notification, ...items.filter((item) => item.id !== notification.id)].slice(0, 12));
+    }, streamController.signal).catch((error: Error) => {
+      if (active && error.name !== 'AbortError') console.warn('Live notifications disconnected; polling remains active.');
+    });
     void load();
     const timer = window.setInterval(() => { void load(); }, 30000);
-    return () => { active = false; window.clearInterval(timer); };
+    return () => { active = false; streamController.abort(); window.clearInterval(timer); };
   }, [user.id]);
   async function markNotificationRead(item: CampusNotification) {
     if (item.is_read) return;
@@ -199,7 +210,7 @@ export function Topbar({
           <div className="flex items-center gap-2">
             <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-brand-500">Workspace</span>
             <ChevronRight className="h-3.5 w-3.5 text-slate-300" />
-            <span className="truncate text-sm font-semibold text-slate-900">{PAGE_TITLES[activePage]}</span>
+            <span className="truncate text-sm font-semibold text-slate-900">{activePage === 'latecomers' ? (user.role === 'hod' ? 'Latecomer Management' : user.role === 'campus_admin' || user.role === 'super_admin' ? 'Recurring Latecomers' : 'Latecomer Management') : PAGE_TITLES[activePage]}</span>
           </div>
           <p className="mt-0.5 text-xs text-slate-400">Vaishnav One · Campus operations</p>
         </div>
@@ -208,7 +219,7 @@ export function Topbar({
       {/* Right */}
       <div className="flex items-center gap-1">
         {/* Notification bell */}
-        <div className="relative">
+        {user.role !== 'apollo_caretaker' && <div className="relative">
           <button
             className="relative p-2 rounded-xl text-slate-500 hover:bg-brand-50 hover:text-brand-600 transition"
             onClick={() => setNotifOpen((v) => !v)}
@@ -235,7 +246,7 @@ export function Topbar({
               </div>
             </>, document.body
           )}
-        </div>
+        </div>}
 
         {/* Divider */}
         <div className="hidden sm:block h-6 w-px bg-slate-200 mx-1" />

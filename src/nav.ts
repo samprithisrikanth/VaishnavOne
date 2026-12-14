@@ -1,7 +1,7 @@
 import type { Role } from '@/types';
 import {
   LayoutDashboard,
-  Sparkles,
+  Bell,
   ShieldCheck,
   BarChart3,
   QrCode,
@@ -12,13 +12,20 @@ import {
   Wrench,
   ScanLine,
   UserCog,
+  HeartPulse,
+  GraduationCap,
+  Library,
   type LucideIcon,
 } from 'lucide-react';
 
 export type PageId =
   | 'super-admin'
+  | 'user-management'
   | 'campus-admin'
+  | 'admin-complaints'
   | 'student'
+  | 'student-profile'
+  | 'official-information'
   | 'ai-assistant'
   | 'staff-complaints'
   | 'maintenance'
@@ -28,7 +35,13 @@ export type PageId =
   | 'classrooms'
   | 'gate-pass'
   | 'events'
-  | 'latecomers';
+  | 'latecomers'
+  | 'apollo-shine'
+  | 'health-care'
+  | 'apollo-updates'
+  | 'academic-hub'
+  | 'library'
+  | 'library-add-book';
 
 export interface NavItem {
   id: PageId;
@@ -41,6 +54,12 @@ export const NAV_ITEMS: NavItem[] = [
   // Super Admin
   {
     id: 'super-admin',
+    label: 'Account Management',
+    icon: UserCog,
+    roles: ['super_admin'],
+  },
+  {
+    id: 'user-management',
     label: 'User Management',
     icon: UserCog,
     roles: ['super_admin'],
@@ -49,11 +68,24 @@ export const NAV_ITEMS: NavItem[] = [
   // Campus Admin overview
   {
     id: 'campus-admin',
-    label: 'Campus Overview',
+    label: 'Account Management',
     icon: ShieldCheck,
     roles: ['campus_admin'],
   },
+  {
+    id: 'admin-complaints',
+    label: 'Complaint Management',
+    icon: Wrench,
+    roles: ['campus_admin', 'super_admin'],
+  },
 
+  // Student navigation entries are ordered in the sidebar separately.
+  {
+    id: 'student-profile',
+    label: 'My Profile',
+    icon: UserCog,
+    roles: ['student'],
+  },
   // Student: my complaints
   {
     id: 'student',
@@ -61,13 +93,23 @@ export const NAV_ITEMS: NavItem[] = [
     icon: LayoutDashboard,
     roles: ['student'],
   },
-
-  // Shared AI assistant (complaints)
   {
-    id: 'ai-assistant',
-    label: 'AI Campus Assistant',
-    icon: Sparkles,
-    roles: ['super_admin', 'campus_admin', 'hod', 'staff', 'student', 'security', 'maintenance', 'event_coordinator'],
+    id: 'official-information',
+    label: 'Official Announcements',
+    icon: CalendarCheck,
+    roles: ['student', 'hod', 'campus_admin', 'super_admin'],
+  },
+  {
+    id: 'academic-hub',
+    label: 'Academics',
+    icon: GraduationCap,
+    roles: ['staff', 'hod', 'campus_admin', 'super_admin'],
+  },
+  {
+    id: 'library',
+    label: 'Library',
+    icon: Library,
+    roles: ['student', 'librarian', 'super_admin'],
   },
 
   // Staff: raise & view complaints
@@ -107,7 +149,7 @@ export const NAV_ITEMS: NavItem[] = [
     id: 'hall-booking',
     label: 'Hall Booking',
     icon: CalendarDays,
-    roles: ['campus_admin', 'super_admin', 'hod', 'staff', 'event_coordinator', 'student'],
+    roles: ['campus_admin', 'super_admin', 'hod', 'staff'],
   },
 
   // Classroom Management
@@ -115,7 +157,7 @@ export const NAV_ITEMS: NavItem[] = [
     id: 'classrooms',
     label: 'Classroom Management',
     icon: DoorOpen,
-    roles: ['campus_admin', 'super_admin', 'hod', 'staff', 'event_coordinator', 'student'],
+    roles: ['campus_admin', 'super_admin', 'hod', 'staff'],
   },
 
   // Gate Pass
@@ -123,7 +165,7 @@ export const NAV_ITEMS: NavItem[] = [
     id: 'gate-pass',
     label: 'Gate Pass',
     icon: QrCode,
-    roles: ['campus_admin', 'super_admin', 'hod', 'staff', 'student'],
+    roles: ['hod', 'staff', 'student'],
   },
 
   // Events
@@ -137,16 +179,50 @@ export const NAV_ITEMS: NavItem[] = [
   // Latecomers
   {
     id: 'latecomers',
+    label: 'Recurring Latecomers',
+    icon: Clock3,
+    roles: ['campus_admin', 'super_admin'],
+  },
+  {
+    id: 'latecomers',
     label: 'Latecomer Management',
     icon: Clock3,
-    roles: ['campus_admin', 'super_admin', 'hod', 'staff', 'security', 'student'],
+    roles: ['hod'],
+  },
+  {
+    id: 'latecomers',
+    label: 'Latecomer Management',
+    icon: Clock3,
+    roles: ['staff', 'security', 'student'],
+  },
+  {
+    id: 'apollo-shine',
+    label: 'Apollo Shine Medical',
+    icon: HeartPulse,
+    roles: ['student', 'staff'],
+  },
+  {
+    id: 'health-care',
+    label: 'Health Care',
+    icon: HeartPulse,
+    roles: ['apollo_caretaker'],
+  },
+  {
+    id: 'apollo-updates',
+    label: 'Apollo Shine Updates',
+    icon: Bell,
+    roles: ['apollo_caretaker'],
   },
 ];
 
 export const PAGE_TITLES: Record<PageId, string> = {
-  'super-admin':      'User Management',
-  'campus-admin':     'Campus Overview',
+  'super-admin':      'Account Management',
+  'user-management':  'User Management',
+  'campus-admin':     'Account Management',
+  'admin-complaints': 'Complaint Management',
   student:            'My Complaints',
+  'official-information': 'Official Announcements',
+  'student-profile':  'My Profile',
   'ai-assistant':     'Complaint Assistant',
   'staff-complaints': 'Complaints',
   maintenance:        'Assigned Complaints',
@@ -156,5 +232,11 @@ export const PAGE_TITLES: Record<PageId, string> = {
   classrooms:         'Classroom Information Management',
   'gate-pass':        'Gate Pass Management',
   events:             'College Event Management',
-  latecomers:         'Latecomer Management',
+  latecomers:         'Recurring Latecomers',
+  'apollo-shine':     'Apollo Shine Medical',
+  'health-care':      'Health Care',
+  'apollo-updates':   'Apollo Shine Updates',
+  'academic-hub':     'Academic Hub',
+  library:            'Library',
+  'library-add-book': 'Add a book',
 };

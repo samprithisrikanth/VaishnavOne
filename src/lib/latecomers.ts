@@ -16,6 +16,7 @@ const LATECOMER_COLUMNS = `
   arrival_at,
   reason,
   id_card_collected_at,
+  id_card_received_by_hod_at,
   id_card_returned_at,
   recorded_by,
   notes,
@@ -94,6 +95,15 @@ export async function createLatecomerRecord(
 
   if (error) throw new Error(error.message || 'Unable to record late arrival.');
 
+  try {
+    const { error: proposalError } = await api.functions.invoke('latecomer-threshold-proposal', {
+      body: { studentId },
+    });
+    if (proposalError) console.warn('Unable to notify the department HOD about recurring late arrivals.', proposalError);
+  } catch (proposalError) {
+    console.warn('Unable to notify the department HOD about recurring late arrivals.', proposalError);
+  }
+
   return data as unknown as LatecomerRecord;
 }
 
@@ -159,6 +169,20 @@ export async function markIdCardReturned(
       'ID card must be collected first or has already been returned.'
     );
   }
+}
+
+export async function markIdCardReceivedByHod(recordId: string): Promise<void> {
+  if (!recordId) throw new Error('Latecomer record ID is required.');
+  const { data, error } = await api
+    .from('latecomer_records')
+    .update({ id_card_received_by_hod_at: new Date().toISOString() })
+    .eq('id', recordId)
+    .not('id_card_collected_at', 'is', null)
+    .is('id_card_received_by_hod_at', null)
+    .select('id')
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) throw new Error('This ID card is already received or is not ready for handover.');
 }
 
 // Calculate repeat latecomers from the records visible to the user.

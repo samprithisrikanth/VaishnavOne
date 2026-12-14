@@ -6,6 +6,7 @@ export type ModuleKey =
   | 'hall-booking'
   | 'latecomers'
   | 'gate-pass'
+  | 'apollo-shine'
   | 'events'
   | 'user-management';
 
@@ -48,7 +49,13 @@ const PERMISSIONS: Record<
     hod:               ['view', 'create'],
     staff:             ['view', 'create'],
     event_coordinator: ['view', 'create'],
-    student:           ['view', 'create'],
+    student:           ['view'],
+  },
+
+  'apollo-shine': {
+    student: ['view', 'create'],
+    staff: ['view', 'approve'],
+    apollo_caretaker: ['view', 'approve', 'manage'],
   },
 
   latecomers: {

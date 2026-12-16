@@ -2,6 +2,10 @@ import { Router } from 'express';
 import User from '../models/User.js';
 import { modelFor } from '../models/Record.js';
 import { publishNotification } from '../services/liveNotifications.js';
+import { classRosters } from '../data/class-rosters.js';
+import fs from 'node:fs';
+import path from 'node:path';
+import { generateImageAI } from '../services/aiAssistant.js';
 
 const router = Router();
 const academicRoles = ['student', 'staff', 'hod', 'campus_admin', 'super_admin'];
@@ -51,7 +55,7 @@ async function resolveCohort(req, body) {
   return {
     department_id: String(department._id), department_name: department.name,
     academic_program: trim(body.academic_program, 120),
-    academic_year: trim(body.academic_year, 80), section: trim(body.section, 40),
+    academic_year: trim(body.academic_year, 80), section: trim(body.section, 40) === '-' ? '' : trim(body.section, 40),
   };
 }
 
@@ -60,11 +64,45 @@ async function studentsForCohort(cohort) {
   for (const key of ['academic_program', 'academic_year', 'section']) {
     if (cohort[key]) filter[key] = cohort[key];
   }
-  return User.find(filter).select('_id full_name register_number email department_id academic_department_id academic_program academic_year section').sort({ full_name: 1 }).lean();
+  const users = await User.find(filter).select('_id full_name register_number email department_id academic_department_id academic_program academic_year section').sort({ full_name: 1 }).lean();
+  const department = await modelFor('departments').findById(cohort.department_id).select('name code').lean();
+  const roster = classRosters.find((item) =>
+    String(item.department_code).toLowerCase() === String(department?.code || department?.name || '').toLowerCase() &&
+    (!cohort.academic_program || cohort.academic_program === item.academic_program) &&
+    (!cohort.academic_year || cohort.academic_year === item.academic_year) &&
+    (!cohort.section || cohort.section === item.section)
+  );
+  if (!roster) return users;
+
+  const rosterRegisters = new Set(roster.students.map((student) => student.register_number.toUpperCase()));
+  const nonDemoAccountFor = (student) => users.find((user) =>
+    user.register_number?.toUpperCase() === student.register_number &&
+    !String(user.email || '').endsWith('@demo.vaishnavone.test')
+  );
+  const rosterRows = roster.students.map((student) => {
+    const account = users.find((user) => user.email.toLowerCase() === student.email) || nonDemoAccountFor(student);
+    return {
+      _id: account?._id || `roster:${student.email}`,
+      full_name: student.name,
+      email: student.email,
+      register_number: student.register_number,
+      department_id: cohort.department_id,
+      academic_department_id: cohort.department_id,
+      academic_program: roster.academic_program,
+      academic_year: roster.academic_year,
+      section: roster.section || null,
+      is_roster_entry: !account,
+    };
+  });
+  const remainingUsers = users.filter((user) => {
+    if (!user.register_number || !rosterRegisters.has(user.register_number.toUpperCase())) return true;
+    return false;
+  });
+  return [...remainingUsers, ...rosterRows].sort((left, right) => left.full_name.localeCompare(right.full_name));
 }
 
 async function notifyCohort(cohort, title, messageFor) {
-  const students = await studentsForCohort(cohort);
+  const students = (await studentsForCohort(cohort)).filter((student) => !student.is_roster_entry && !String(student._id).startsWith('roster:'));
   if (!students.length) return;
   const createdAt = new Date().toISOString();
   const Notification = modelFor('event_notifications');
@@ -104,13 +142,15 @@ router.get('/students', allowed(...managers), asyncRoute(async (req, res) => {
     ? assignedDepartment : String(req.query.department_id || assignedDepartment || '').trim();
   if (!departmentId) return res.status(400).json({ error: 'Choose a department to load its student list.' });
   if (assignedDepartment && ['staff', 'hod'].includes(req.user.role) && String(assignedDepartment) !== departmentId) return res.status(403).json({ error: 'You can only view students in your department.' });
-  const query = { role: 'student', is_active: { $ne: false }, $or: [{ department_id: departmentId }, { academic_department_id: departmentId }] };
-  for (const [key, queryKey] of [['academic_program', 'program'], ['academic_year', 'year'], ['section', 'section']]) {
-    const value = trim(req.query[queryKey], 120);
-    if (value) query[key] = value;
-  }
-  const rows = await User.find(query).select('_id full_name register_number academic_program academic_year section').sort({ full_name: 1 }).limit(1500).lean();
-  res.json({ data: rows.map((student) => ({ id: String(student._id), name: student.full_name, register_number: student.register_number || '', academic_program: student.academic_program || '', academic_year: student.academic_year || '', section: student.section || '' })) });
+  const section = trim(req.query.section, 120);
+  const cohort = {
+    department_id: departmentId,
+    academic_program: trim(req.query.program, 120),
+    academic_year: trim(req.query.year, 120),
+    section: section === '-' ? '' : section,
+  };
+  const rows = await studentsForCohort(cohort);
+  res.json({ data: rows.slice(0, 1500).map((student) => ({ id: String(student._id), name: student.full_name, email: student.email || '', register_number: student.register_number || '', academic_program: student.academic_program || '', academic_year: student.academic_year || '', section: student.section || '' })) });
 }));
 
 const collections = {
@@ -132,11 +172,26 @@ for (const [kind, collection] of Object.entries(collections)) {
       if (!departmentId) return res.json({ data: [] });
       filter = { department_id: String(departmentId) };
     } else if (req.query.department_id) filter = { department_id: String(req.query.department_id) };
-    if (kind === 'attendance' && req.user.role === 'student') filter['records.student_id'] = req.user.id;
+    let attendanceProfile = null;
+    if (kind === 'attendance' && req.user.role === 'student') {
+      attendanceProfile = await User.findById(req.user.id).select('register_number email').lean();
+      const matches = [{ 'records.student_id': req.user.id }];
+      if (attendanceProfile?.register_number) matches.push({ 'records.register_number': attendanceProfile.register_number });
+      if (attendanceProfile?.email) matches.push({ 'records.email': attendanceProfile.email.toLowerCase() });
+      filter.$and = [...(filter.$and || []), { $or: matches }];
+    }
     const rows = await Model.find(filter).sort(kind === 'attendance' ? { session_date: -1, created_at: -1 } : kind === 'timetable' ? { semester: 1, day_order: 1, period_start: 1, weekday: 1, start_time: 1 } : kind === 'exams' ? { exam_date: 1, start_time: 1 } : { due_at: 1 }).limit(800).lean();
+    const submissionsByAssignment = kind === 'assignments' && req.user.role === 'student' && rows.length
+      ? new Map((await modelFor('academic_assignment_submissions').find({ student_id: req.user.id, assignment_id: { $in: rows.map((row) => String(row._id)) } }).lean()).map((submission) => [submission.assignment_id, clean(submission)]))
+      : null;
     const data = rows.map((row) => {
       const item = clean(row);
-      if (kind === 'attendance' && req.user.role === 'student') item.records = (item.records || []).filter((record) => String(record.student_id) === req.user.id);
+      if (kind === 'attendance' && req.user.role === 'student') item.records = (item.records || []).filter((record) =>
+        String(record.student_id) === req.user.id ||
+        (attendanceProfile?.register_number && record.register_number === attendanceProfile.register_number) ||
+        (attendanceProfile?.email && String(record.email || '').toLowerCase() === attendanceProfile.email.toLowerCase())
+      );
+      if (submissionsByAssignment) item.my_submission = submissionsByAssignment.get(String(row._id)) || null;
       return item;
     });
     res.json({ data });
@@ -159,7 +214,7 @@ router.post('/attendance', allowed(...managers), asyncRoute(async (req, res) => 
   const timestamp = new Date().toISOString();
   const session = await Model.create({
     course, session_date: sessionDate, ...cohort, marked_by: req.user.id, marked_by_name: req.user.name,
-    records: students.map((student) => ({ student_id: String(student._id), student_name: student.full_name, register_number: student.register_number || '', status: submitted.get(String(student._id)), marked_at: timestamp })),
+    records: students.map((student) => ({ student_id: String(student._id), student_name: student.full_name, email: student.email || '', register_number: student.register_number || '', status: submitted.get(String(student._id)), marked_at: timestamp })),
     created_at: timestamp, updated_at: timestamp,
   });
   const statuses = new Map((session.records || []).map((record) => [String(record.student_id), record.status]));
@@ -233,7 +288,7 @@ router.delete('/timetable/:id', allowed(...managers), asyncRoute(async (req, res
   res.json({ data: { success: true } });
 }));
 
-router.post('/exams', allowed(...managers), asyncRoute(async (req, res) => {
+router.post('/exams', allowed('campus_admin', 'hod'), asyncRoute(async (req, res) => {
   const body = req.body || {};
   const title = trim(body.title, 160), course = trim(body.course, 120), examType = trim(body.exam_type, 60), venue = trim(body.venue, 120);
   if (!title || !course || !examType || !validDate(body.exam_date) || !validTime(body.start_time) || !validTime(body.end_time) || body.end_time <= body.start_time || !venue) return res.status(400).json({ error: 'Complete exam name, course, type, date, time range, and venue.' });
@@ -248,13 +303,93 @@ router.post('/assignments', allowed(...managers), asyncRoute(async (req, res) =>
   const body = req.body || {};
   const title = trim(body.title, 180), course = trim(body.course, 120), description = trim(body.description, 4000), dueAt = String(body.due_at || '');
   if (!title || !course || !description || !dueAt || Number.isNaN(Date.parse(dueAt))) return res.status(400).json({ error: 'Enter the assignment title, course, details, and due date.' });
-  const resourceUrl = trim(body.resource_url, 1000);
-  if (resourceUrl && !/^https?:\/\//i.test(resourceUrl)) return res.status(400).json({ error: 'Resource links must begin with http:// or https://.' });
+  const driveFolderUrl = trim(body.drive_folder_url, 1000);
+  if (!/^https:\/\/drive\.google\.com\/drive\/(?:u\/\d+\/)?folders\/[a-zA-Z0-9_-]+(?:[/?#].*)?$/i.test(driveFolderUrl)) return res.status(400).json({ error: 'Enter the shared Google Drive folder link where students should upload answers.' });
   const cohort = await resolveCohort(req, body);
+  if (cohort.academic_program !== 'BSc Computer Science with Cognitive Systems') return res.status(400).json({ error: 'Choose the BSc Computer Science with Cognitive Systems programme.' });
+  if (!['Ist Year', 'IInd Year', 'IIIrd Year'].includes(cohort.academic_year)) return res.status(400).json({ error: 'Choose 1st, 2nd, or 3rd year.' });
+  const supportedCourses = ['RDBMS', 'ENGLISH', 'STATISTICS', 'DEEP LEARNING (HCL GUVI)'];
+  if (cohort.academic_year === 'IInd Year' ? !supportedCourses.includes(course) : supportedCourses.includes(course)) return res.status(400).json({ error: 'Choose a listed second-year subject for second-year assignments; use a different subject for other years.' });
+  const paper = body.question_paper && typeof body.question_paper === 'object' ? body.question_paper : null;
+  let questionPaper = {};
+  if (paper?.path) {
+    const storagePath = String(paper.path).replace(/\\/g, '/');
+    const relativePath = storagePath.startsWith('academic-assignment-files/') ? storagePath.slice('academic-assignment-files/'.length) : storagePath;
+    if (!relativePath.startsWith(`${req.user.id}/questions/`) || relativePath.split('/').some((part) => !part || part === '.' || part === '..')) return res.status(400).json({ error: 'Upload the question paper again before publishing.' });
+    const diskPath = path.resolve(process.env.UPLOAD_DIR || 'uploads', 'academic-assignment-files', relativePath);
+    if (!diskPath.startsWith(path.resolve(process.env.UPLOAD_DIR || 'uploads', 'academic-assignment-files') + path.sep) || !fs.existsSync(diskPath)) return res.status(400).json({ error: 'The question paper upload could not be found.' });
+    questionPaper = { question_paper_path: relativePath, question_paper_name: trim(paper.name, 180), question_paper_type: trim(paper.type, 100) };
+  }
+  const questionItems = Array.isArray(body.question_items) ? body.question_items.slice(0, 100).map((item) => ({ text: trim(item?.text, 1000), type: item?.type === 'objective' ? 'objective' : 'subjective' })).filter((item) => item.text) : [];
   const timestamp = new Date().toISOString();
-  const record = await modelFor('academic_assignments').create({ ...cohort, title, course, description, due_at: dueAt, resource_url: resourceUrl, created_by: req.user.id, created_by_name: req.user.name, status: 'active', created_at: timestamp, updated_at: timestamp });
+  const record = await modelFor('academic_assignments').create({ ...cohort, title, course, description, due_at: dueAt, resource_url: driveFolderUrl, drive_folder_url: driveFolderUrl, ...questionPaper, question_items: questionItems, created_by: req.user.id, created_by_name: req.user.full_name, status: 'active', created_at: timestamp, updated_at: timestamp });
   await notifyCohort(cohort, 'New assignment posted', `${course}: ${title} is due ${new Date(dueAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}.`);
   res.status(201).json({ data: clean(record) });
+}));
+
+router.post('/assignments/analyze-paper', allowed(...managers), asyncRoute(async (req, res) => {
+  const storedPath = String(req.body?.path || '').replace(/\\/g, '/');
+  const prefix = `${req.user.id}/questions/`;
+  if (!storedPath.startsWith(prefix) || storedPath.split('/').some((part) => !part || part === '.' || part === '..')) return res.status(400).json({ error: 'Upload a question paper image or PDF before asking AI to review it.' });
+  const filePath = path.resolve(process.env.UPLOAD_DIR || 'uploads', 'academic-assignment-files', storedPath);
+  const root = path.resolve(process.env.UPLOAD_DIR || 'uploads', 'academic-assignment-files') + path.sep;
+  if (!filePath.startsWith(root) || !fs.existsSync(filePath)) return res.status(404).json({ error: 'Question paper upload not found.' });
+  const mimeType = String(req.body?.mime_type || '');
+  if (!/^image\/(jpeg|png|webp)$/.test(mimeType) && mimeType !== 'application/pdf') return res.status(400).json({ error: 'AI question recognition supports JPEG, PNG, WEBP, or PDF question papers.' });
+  const image = fs.readFileSync(filePath);
+  if (image.length > 5 * 1024 * 1024) return res.status(413).json({ error: 'For AI review, use a file smaller than 5 MB.' });
+  const result = await generateImageAI({
+    mimeType,
+    ...(mimeType === 'application/pdf' ? { pdfBase64: image.toString('base64'), filename: path.basename(storedPath) } : { imageBase64: image.toString('base64') }),
+    prompt: 'Read the uploaded question paper and extract each visible question. Classify every question as objective if it is multiple choice, true/false, matching, or has a clearly fixed short answer; otherwise classify it as subjective. Return JSON only as {"questions":[{"text":"...","type":"objective|subjective"}]}. Do not invent unreadable text; omit it. A staff member will review and edit all results.',
+  });
+  const parsed = JSON.parse(String(result.content).replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, ''));
+  const questions = Array.isArray(parsed.questions) ? parsed.questions.slice(0, 100).map((item) => ({ text: trim(item?.text, 1000), type: item?.type === 'objective' ? 'objective' : 'subjective' })).filter((item) => item.text) : [];
+  res.json({ data: { questions, provider: result.provider } });
+}));
+
+router.get('/assignments/:id/my-submission', allowed('student'), asyncRoute(async (req, res) => {
+  const assignment = await modelFor('academic_assignments').findById(req.params.id).lean();
+  if (!assignment || assignment.status !== 'active') return res.status(404).json({ error: 'Assignment not found.' });
+  const student = await User.findById(req.user.id).select('department_id academic_department_id academic_program academic_year section').lean();
+  if (!student || String(assignment.department_id) !== String(student.department_id || student.academic_department_id || '') || assignment.academic_program !== student.academic_program || assignment.academic_year !== student.academic_year || (assignment.section || '') !== (student.section || '')) return res.status(403).json({ error: 'This assignment is not assigned to your class.' });
+  const submission = await modelFor('academic_assignment_submissions').findOne({ assignment_id: String(assignment._id), student_id: req.user.id }).lean();
+  res.json({ data: submission ? clean(submission) : null });
+}));
+
+router.get('/assignments/:id/submissions', allowed(...managers), asyncRoute(async (req, res) => {
+  const assignment = await modelFor('academic_assignments').findById(req.params.id).lean();
+  if (!assignment) return res.status(404).json({ error: 'Assignment not found.' });
+  const departmentId = deptOf(req.user);
+  if (['staff', 'hod'].includes(req.user.role) && String(assignment.department_id) !== String(departmentId || '')) return res.status(403).json({ error: 'You can only view submissions for your department.' });
+  const submissions = await modelFor('academic_assignment_submissions').find({ assignment_id: String(assignment._id) }).sort({ submitted_at: -1 }).lean();
+  res.json({ data: submissions.map(clean) });
+}));
+
+router.post('/assignments/:id/submission', allowed('student'), asyncRoute(async (req, res) => {
+  const assignment = await modelFor('academic_assignments').findById(req.params.id).lean();
+  if (!assignment || assignment.status !== 'active') return res.status(404).json({ error: 'Assignment not found.' });
+  if (Date.parse(assignment.due_at) < Date.now()) return res.status(400).json({ error: 'The deadline for this assignment has passed.' });
+  const student = await User.findById(req.user.id).select('full_name email department_id academic_department_id academic_program academic_year section').lean();
+  if (!student || String(assignment.department_id) !== String(student.department_id || student.academic_department_id || '') || assignment.academic_program !== student.academic_program || assignment.academic_year !== student.academic_year || (assignment.section || '') !== (student.section || '')) return res.status(403).json({ error: 'This assignment is not assigned to your class.' });
+  const files = Array.isArray(req.body?.attachments) ? req.body.attachments.slice(0, 5) : [];
+  if (!files.length) return res.status(400).json({ error: 'Attach at least one answer image or PDF.' });
+  const root = path.resolve(process.env.UPLOAD_DIR || 'uploads', 'academic-assignment-files') + path.sep;
+  const attachments = files.map((file) => {
+    const storagePath = String(file?.path || '').replace(/\\/g, '/');
+    if (!storagePath.startsWith(`${req.user.id}/answers/`) || storagePath.split('/').some((part) => !part || part === '.' || part === '..')) throw Object.assign(new Error('An answer upload reference is invalid.'), { status: 400 });
+    const diskPath = path.resolve(process.env.UPLOAD_DIR || 'uploads', 'academic-assignment-files', storagePath);
+    if (!diskPath.startsWith(root) || !fs.existsSync(diskPath)) throw Object.assign(new Error('An answer file is missing. Upload it again.'), { status: 400 });
+    const size = fs.statSync(diskPath).size;
+    if (size > 10 * 1024 * 1024) throw Object.assign(new Error('Each answer file must be 10 MB or smaller.'), { status: 400 });
+    return { path: storagePath, name: trim(file.name, 180), type: trim(file.type, 100), size };
+  });
+  const now = new Date().toISOString();
+  const Submission = modelFor('academic_assignment_submissions');
+  const current = await Submission.findOne({ assignment_id: String(assignment._id), student_id: req.user.id });
+  const fields = { assignment_id: String(assignment._id), student_id: req.user.id, student_name: student.full_name, student_email: student.email, attachments, status: 'submitted', submitted_at: now, department_id: assignment.department_id, updated_at: now };
+  const saved = current ? await Submission.findByIdAndUpdate(current._id, { $set: fields }, { new: true }) : await Submission.create({ ...fields, created_at: now });
+  res.status(current ? 200 : 201).json({ data: clean(saved) });
 }));
 
 export default router;

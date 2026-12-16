@@ -448,7 +448,7 @@ export function StudentDashboard({
       )}
     </div>
 
-    <div className="grid gap-4 md:grid-cols-2">
+    <div className="grid items-start gap-4 md:grid-cols-2">
       {verifications.map((verification) => {
         const complaint = complaints.find(
           (item) => item.id === verification.complaint_id
@@ -458,11 +458,11 @@ export function StudentDashboard({
         return (
           <div
             key={verification.id}
-            className="rounded-xl border border-violet-200 bg-white p-4 shadow-sm transition-shadow hover:shadow-md"
+            className="flex min-w-0 flex-col gap-3 self-start rounded-xl border border-violet-200 bg-white p-4 shadow-sm transition-shadow hover:shadow-md"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="font-semibold text-navy-900">
+              <div className="min-w-0 flex-1">
+                <h3 className="break-words font-semibold text-navy-900">
                   {complaint?.title ?? 'Complaint resolution'}
                 </h3>
 
@@ -472,16 +472,16 @@ export function StudentDashboard({
               </div>
 
               {isPending ? (
-                <StatusBadge status="Pending Verification" />
+                <span className="shrink-0"><StatusBadge status="Pending Verification" /></span>
               ) : (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-violet-100 px-3 py-1 text-xs font-medium text-violet-800">
+                <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-violet-100 px-3 py-1 text-xs font-medium text-violet-800">
                   <span className="h-1.5 w-1.5 rounded-full bg-violet-500" />
                   Resolution Response Submitted
                 </span>
               )}
             </div>
 
-            <div className="rounded-lg bg-slate-50 p-3">
+            <div className="rounded-lg border border-slate-100 bg-slate-50 p-3">
               <p className="text-xs font-semibold text-slate-500 mb-1">
                 Staff Resolution Summary
               </p>
@@ -554,7 +554,7 @@ export function StudentDashboard({
           </div>
 
           <select
-            className="input sm:w-48"
+            className="input border-violet-200 focus:border-violet-400 focus:ring-violet-100 sm:w-48"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
           >
@@ -587,67 +587,23 @@ export function StudentDashboard({
             You haven't submitted any complaints yet.
           </div>
         ) : (
-          <div className="overflow-x-auto -mx-4 px-4">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="text-left text-slate-500 border-b border-slate-200">
-                  <th className="font-medium pb-3 pr-4">Code</th>
-                  <th className="font-medium pb-3 pr-4">Title</th>
-                  <th className="font-medium pb-3 pr-4 hidden md:table-cell">
-                    Category
-                  </th>
-                  <th className="font-medium pb-3 pr-4 hidden sm:table-cell">
-                    Priority
-                  </th>
-                  <th className="font-medium pb-3 pr-4">Status</th>
-                  <th className="font-medium pb-3 pr-4 hidden lg:table-cell">
-                    Submitted
-                  </th>
-                  <th className="font-medium pb-3"></th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {filtered.map((c) => (
-                  <tr
-                    key={c.id}
-                    className="border-b border-slate-100 hover:bg-slate-50 cursor-pointer"
-                    onClick={() => setSelected(c)}
-                  >
-                    <td className="py-3 pr-4 font-mono text-xs text-slate-500">
-                      {c.code}
-                    </td>
-
-                    <td className="py-3 pr-4 font-medium text-navy-900 max-w-[220px] truncate">
-                      {c.title}
-                    </td>
-
-                    <td className="py-3 pr-4 hidden md:table-cell">
-                      <CategoryBadge category={c.category} />
-                    </td>
-
-                    <td className="py-3 pr-4 hidden sm:table-cell">
-                      <PriorityBadge priority={c.priority} />
-                    </td>
-
-                    <td className="py-3 pr-4">
-                      <StatusBadge status={c.status} />
-                    </td>
-
-                    <td className="py-3 pr-4 hidden lg:table-cell text-slate-500">
-                      {formatRelative(c.submittedDate)}
-                    </td>
-
-                    <td className="py-3 text-right">
-                      <div className="flex items-center gap-1 text-slate-400 justify-end">
-                        <ThumbsUp className="h-3.5 w-3.5" />
-                        {c.upvotes}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="-mx-4 overflow-hidden rounded-xl border border-violet-100 sm:mx-0">
+            <div className="hidden grid-cols-[minmax(190px,1.8fr)_minmax(120px,1fr)_minmax(100px,.8fr)_minmax(150px,1fr)_minmax(110px,.8fr)_minmax(110px,.8fr)_auto] items-center gap-3 border-b border-violet-100 bg-violet-50/70 px-5 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500 lg:grid">
+              <span>Complaint</span><span>Category</span><span>Priority</span><span>Status</span><span>Submitted</span><span>Support</span><span>Details</span>
+            </div>
+            <div className="divide-y divide-violet-100">
+              {filtered.map((c) => (
+                <article key={c.id} className="grid grid-cols-1 gap-2 px-4 py-4 transition hover:bg-violet-50/50 sm:px-5 lg:grid-cols-[minmax(190px,1.8fr)_minmax(120px,1fr)_minmax(100px,.8fr)_minmax(150px,1fr)_minmax(110px,.8fr)_minmax(110px,.8fr)_auto] lg:items-center lg:gap-3">
+                  <div className="min-w-0"><p className="font-mono text-xs text-slate-500">{c.code}</p><h3 className="mt-1 break-words font-semibold text-violet-950">{c.title}</h3></div>
+                  <div><span className="mr-2 text-xs font-medium text-slate-400 lg:hidden">Category:</span><CategoryBadge category={c.category}/></div>
+                  <div><span className="mr-2 text-xs font-medium text-slate-400 lg:hidden">Priority:</span><PriorityBadge priority={c.priority}/></div>
+                  <div><span className="mr-2 text-xs font-medium text-slate-400 lg:hidden">Status:</span><StatusBadge status={c.status}/></div>
+                  <span className="text-sm text-slate-500"><span className="mr-1 text-xs font-medium text-slate-400 lg:hidden">Submitted:</span>{formatRelative(c.submittedDate)}</span>
+                  <span className="inline-flex items-center gap-1.5 text-sm text-slate-500"><ThumbsUp className="h-3.5 w-3.5 text-violet-500"/>{c.upvotes}</span>
+                  <button type="button" onClick={() => setSelected(c)} className="w-fit whitespace-nowrap text-left text-sm font-semibold text-violet-700 hover:text-violet-900 hover:underline">View details <span aria-hidden="true">→</span></button>
+                </article>
+              ))}
+            </div>
           </div>
         )}
       </div>
@@ -1026,7 +982,7 @@ function handleEvidenceSelection(
             <Sparkles className="h-5 w-5 text-brand-600" />
             <div>
               <h3 className="font-semibold text-slate-800 text-sm">
-                Vaishnav One AI Complaint Intelligence
+                VaishnavOne AI Complaint Intelligence
               </h3>
               <p className="text-xs text-slate-500">
                 Analyze your complaint using AI assistance.

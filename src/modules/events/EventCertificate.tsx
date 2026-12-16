@@ -75,7 +75,7 @@ export function EventCertificate({
 
     ctx.fillStyle = '#8450c4';
     ctx.font = '14px Inter, sans-serif';
-    ctx.fillText('Vaishnav One — Campus Event Management', W / 2, 125);
+    ctx.fillText('VaishnavOne — Campus Event Management', W / 2, 125);
 
     // ── Decorative line ───────────────────────────────────────────────────
     const lineGrad = ctx.createLinearGradient(80, 0, W - 80, 0);

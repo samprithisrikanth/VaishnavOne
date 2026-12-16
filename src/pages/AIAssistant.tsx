@@ -180,7 +180,7 @@ export function AIAssistant({ role }: { role: Role }) {
     context.textBaseline = "top";
     context.fillStyle = "#f3e8ff";
     context.font = "600 30px Arial, sans-serif";
-    context.fillText("VAISHNAV ONE PRESENTS", 110, 150);
+    context.fillText("VAISHNAVONE PRESENTS", 110, 150);
     context.fillStyle = "#ffffff";
     context.font = "700 76px Arial, sans-serif";
     wrapText(eventDraft.title, 110, 300, 850, 92, 3);
@@ -195,7 +195,7 @@ export function AIAssistant({ role }: { role: Role }) {
     context.fillText(`${eventCategory}  •  ${eventCapacity} participants`, 110, 1050);
     context.fillStyle = "#e9d5ff";
     context.font = "28px Arial, sans-serif";
-    context.fillText("Register through Vaishnav One", 110, 1170);
+    context.fillText("Register through VaishnavOne", 110, 1170);
 
     canvas.toBlob((blob) => {
       if (!blob) {

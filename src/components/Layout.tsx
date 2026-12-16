@@ -54,7 +54,7 @@ export function Sidebar({
             </div>
             <div className="leading-tight">
               <span className="block text-[15px] font-bold text-white tracking-tight">
-                Vaishnav One
+                VaishnavOne
               </span>
               <span className="block text-[10px] font-medium tracking-[0.08em] text-brand-300 uppercase">
                 Campus operations
@@ -203,7 +203,7 @@ export function Topbar({
             <Flower2 className="h-4 w-4 text-white" strokeWidth={1.8} />
           </div>
           <span className="text-sm font-bold text-brand-900 tracking-tight">
-            Vaishnav One
+            VaishnavOne
           </span>
         </div>
         <div className="hidden lg:block min-w-0">
@@ -212,7 +212,7 @@ export function Topbar({
             <ChevronRight className="h-3.5 w-3.5 text-slate-300" />
             <span className="truncate text-sm font-semibold text-slate-900">{activePage === 'latecomers' ? (user.role === 'hod' ? 'Latecomer Management' : user.role === 'campus_admin' || user.role === 'super_admin' ? 'Recurring Latecomers' : 'Latecomer Management') : PAGE_TITLES[activePage]}</span>
           </div>
-          <p className="mt-0.5 text-xs text-slate-400">Vaishnav One · Campus operations</p>
+          <p className="mt-0.5 text-xs text-slate-400">VaishnavOne · Campus operations</p>
         </div>
       </div>
 

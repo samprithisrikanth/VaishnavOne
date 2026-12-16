@@ -131,8 +131,12 @@ export const collectionDefinitions = {
     indexes: [{ fields: { department_id: 1, academic_year: 1, section: 1, exam_date: 1 } }],
   },
   academic_assignments: {
-    fields: fields({ text: ['title', 'course', 'description', 'due_at', 'resource_url', 'department_id', 'department_name', 'academic_program', 'academic_year', 'section', 'created_by', 'created_by_name', 'status'] }),
+    fields: fields({ text: ['title', 'course', 'description', 'due_at', 'resource_url', 'drive_folder_url', 'question_paper_path', 'question_paper_name', 'question_paper_type', 'department_id', 'department_name', 'academic_program', 'academic_year', 'section', 'created_by', 'created_by_name', 'status'], object: ['question_items'] }),
     indexes: [{ fields: { department_id: 1, academic_year: 1, section: 1, due_at: 1 } }],
+  },
+  academic_assignment_submissions: {
+    fields: fields({ text: ['assignment_id', 'student_id', 'student_name', 'student_email', 'department_id', 'status', 'submitted_at'], object: ['attachments'] }),
+    indexes: [{ fields: { assignment_id: 1, student_id: 1 }, options: { unique: true } }, { fields: { department_id: 1, submitted_at: -1 } }],
   },
   library_books: {
     fields: fields({ text: ['title', 'author', 'isbn', 'category', 'publisher', 'shelf_location', 'description', 'image_path', 'image_url', 'source_url', 'status', 'created_by', 'updated_by'], flag: ['is_demo'], number: ['publication_year', 'total_copies', 'available_copies'] }),

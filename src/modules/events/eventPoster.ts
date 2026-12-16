@@ -56,7 +56,7 @@ export function createEventPoster(content: EventPosterContent): Promise<Blob> {
   ctx.textBaseline = 'top';
   ctx.fillStyle = '#e9d5ff';
   ctx.font = '600 28px Arial, sans-serif';
-  ctx.fillText('VAISHNAV ONE  •  CAMPUS EVENT', 100, 120);
+  ctx.fillText('VAISHNAVONE  •  CAMPUS EVENT', 100, 120);
   ctx.fillStyle = '#ffffff';
   ctx.font = '700 76px Arial, sans-serif';
   wrapText(ctx, content.title, 100, 230, 860, 88, 3);

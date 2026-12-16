@@ -1,6 +1,6 @@
-# Vaishnav One — Campus Operations Management
+# VaishnavOne — Campus Operations Management
 
-Vaishnav One is a single-campus operations web application. The existing React + Vite + TypeScript frontend and its visual design have been retained. The former Supabase client, database access, authentication, storage and Edge Function calls have been replaced with a Node.js/Express REST API and MongoDB/Mongoose.
+VaishnavOne is a single-campus operations web application. The existing React + Vite + TypeScript frontend and its visual design have been retained. The former Supabase client, database access, authentication, storage and Edge Function calls have been replaced with a Node.js/Express REST API and MongoDB/Mongoose.
 
 ## Deploy frontend and API to Render
 
@@ -123,6 +123,10 @@ npm run seed:demo
 All demo accounts use that password. Example logins include `student.cse@demo.vaishnavone.test`, `hod.cse@demo.vaishnavone.test`, `security@demo.vaishnavone.test`, and `events.cse@demo.vaishnavone.test`. The seeder also creates a demo Super Admin account. Do not use the demo password in a production database.
 
 In Vite development, the welcome page shows a compact role picker for the eight demo roles. Selecting a card fills only the email; enter the same `DEMO_PASSWORD` to sign in through the normal authentication flow. The picker appears only before login. For an intentional public demo build, set `VITE_SHOW_DEMO_ACCESS=true`; this exposes demo account emails but does not bypass authentication.
+
+To provision the supplied CS Cognitive Systems second-year roster as individual student accounts, configure `STUDENT_INITIAL_PASSWORD` in `server/.env` (or leave it unset to reuse the server-side `DEMO_PASSWORD`) and run `npm run provision:cs-students` from `server/`. New accounts receive a bcrypt password hash. Existing student accounts keep their current password while their cohort profile is refreshed. The script only provisions this roster and does not run automatically at server startup.
+
+To provision the CS staff accounts supplied for Devasena T and Hemamalini V, use the same server-side password setting and run `npm run provision:cs-staff` from `server/`. Existing staff accounts keep their current password while their CS department assignment is refreshed.
 
 ### 4. Start both applications
 

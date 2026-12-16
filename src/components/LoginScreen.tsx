@@ -161,16 +161,16 @@ export function LoginScreen({ onLogin }: { onLogin: (user?: AppUser) => Promise<
 
         {/* ── LEFT BRANDING PANEL ─────────────────────────────── */}
         <aside className="
-          hidden lg:flex flex-col justify-between
+          hidden lg:flex flex-col justify-between bg-cover bg-center
           w-[44%] shrink-0
           bg-[#281640] text-white
           px-10 py-8
-        ">
+        " style={{ backgroundImage: "linear-gradient(rgba(40,22,64,.68), rgba(40,22,64,.78)), url('/vaishnav-campus-building.png')" }}>
           {/* Logo card */}
           <div className="rounded-xl bg-white overflow-hidden shadow-md">
             <img
               src="/vaishnav-one-logo.png"
-              alt="Vaishnav One – SDNB Vaishnav College for Women"
+              alt="VaishnavOne – SDNB Vaishnav College for Women"
               className="w-full h-auto object-contain max-h-[110px] p-3"
             />
           </div>
@@ -185,7 +185,7 @@ export function LoginScreen({ onLogin }: { onLogin: (user?: AppUser) => Promise<
             </h1>
 
             <p className="mt-4 text-[14px] leading-[1.8] text-[#D0C4DA] max-w-[380px]">
-              Vaishnav One brings students, staff and campus administration
+              VaishnavOne brings students, staff and campus administration
               together through one unified platform for smarter campus operations.
             </p>
 
@@ -210,7 +210,7 @@ export function LoginScreen({ onLogin }: { onLogin: (user?: AppUser) => Promise<
 
           {/* Footer */}
           <div className="flex items-center justify-between border-t border-white/15 pt-4 mt-2">
-            <p className="text-xs text-[#C0B2CE]">© 2026 Vaishnav One</p>
+            <p className="text-xs text-[#C0B2CE]">© 2026 VaishnavOne</p>
             <div className="flex items-center gap-1.5 text-xs text-[#C0B2CE]">
               <ShieldCheck className="h-3.5 w-3.5 text-[#DCA6E4]" />
               Secure campus access
@@ -232,7 +232,7 @@ export function LoginScreen({ onLogin }: { onLogin: (user?: AppUser) => Promise<
                 <Flower2 className="h-5 w-5 text-[#7650A8]" />
               </div>
               <div>
-                <p className="text-base font-bold text-[#281640] leading-tight">Vaishnav One</p>
+                <p className="text-base font-bold text-[#281640] leading-tight">VaishnavOne</p>
                 <p className="text-[10px] font-medium text-[#78698A] tracking-widest uppercase">
                   Campus Platform
                 </p>
@@ -249,7 +249,7 @@ export function LoginScreen({ onLogin }: { onLogin: (user?: AppUser) => Promise<
               </h2>
               <p className="mt-1.5 text-sm text-[#786D83]">
                 {mode === 'login'
-                  ? 'Sign in to access your Vaishnav One dashboard.'
+                  ? 'Sign in to access your VaishnavOne dashboard.'
                   : 'Create a student account to access campus services.'}
               </p>
             </div>

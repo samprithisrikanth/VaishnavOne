@@ -1,4 +1,4 @@
-# Vaishnav One — implementation handoff
+# VaishnavOne — implementation handoff
 
 ## Data and model architecture
 

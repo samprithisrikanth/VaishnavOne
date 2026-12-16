@@ -32,7 +32,7 @@ app.use(cors({origin:(process.env.CLIENT_ORIGIN||'http://localhost:5173').split(
 app.use(express.json({limit:'8mb'}));
 app.use(express.urlencoded({extended:true}));
 app.use(morgan('dev'));
-app.get('/api/health',(_req,res)=>res.json({status:'ok',service:'Vaishnav One API',database:mongoose.connection.readyState===1?'connected':'disconnected'}));
+app.get('/api/health',(_req,res)=>res.json({status:'ok',service:'VaishnavOne API',database:mongoose.connection.readyState===1?'connected':'disconnected'}));
 app.use('/api/auth',authRoutes);
 app.use('/api',authenticate);
 app.use('/api', (req, res, next) => {
@@ -86,7 +86,7 @@ app.use('/api/data',dataRoutes);
 app.use('/api',operationRoutes);
 const storage=multer.diskStorage({destination:(_req,_file,cb)=>cb(null,uploadDir),filename:(req,file,cb)=>{const ext=path.extname(file.originalname).slice(0,12);cb(null,`${Date.now()}-${Math.random().toString(36).slice(2)}${ext}`);}});
 const upload=multer({storage,limits:{fileSize:Number(process.env.MAX_UPLOAD_MB||10)*1024*1024},fileFilter:(_req,file,cb)=>{const ok=/^(image\/(jpeg|png|webp|gif)|application\/pdf)$/.test(file.mimetype);cb(ok?null:new Error('Only images and PDF files are allowed'),ok);}});
-app.post('/api/uploads',authenticate,upload.single('file'),async(req,res)=>{if(!req.file)return res.status(400).json({error:'No file uploaded'});const bucket=String(req.body.bucket||'general').replace(/[^a-zA-Z0-9_-]/g,'');const relative=String(req.body.path||req.file.filename).replace(/\\/g,'/');if(req.user.role==='librarian'&&(bucket!=='library-books'||!relative.startsWith(`${req.user.id}/`)||!req.file.mimetype.startsWith('image/')))return res.status(403).json({error:'Librarians can upload book cover images only.'});if(!relative||relative.split('/').some(part=>!part||part==='.'||part==='..'))return res.status(400).json({error:'Invalid upload path'});const destination=path.resolve(uploadDir,bucket,relative);if(!destination.startsWith(path.resolve(uploadDir)+path.sep))return res.status(400).json({error:'Invalid upload path'});fs.mkdirSync(path.dirname(destination),{recursive:true});fs.renameSync(req.file.path,destination);const filePath=`${bucket}/${relative}`;res.status(201).json({data:{path:relative,fullPath:filePath,size:req.file.size,mimetype:req.file.mimetype}});});
+app.post('/api/uploads',authenticate,upload.single('file'),async(req,res)=>{if(!req.file)return res.status(400).json({error:'No file uploaded'});const bucket=String(req.body.bucket||'general').replace(/[^a-zA-Z0-9_-]/g,'');const relative=String(req.body.path||req.file.filename).replace(/\\/g,'/');if(req.user.role==='librarian'&&(bucket!=='library-books'||!relative.startsWith(`${req.user.id}/`)||!req.file.mimetype.startsWith('image/')))return res.status(403).json({error:'Librarians can upload book cover images only.'});if(bucket==='academic-assignment-files'){const allowedRoles=['student','staff','hod','campus_admin','super_admin'];const expectedFolder=req.user.role==='student'?'answers':'questions';if(!allowedRoles.includes(req.user.role)||!relative.startsWith(`${req.user.id}/${expectedFolder}/`))return res.status(403).json({error:'Upload assignment files only to your own assignment folder.'});}if(!relative||relative.split('/').some(part=>!part||part==='.'||part==='..'))return res.status(400).json({error:'Invalid upload path'});const destination=path.resolve(uploadDir,bucket,relative);if(!destination.startsWith(path.resolve(uploadDir)+path.sep))return res.status(400).json({error:'Invalid upload path'});fs.mkdirSync(path.dirname(destination),{recursive:true});fs.renameSync(req.file.path,destination);const filePath=`${bucket}/${relative}`;res.status(201).json({data:{path:relative,fullPath:filePath,size:req.file.size,mimetype:req.file.mimetype}});});
 app.get('/api/uploads/signed-url',authenticate,async(req,res)=>{
  try{
   const bucket=String(req.query.bucket||'');const relative=String(req.query.path||'').replace(/\\/g,'/');
@@ -98,6 +98,23 @@ app.get('/api/uploads/signed-url',authenticate,async(req,res)=>{
     const signature=crypto.createHmac('sha256',process.env.JWT_SECRET).update(`${bucket}/${relative}:${expires}:${req.user.id}`).digest('hex');
     const encoded=relative.split('/').map(encodeURIComponent).join('/');
     const signedUrl=`${req.protocol}://${req.get('host')}/uploads/${bucket}/${encoded}?expires=${expires}&uid=${encodeURIComponent(req.user.id)}&sig=${signature}`;
+    return res.json({data:{signedUrl,expiresAt:new Date(expires*1000).toISOString()}});
+  }
+  if(bucket==='academic-assignment-files'){
+    if(!relative||relative.split('/').some(part=>!part||part==='.'||part==='..'))return res.status(400).json({error:'Invalid assignment file reference'});
+    const Assignment=modelFor('academic_assignments'),Submission=modelFor('academic_assignment_submissions');
+    const assignment=await Assignment.findOne({question_paper_path:relative}).lean();
+    const submission=assignment?null:await Submission.findOne({'attachments.path':relative}).lean();
+    const targetAssignment=assignment|| (submission?await Assignment.findById(submission.assignment_id).lean():null);
+    if(!targetAssignment)return res.status(404).json({error:'Assignment file not found'});
+    const user=req.user,department=user.department_id||user.academic_department_id;
+    const assignedStudent=String(targetAssignment.department_id)===String(user.department_id||user.academic_department_id||'')&&targetAssignment.academic_program===user.academic_program&&targetAssignment.academic_year===user.academic_year&&(targetAssignment.section||'')===(user.section||'');
+    const allowed=['super_admin','campus_admin'].includes(user.role)||(user.role==='student'&&(assignment?assignedStudent:submission?.student_id===user.id))||(['staff','hod'].includes(user.role)&&String(targetAssignment.department_id)===String(department||''));
+    if(!allowed)return res.status(403).json({error:'You are not allowed to view this assignment file'});
+    const expires=Math.floor(Date.now()/1000)+Math.min(600,Math.max(30,Number(req.query.expiresIn)||300));
+    const signature=crypto.createHmac('sha256',process.env.JWT_SECRET).update(`${bucket}/${relative}:${expires}:${user.id}`).digest('hex');
+    const encoded=relative.split('/').map(encodeURIComponent).join('/');
+    const signedUrl=`${req.protocol}://${req.get('host')}/uploads/${bucket}/${encoded}?expires=${expires}&uid=${encodeURIComponent(user.id)}&sig=${signature}`;
     return res.json({data:{signedUrl,expiresAt:new Date(expires*1000).toISOString()}});
   }
   if(bucket!=='complaint-evidence'||!relative||relative.split('/').some(part=>!part||part==='.'||part==='..'))return res.status(400).json({error:'Invalid evidence file reference'});
@@ -158,4 +175,4 @@ for (const { legacyNames = [], ...hall } of bookableHalls) {
   }
 }
 console.log('Bookable hall list is ready');
-app.listen(PORT,()=>console.log(`Vaishnav One API listening on http://localhost:${PORT}`));
+app.listen(PORT,()=>console.log(`VaishnavOne API listening on http://localhost:${PORT}`));

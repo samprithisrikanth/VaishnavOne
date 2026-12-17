@@ -43,15 +43,13 @@ const demoAccounts = [
   { role: 'Super Admin', email: 'superadmin@demo.vaishnavone.test' },
   { role: 'Campus Admin', email: 'campusadmin@demo.vaishnavone.test' },
   { role: 'HOD · CS', email: 'hod.cs@demo.vaishnavone.test' },
-  { role: 'HOD · Bcom', email: 'hod.bcom@demo.vaishnavone.test' },
   { role: 'Faculty / Staff · CS', email: 'staff.cs@demo.vaishnavone.test' },
   { role: 'Student · CS', email: 'student.cs@demo.vaishnavone.test' },
-  { role: 'Student · Bcom', email: 'student.bcom@demo.vaishnavone.test' },
   { role: 'Security', email: 'security@demo.vaishnavone.test' },
   { role: 'Maintenance · CS', email: 'maintenance.cs@demo.vaishnavone.test' },
-  { role: 'Maintenance · Bcom', email: 'maintenance.bcom@demo.vaishnavone.test' },
   { role: 'Event Coordinator · CS', email: 'events.cs@demo.vaishnavone.test' },
   { role: 'Apollo Shine Caretaker', email: 'medical_caretaker@demo.vaishnavone.test' },
+  { role: 'Librarian', email: 'librarian@demo.vaishnavone.test' },
 ];
 
 

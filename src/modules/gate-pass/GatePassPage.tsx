@@ -389,6 +389,7 @@ export function GatePassPage({
   role,
 }: Props) {
   const isStudent = role === 'student';
+  const isStaffReadOnly = role === 'staff';
   const canReview = role === 'campus_admin' || role === 'super_admin' || role === 'hod';
   const canVerify = role === 'security' || role === 'campus_admin' || role === 'super_admin';
   const isUnion = false; // union role removed — kept as false to avoid breaking existing code
@@ -557,11 +558,11 @@ export function GatePassPage({
           <div className="flex items-center gap-2">
             <ShieldCheck className="h-7 w-7 text-brand-700" />
             <h1 className="text-2xl font-bold text-slate-900">
-              Gate Pass Management
+              {isStaffReadOnly ? 'Department Gate Pass History' : 'Gate Pass Management'}
             </h1>
           </div>
           <p className="mt-1 text-sm text-slate-500">
-            Manage campus exit requests and QR-based verification.
+            {isStaffReadOnly ? 'View gate pass requests submitted by students in your department.' : 'Manage campus exit requests and QR-based verification.'}
           </p>
         </div>
 
@@ -593,7 +594,7 @@ export function GatePassPage({
       )}
 
       {/* Summary */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      {!isStaffReadOnly && <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <SummaryCard
           label="Pending Requests"
           value={pendingCount}
@@ -612,7 +613,7 @@ export function GatePassPage({
           icon={<ShieldCheck className="h-5 w-5" />}
           color="brand"
         />
-      </div>
+      </div>}
 
       {/* Student request form */}
       {isStudent && (
@@ -739,7 +740,7 @@ export function GatePassPage({
       <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-semibold text-slate-900">
-            {isStudent ? 'My Gate Pass Requests' : 'Gate Pass Requests'}
+            {isStudent ? 'My Gate Pass Requests' : isStaffReadOnly ? 'Department requests' : 'Gate Pass Requests'}
           </h2>
 
           {isUnion && (
@@ -767,6 +768,13 @@ export function GatePassPage({
                 ? 'Submit a request using the form above.'
                 : 'New requests will appear here.'}
             </p>
+          </div>
+        ) : isStaffReadOnly ? (
+          <div className="overflow-x-auto rounded-xl border border-violet-200 bg-white shadow-sm">
+            <table className="w-full min-w-[680px] table-fixed border-collapse text-left">
+              <thead><tr className="bg-violet-50 text-xs font-semibold uppercase tracking-wide text-violet-900"><th className="w-[20%] border-b border-violet-100 px-4 py-3">Student</th><th className="w-[26%] border-b border-violet-100 px-4 py-3">Reason for leaving</th><th className="w-[16%] border-b border-violet-100 px-4 py-3">Status</th><th className="w-[23%] border-b border-violet-100 px-4 py-3">Time</th><th className="w-[15%] border-b border-violet-100 px-4 py-3">Venue</th></tr></thead>
+              <tbody className="divide-y divide-violet-100">{requests.map((request) => <tr key={request.id} className="transition hover:bg-violet-50/50"><td className="px-4 py-3 text-sm font-medium text-slate-900">{request.student_name || 'Student'}</td><td className="px-4 py-3 text-sm text-slate-700">{request.reason}</td><td className="px-4 py-3"><StatusBadge status={request.status}/></td><td className="px-4 py-3 text-sm text-slate-600">{formatDate(request.departure_at)}<span className="block text-xs text-slate-400">Return by {formatDate(request.expected_return_at)}</span></td><td className="px-4 py-3 text-sm text-slate-700">{request.destination}</td></tr>)}</tbody>
+            </table>
           </div>
         ) : (
           <div className="grid gap-4">

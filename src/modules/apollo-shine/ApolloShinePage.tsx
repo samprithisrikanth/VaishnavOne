@@ -1,7 +1,5 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import * as QRCode from 'qrcode';
-import { Html5Qrcode } from 'html5-qrcode';
-import { Bell, CalendarDays, Check, HeartPulse, Loader2, MapPin, QrCode, RefreshCw, X } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { Bell, CalendarDays, Check, HeartPulse, KeyRound, Loader2, MapPin, RefreshCw, X } from 'lucide-react';
 import type { User } from '@/types';
 import { api } from '@/lib/api';
 import { toast } from '@/lib/toast';
@@ -45,60 +43,37 @@ function StatusPill({ status }: { status: MedicalStatus }) {
 }
 
 function EntryPass({ record, onClose, embedded = false }: { record: MedicalRequest; onClose: () => void; embedded?: boolean }) {
-  const [pass, setPass] = useState<{ token: string; expires_at: string } | null>(null);
-  const [image, setImage] = useState('');
+  const [pass, setPass] = useState<{ otp: string; expires_at: string } | null>(null);
   const [error, setError] = useState('');
   useEffect(() => {
     let active = true;
-    void api.medical.get(`/requests/${encodeURIComponent(record.id)}/pass`).then(async ({ data }: { data: { token: string; expires_at: string } }) => {
-      const qr = await QRCode.toDataURL(JSON.stringify({ type: 'apollo-medical-entry', token: data.token }), { width: 280, margin: 2, errorCorrectionLevel: 'H' });
-      if (active) { setPass(data); setImage(qr); }
+    void api.medical.get(`/requests/${encodeURIComponent(record.id)}/pass`).then(({ data }: { data: { otp: string; expires_at: string } }) => {
+      if (active) setPass(data);
     }).catch((cause: Error) => { if (active) setError(cause.message || 'Unable to load entry pass.'); });
     return () => { active = false; };
   }, [record.id]);
   const passContent = <>
     <div className="rounded-xl border border-violet-200 bg-violet-50/70 p-4"><p className="font-semibold text-violet-950">{record.student_name}</p><p className="mt-1 text-sm text-slate-600">Register no. {record.register_number || 'Not on profile'}</p><p className="mt-3 text-sm"><b>Staff approval:</b> Approved</p><p className="mt-1 text-sm"><b>Request ID:</b> {record.request_code}</p></div>
-    {image ? <img src={image} alt="Medical room entry pass QR code" className="mx-auto mt-4 h-56 w-56 rounded-lg border border-violet-100 bg-white p-2"/> : <div className="flex h-56 items-center justify-center text-sm text-slate-500">{error || <Loader2 className="animate-spin text-violet-600"/>}</div>}
-    {pass && <p className="mt-2 text-center text-xs text-slate-500">Pass expires {formatDate(pass.expires_at)}. Show it to the Apollo Shine caretaker.</p>}
+    {pass ? <div className="mt-4 rounded-xl border border-violet-200 bg-white px-4 py-6 text-center"><p className="text-xs font-semibold uppercase tracking-wide text-violet-700">One-time Apollo Shine code</p><p className="mt-2 font-mono text-4xl font-bold tracking-[0.35em] text-violet-950">{pass.otp}</p><p className="mt-3 text-xs text-slate-500">Valid until {formatDate(pass.expires_at)}. Show this code to the caretaker.</p></div> : <div className="flex h-32 items-center justify-center text-sm text-slate-500">{error || <Loader2 className="animate-spin text-violet-600"/>}</div>}
     {error && <p role="alert" className="mt-3 text-sm text-rose-700">{error}</p>}
   </>;
-  if (embedded) return <section className="mt-5 rounded-xl border border-violet-200 bg-white p-4"><h3 className="font-semibold text-violet-950">Digital entry pass</h3><p className="mt-1 text-xs text-slate-500">Present this QR code to the caretaker for verification.</p><div className="mt-3">{passContent}</div></section>;
+  if (embedded) return <section className="mt-5 rounded-xl border border-violet-200 bg-white p-4"><h3 className="font-semibold text-violet-950">Digital entry pass</h3><p className="mt-1 text-xs text-slate-500">Show this one-time code to the caretaker for verification.</p><div className="mt-3">{passContent}</div></section>;
   return <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4" onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}><section className="w-full max-w-md rounded-2xl border border-violet-200 bg-white p-5 shadow-2xl sm:p-6"><div className="flex items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-violet-700">Apollo Shine Medical Room</p><h2 className="mt-1 text-xl font-bold text-slate-900">Digital Entry Pass</h2></div><button type="button" onClick={onClose} className="rounded-lg p-2 text-slate-500 hover:bg-violet-50" aria-label="Close pass"><X size={18}/></button></div><div className="mt-4">{passContent}</div></section></div>;
 }
 
-function MedicalPassScanner({ onScan }: { onScan: (token: string) => Promise<void> }) {
-  const generatedId = useId();
-  const elementId = `apollo-scan-${generatedId.replace(/:/g, '')}`;
-  const scannerRef = useRef<Html5Qrcode | null>(null);
-  const callbackRef = useRef(onScan);
-  const [starting, setStarting] = useState(false);
-  const [running, setRunning] = useState(false);
+function MedicalPassCodeEntry({ onVerify }: { onVerify: (otp: string) => Promise<void> }) {
+  const [otp, setOtp] = useState('');
+  const [verifying, setVerifying] = useState(false);
   const [error, setError] = useState('');
-  callbackRef.current = onScan;
-  const stop = useCallback(async () => {
-    const scanner = scannerRef.current;
-    if (!scanner) return;
-    try { if (scanner.isScanning) await scanner.stop(); scanner.clear(); } catch { /* scanner may already be stopped */ }
-    scannerRef.current = null; setRunning(false);
-  }, []);
-  useEffect(() => () => { void stop(); }, [stop]);
-  const start = async () => {
-    if (starting || scannerRef.current) return;
-    setError(''); setStarting(true);
-    const scanner = new Html5Qrcode(elementId); scannerRef.current = scanner;
-    try {
-      await scanner.start({ facingMode: 'environment' }, { fps: 10, qrbox: { width: 220, height: 220 }, aspectRatio: 1 }, (text) => {
-        try {
-          const payload = JSON.parse(text);
-          if (payload.type !== 'apollo-medical-entry' || !payload.token) throw new Error('This QR is not an Apollo Shine medical pass.');
-          void callbackRef.current(payload.token).then(() => stop()).catch((cause: Error) => setError(cause.message));
-        } catch (cause) { setError(cause instanceof Error ? cause.message : 'Invalid medical entry QR.'); }
-      }, () => undefined);
-      setRunning(true);
-    } catch (cause) { scannerRef.current = null; try { scanner.clear(); } catch { /* no camera started */ } setError(cause instanceof Error ? cause.message : 'Camera could not start.'); }
-    finally { setStarting(false); }
+  const verify = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!/^\d{8}$/.test(otp)) { setError('Enter the 8-digit code shown on the student’s pass.'); return; }
+    setVerifying(true); setError('');
+    try { await onVerify(otp); setOtp(''); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : 'Unable to verify this pass code.'); }
+    finally { setVerifying(false); }
   };
-  return <section className="rounded-2xl border border-violet-200 bg-violet-50/60 p-4 sm:p-5"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-semibold text-violet-950">Scan & Student Data Entry</h2><p className="mt-1 text-xs text-slate-600">Scan the QR, confirm staff approval and student details, then record the in time.</p></div><button type="button" onClick={() => void (running ? stop() : start())} disabled={starting} className={`${buttonClass} bg-violet-700 text-white hover:bg-violet-800`}><QrCode size={16}/>{starting ? 'Starting camera…' : running ? 'Stop scanner' : 'Scan student pass'}</button></div><div id={elementId} className="mt-3 max-w-sm overflow-hidden rounded-lg"/>{error && <p role="alert" className="mt-2 text-sm text-rose-700">{error}</p>}</section>;
+  return <section className="rounded-2xl border border-violet-200 bg-violet-50/60 p-4 sm:p-5"><div><h2 className="font-semibold text-violet-950">OTP & Student Data Entry</h2><p className="mt-1 text-xs text-slate-600">Enter the student’s one-time code to verify staff approval and record the in time.</p></div><form onSubmit={(event) => void verify(event)} className="mt-4 flex flex-wrap items-end gap-3"><label className="min-w-[220px] flex-1 text-sm font-medium text-slate-700">8-digit student code<input required type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{8}" maxLength={8} value={otp} onChange={(event) => setOtp(event.target.value.replace(/\D/g, '').slice(0, 8))} className={`${inputClass} mt-1 text-center font-mono text-xl tracking-[0.3em]`} placeholder="00000000"/></label><button type="submit" disabled={verifying || otp.length !== 8} className={`${buttonClass} bg-violet-700 text-white hover:bg-violet-800`}>{verifying ? <Loader2 size={16} className="animate-spin"/> : <KeyRound size={16}/>}Verify student code</button></form>{error && <p role="alert" className="mt-2 text-sm text-rose-700">{error}</p>}</section>;
 }
 
 export function ApolloShinePage({ user, view = 'default' }: { user: User; view?: 'default' | 'health-care' | 'updates' }) {
@@ -123,7 +98,7 @@ export function ApolloShinePage({ user, view = 'default' }: { user: User; view?:
   const [announcementSubmitting, setAnnouncementSubmitting] = useState(false);
   const [editingAnnouncementId, setEditingAnnouncementId] = useState('');
   const [detailsRequest, setDetailsRequest] = useState<MedicalRequest | null>(null);
-  const [scannedPass, setScannedPass] = useState<{ token: string; record: ScannedPass } | null>(null);
+  const [scannedPass, setScannedPass] = useState<{ otp: string; record: ScannedPass } | null>(null);
   const [reviewRequest, setReviewRequest] = useState<MedicalRequest | null>(null);
   const [reviewRemarks, setReviewRemarks] = useState('');
 
@@ -176,10 +151,10 @@ export function ApolloShinePage({ user, view = 'default' }: { user: User; view?:
     finally { setActionId(''); }
   };
 
-  const checkIn = async (token: string) => {
+  const checkIn = async (otp: string) => {
     setActionId('checkin');
     try {
-      const response = await api.medical.post('/check-in', { token });
+      const response = await api.medical.post('/check-in', { otp });
       toast(`${response.data.student_name} checked in to Apollo Shine.`, 'success');
       setScannedPass(null);
       await reload();
@@ -187,9 +162,9 @@ export function ApolloShinePage({ user, view = 'default' }: { user: User; view?:
     } catch (cause) { toast(cause instanceof Error ? cause.message : 'Unable to check in this pass.', 'error'); }
     finally { setActionId(''); }
   };
-  const verifyPass = async (token: string) => {
-    const response = await api.medical.post('/verify-pass', { token });
-    setScannedPass({ token, record: response.data });
+  const verifyPass = async (otp: string) => {
+    const response = await api.medical.post('/verify-pass', { otp });
+    setScannedPass({ otp, record: response.data });
   };
   const checkOut = async (record: MedicalRequest) => {
     setActionId(record.id);
@@ -229,7 +204,7 @@ export function ApolloShinePage({ user, view = 'default' }: { user: User; view?:
   };
 
   const tabs: { id: ViewTab; label: string }[] = [
-    { id: 'scan', label: 'Scan & Student Data Entry' }, { id: 'students', label: 'Student Data' }, { id: 'feedback', label: 'Student suggestions & feedback' },
+    { id: 'scan', label: 'OTP & Student Data Entry' }, { id: 'students', label: 'Student Data' }, { id: 'feedback', label: 'Student suggestions & feedback' },
   ];
   const inside = requests.filter((item) => item.status === 'CHECKED_IN');
   const returnedHome = requests.filter((item) => item.status === 'COMPLETED');
@@ -288,8 +263,8 @@ export function ApolloShinePage({ user, view = 'default' }: { user: User; view?:
     {isStaff && <section className="overflow-hidden rounded-2xl border border-violet-200 bg-violet-50/50"><div className="border-b border-violet-100 px-4 py-3"><h2 className="font-semibold text-violet-950">Medical Room Permission Requests</h2><p className="mt-1 text-xs text-slate-500">Only requests from students in your authorised department are shown.</p></div>{loading ? <Loading/> : requests.length === 0 ? <Empty text="No department requests have been submitted."/> : <div className="space-y-3 p-3 sm:p-4">{requests.map((record) => <RequestRow key={record.id} record={record} isStudent={false} canReview={record.status === 'PENDING_STAFF_APPROVAL'} onReview={() => openReview(record)}/>)}</div>}</section>}
 
     {isCaretaker && view === 'health-care' && activeTab === 'scan' && <>
-      <MedicalPassScanner onScan={verifyPass}/>
-      {scannedPass && <section className="rounded-2xl border border-violet-300 bg-violet-50 p-4 shadow-sm sm:p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-violet-700">Staff approval verified</p><h2 className="mt-1 text-lg font-bold text-violet-950">{scannedPass.record.student_name}</h2><p className="text-sm text-slate-600">{scannedPass.record.register_number || 'No register number'} · {scannedPass.record.department_name || 'Department not listed'}</p></div><span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800">Staff approved</span></div><div className="mt-3 grid gap-2 rounded-xl border border-violet-100 bg-white p-3 text-sm sm:grid-cols-2"><p><b>Request:</b> {scannedPass.record.request_code}</p><p><b>Reason:</b> {scannedPass.record.reason}</p><p><b>Approved by:</b> {scannedPass.record.staff_reviewer_name || 'Department staff'}</p><p><b>Approval time:</b> {formatDate(scannedPass.record.staff_reviewed_at)}</p>{scannedPass.record.staff_remarks && <p className="sm:col-span-2"><b>Staff note:</b> {scannedPass.record.staff_remarks}</p>}{scannedPass.record.description && <p className="sm:col-span-2">{scannedPass.record.description}</p>}</div><div className="mt-3 flex justify-end gap-2"><button type="button" onClick={() => setScannedPass(null)} className={`${buttonClass} border border-violet-200 bg-white text-violet-800 hover:bg-violet-100`}>Cancel</button><button type="button" disabled={!!actionId} onClick={() => void checkIn(scannedPass.token)} className={`${buttonClass} bg-violet-700 text-white hover:bg-violet-800`}><Check size={16}/>{actionId ? 'Checking in…' : 'Confirm and check in'}</button></div></section>}
+      <MedicalPassCodeEntry onVerify={verifyPass}/>
+      {scannedPass && <section className="rounded-2xl border border-violet-300 bg-violet-50 p-4 shadow-sm sm:p-5"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-violet-700">Staff approval verified</p><h2 className="mt-1 text-lg font-bold text-violet-950">{scannedPass.record.student_name}</h2><p className="text-sm text-slate-600">{scannedPass.record.register_number || 'No register number'} · {scannedPass.record.department_name || 'Department not listed'}</p></div><span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-800">Staff approved</span></div><div className="mt-3 grid gap-2 rounded-xl border border-violet-100 bg-white p-3 text-sm sm:grid-cols-2"><p><b>Request:</b> {scannedPass.record.request_code}</p><p><b>Reason:</b> {scannedPass.record.reason}</p><p><b>Approved by:</b> {scannedPass.record.staff_reviewer_name || 'Department staff'}</p><p><b>Approval time:</b> {formatDate(scannedPass.record.staff_reviewed_at)}</p>{scannedPass.record.staff_remarks && <p className="sm:col-span-2"><b>Staff note:</b> {scannedPass.record.staff_remarks}</p>}{scannedPass.record.description && <p className="sm:col-span-2">{scannedPass.record.description}</p>}</div><div className="mt-3 flex justify-end gap-2"><button type="button" onClick={() => setScannedPass(null)} className={`${buttonClass} border border-violet-200 bg-white text-violet-800 hover:bg-violet-100`}>Cancel</button><button type="button" disabled={!!actionId} onClick={() => void checkIn(scannedPass.otp)} className={`${buttonClass} bg-violet-700 text-white hover:bg-violet-800`}><Check size={16}/>{actionId ? 'Checking in…' : 'Confirm and check in'}</button></div></section>}
       <section className="overflow-hidden rounded-2xl border border-violet-200 bg-violet-50/50"><div className="border-b border-violet-100 bg-violet-100/70 px-4 py-3"><h2 className="font-semibold text-violet-950">In Time · Students currently inside</h2><p className="mt-1 text-xs text-slate-600">Record each student’s return home here after their visit.</p></div>{loading ? <Loading/> : inside.length === 0 ? <Empty text="No students are currently checked in."/> : <div className="divide-y divide-violet-100 bg-white">{inside.map((record) => <article key={record.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5"><div className="min-w-0"><p className="font-semibold text-slate-900">{record.student_name} <span className="font-normal text-slate-500">· {record.register_number || record.request_code}</span></p><p className="mt-1 text-sm text-slate-600">{record.reason} · In time {formatDate(record.checked_in_at)}</p></div><button type="button" disabled={actionId === record.id} onClick={() => void checkOut(record)} className={`${buttonClass} bg-violet-700 text-white hover:bg-violet-800`}>{actionId === record.id ? 'Saving…' : 'Record out time'}</button></article>)}</div>}</section>
       <section className="overflow-hidden rounded-2xl border border-violet-200 bg-white"><div className="border-b border-violet-100 bg-violet-50/70 px-4 py-3"><h2 className="font-semibold text-violet-950">Returned home today</h2></div>{loading ? <Loading/> : returnedToday.length === 0 ? <Empty text="No students have been checked out today."/> : <div className="divide-y divide-violet-100">{returnedToday.map((record) => <div key={record.id} className="flex flex-wrap justify-between gap-2 px-4 py-3 text-sm"><span className="font-medium text-slate-800">{record.student_name} · {record.register_number || record.request_code}</span><span className="text-slate-500">In {formatDate(record.checked_in_at)} · Out {formatDate(record.checked_out_at)}</span></div>)}</div>}</section>
     </>}

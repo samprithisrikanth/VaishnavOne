@@ -1,6 +1,5 @@
 import { Router } from 'express';
 import crypto from 'node:crypto';
-import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
 import { modelFor } from '../models/Record.js';
 
@@ -27,6 +26,9 @@ const clean = (doc) => {
   row.id = String(row._id);
   delete row._id;
   delete row.__v;
+  delete row.entry_pass_code_hash;
+  delete row.entry_pass_code_expires_at;
+  delete row.entry_pass_code_attempts;
   return row;
 };
 const MedicalRequest = () => modelFor('medical_requests');
@@ -34,6 +36,19 @@ const Announcement = () => modelFor('medical_announcements');
 const Notification = () => modelFor('event_notifications');
 const now = () => new Date().toISOString();
 const departmentOf = (user) => user.department_id || user.academic_department_id || null;
+const caretakerCodeChecks = new Map();
+const passCodeHash = (code) => crypto.createHmac('sha256', process.env.JWT_SECRET).update(`apollo-shine-entry:${code}`).digest('hex');
+function allowCaretakerCodeCheck(userId) {
+  const timestamp = Date.now();
+  const previous = caretakerCodeChecks.get(String(userId));
+  if (!previous || timestamp - previous.startedAt >= 5 * 60 * 1000) {
+    caretakerCodeChecks.set(String(userId), { startedAt: timestamp, count: 1 });
+    return true;
+  }
+  if (previous.count >= 10) return false;
+  previous.count += 1;
+  return true;
+}
 const validAnnouncementDate = (date) => /^\d{4}-\d{2}-\d{2}$/.test(String(date || '')) && new Date(`${date}T12:00:00Z`).toISOString().slice(0, 10) === date;
 const validEventTime = (time) => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(String(time || ''));
 const isFriday = (date) => validAnnouncementDate(date) && new Date(`${date}T12:00:00Z`).getUTCDay() === 5;
@@ -161,28 +176,36 @@ router.post('/requests/:id/staff-review', role('staff'), async (req, res) => {
 });
 
 router.get('/requests/:id/pass', role('student'), async (req, res) => {
-  const record = await MedicalRequest().findOne({
+  const request = await MedicalRequest().findOne({
     _id: req.params.id, student_id: req.user.id,
     status: { $in: ['ENTRY_APPROVED', 'PENDING_CARETAKER_APPROVAL'] },
     staff_reviewed_by: { $exists: true, $ne: null },
-  }).lean();
-  if (!record) return res.status(404).json({ error: 'An active approved entry pass was not found.' });
-  const token = jwt.sign({ type: 'apollo-medical-entry', request_id: String(record._id), student_id: req.user.id }, process.env.JWT_SECRET, { expiresIn: '12h' });
-  res.json({ data: { request_code: record.request_code, token, expires_at: new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString() } });
+  }).select('_id request_code').lean();
+  if (!request) return res.status(404).json({ error: 'An active approved entry pass was not found.' });
+  const code = String(crypto.randomInt(10_000_000, 100_000_000));
+  const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+  const record = await MedicalRequest().findOneAndUpdate(
+    { _id: request._id, student_id: req.user.id, status: { $in: ['ENTRY_APPROVED', 'PENDING_CARETAKER_APPROVAL'] }, staff_reviewed_by: { $exists: true, $ne: null } },
+    { $set: { entry_pass_code_hash: passCodeHash(code), entry_pass_code_expires_at: expiresAt, entry_pass_code_attempts: 0 } },
+    { new: true },
+  ).select('_id');
+  if (!record) return res.status(409).json({ error: 'This entry pass is no longer active. Refresh your requests and try again.' });
+  res.json({ data: { request_code: request.request_code, otp: code, expires_at: expiresAt } });
 });
 
 router.post('/verify-pass', role('apollo_caretaker'), async (req, res) => {
-  let pass;
-  try { pass = jwt.verify(String(req.body?.token || ''), process.env.JWT_SECRET); }
-  catch { return res.status(400).json({ error: 'Invalid or expired Apollo Shine entry pass.' }); }
-  if (pass.type !== 'apollo-medical-entry' || !pass.request_id || !pass.student_id) return res.status(400).json({ error: 'Invalid Apollo Shine entry pass.' });
+  const code = String(req.body?.otp || '').trim();
+  if (!/^\d{8}$/.test(code)) return res.status(400).json({ error: 'Enter the student’s 8-digit Apollo Shine pass code.' });
+  if (!allowCaretakerCodeCheck(req.user.id)) return res.status(429).json({ error: 'Too many pass-code checks. Wait five minutes and try again.' });
   const record = await MedicalRequest().findOne({
-    _id: pass.request_id, student_id: pass.student_id,
+    entry_pass_code_hash: passCodeHash(code),
+    entry_pass_code_expires_at: { $gt: now() },
+    entry_pass_code_attempts: { $lt: 10 },
     status: { $in: ['ENTRY_APPROVED', 'PENDING_CARETAKER_APPROVAL'] },
     staff_reviewed_by: { $exists: true, $ne: null },
     checked_in_at: null,
   }).lean();
-  if (!record) return res.status(409).json({ error: 'This pass has already been used or the request has no active staff approval.' });
+  if (!record) return res.status(409).json({ error: 'Invalid or expired code, or the pass has already been used.' });
   res.json({ data: {
     id: String(record._id), request_code: record.request_code, student_name: record.student_name,
     register_number: record.register_number || '', department_name: record.department_name || '',
@@ -193,14 +216,13 @@ router.post('/verify-pass', role('apollo_caretaker'), async (req, res) => {
 });
 
 router.post('/check-in', role('apollo_caretaker'), async (req, res) => {
-  let pass;
-  try { pass = jwt.verify(String(req.body?.token || ''), process.env.JWT_SECRET); }
-  catch { return res.status(400).json({ error: 'Invalid or expired Apollo Shine entry pass.' }); }
-  if (pass.type !== 'apollo-medical-entry' || !pass.request_id || !pass.student_id) return res.status(400).json({ error: 'Invalid Apollo Shine entry pass.' });
+  const code = String(req.body?.otp || '').trim();
+  if (!/^\d{8}$/.test(code)) return res.status(400).json({ error: 'Enter the student’s 8-digit Apollo Shine pass code.' });
+  if (!allowCaretakerCodeCheck(req.user.id)) return res.status(429).json({ error: 'Too many pass-code checks. Wait five minutes and try again.' });
   const timestamp = now();
   const record = await MedicalRequest().findOneAndUpdate(
-    { _id: pass.request_id, student_id: pass.student_id, status: { $in: ['ENTRY_APPROVED', 'PENDING_CARETAKER_APPROVAL'] }, staff_reviewed_by: { $exists: true, $ne: null }, checked_in_at: null },
-    { $set: { status: 'CHECKED_IN', checked_in_at: timestamp, updated_at: timestamp }, $push: { approval_history: { action: 'Caretaker verified staff approval and checked student in', actor_id: req.user.id, actor_name: req.user.name, status: 'CHECKED_IN', at: timestamp } } },
+    { entry_pass_code_hash: passCodeHash(code), entry_pass_code_expires_at: { $gt: timestamp }, entry_pass_code_attempts: { $lt: 10 }, status: { $in: ['ENTRY_APPROVED', 'PENDING_CARETAKER_APPROVAL'] }, staff_reviewed_by: { $exists: true, $ne: null }, checked_in_at: null },
+    { $set: { status: 'CHECKED_IN', checked_in_at: timestamp, updated_at: timestamp }, $unset: { entry_pass_code_hash: 1, entry_pass_code_expires_at: 1, entry_pass_code_attempts: 1 }, $push: { approval_history: { action: 'Caretaker verified staff approval and checked student in', actor_id: req.user.id, actor_name: req.user.name, status: 'CHECKED_IN', at: timestamp } } },
     { new: true },
   );
   if (!record) return res.status(409).json({ error: 'This pass is already used or the request is no longer approved for entry.' });

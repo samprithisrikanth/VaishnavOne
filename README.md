@@ -124,7 +124,7 @@ All demo accounts use that password. Example logins include `student.cse@demo.va
 
 In Vite development, the welcome page shows a compact role picker for the eight demo roles. Selecting a card fills only the email; enter the same `DEMO_PASSWORD` to sign in through the normal authentication flow. The picker appears only before login. For an intentional public demo build, set `VITE_SHOW_DEMO_ACCESS=true`; this exposes demo account emails but does not bypass authentication.
 
-To provision the supplied CS Cognitive Systems second-year roster as individual student accounts, configure `STUDENT_INITIAL_PASSWORD` in `server/.env` (or leave it unset to reuse the server-side `DEMO_PASSWORD`) and run `npm run provision:cs-students` from `server/`. New accounts receive a bcrypt password hash. Existing student accounts keep their current password while their cohort profile is refreshed. The script only provisions this roster and does not run automatically at server startup.
+To provision the supplied CS Cognitive Systems first- and third-year rosters as individual student accounts, configure `STUDENT_INITIAL_PASSWORD` in `server/.env` (or leave it unset to reuse the server-side `DEMO_PASSWORD`) and run `npm run provision:cs-students` from `server/`. New accounts receive a bcrypt password hash. Existing student accounts keep their current password while their cohort profile is refreshed. The script only provisions these rosters and does not run automatically at server startup.
 
 To provision the CS staff accounts supplied for Devasena T and Hemamalini V, use the same server-side password setting and run `npm run provision:cs-staff` from `server/`. Existing staff accounts keep their current password while their CS department assignment is refreshed.
 

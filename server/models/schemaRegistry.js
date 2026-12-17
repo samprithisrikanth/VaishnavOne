@@ -123,15 +123,15 @@ export const collectionDefinitions = {
     indexes: [{ fields: { department_id: 1, session_date: -1 } }, { fields: { department_id: 1, academic_year: 1, section: 1, session_date: -1 } }],
   },
   academic_timetables: {
-    fields: fields({ text: ['course', 'weekday', 'start_time', 'end_time', 'venue', 'department_id', 'department_name', 'academic_program', 'academic_year', 'section', 'created_by', 'created_by_name', 'status'], number: ['semester', 'day_order', 'period_start', 'period_end'] }),
-    indexes: [{ fields: { department_id: 1, academic_year: 1, section: 1, semester: 1, day_order: 1, period_start: 1 } }],
+    fields: fields({ text: ['course', 'weekday', 'start_time', 'end_time', 'venue', 'department_id', 'department_name', 'academic_program', 'academic_year', 'section', 'created_by', 'created_by_name', 'status'], number: ['day_order', 'period_start', 'period_end'] }),
+    indexes: [{ fields: { department_id: 1, academic_year: 1, section: 1, day_order: 1, period_start: 1 } }],
   },
   academic_exams: {
     fields: fields({ text: ['title', 'course', 'exam_type', 'exam_date', 'start_time', 'end_time', 'venue', 'department_id', 'department_name', 'academic_program', 'academic_year', 'section', 'created_by', 'created_by_name', 'status'] }),
     indexes: [{ fields: { department_id: 1, academic_year: 1, section: 1, exam_date: 1 } }],
   },
   academic_assignments: {
-    fields: fields({ text: ['title', 'course', 'description', 'due_at', 'resource_url', 'drive_folder_url', 'question_paper_path', 'question_paper_name', 'question_paper_type', 'department_id', 'department_name', 'academic_program', 'academic_year', 'section', 'created_by', 'created_by_name', 'status'], object: ['question_items'] }),
+    fields: fields({ text: ['title', 'course', 'description', 'due_at', 'resource_url', 'drive_folder_url', 'submission_method', 'question_paper_path', 'question_paper_name', 'question_paper_type', 'department_id', 'department_name', 'academic_program', 'academic_year', 'section', 'created_by', 'created_by_name', 'status', 'deleted_at'], object: ['question_items'] }),
     indexes: [{ fields: { department_id: 1, academic_year: 1, section: 1, due_at: 1 } }],
   },
   academic_assignment_submissions: {
@@ -160,7 +160,8 @@ export const collectionDefinitions = {
   },
   medical_requests: {
     fields: fields({
-      text: ['request_code', 'student_id', 'student_name', 'register_number', 'department_id', 'department_name', 'academic_year', 'section', 'reason', 'description', 'status', 'requested_at', 'staff_reviewed_by', 'staff_reviewer_name', 'staff_reviewed_at', 'staff_remarks', 'caretaker_reviewed_by', 'caretaker_reviewer_name', 'caretaker_reviewed_at', 'caretaker_remarks', 'entry_pass_issued_at', 'checked_in_at', 'checked_out_at'],
+      text: ['request_code', 'student_id', 'student_name', 'register_number', 'department_id', 'department_name', 'academic_year', 'section', 'reason', 'description', 'status', 'requested_at', 'staff_reviewed_by', 'staff_reviewer_name', 'staff_reviewed_at', 'staff_remarks', 'caretaker_reviewed_by', 'caretaker_reviewer_name', 'caretaker_reviewed_at', 'caretaker_remarks', 'entry_pass_issued_at', 'entry_pass_code_hash', 'entry_pass_code_expires_at', 'checked_in_at', 'checked_out_at'],
+      number: ['entry_pass_code_attempts'],
       custom: { approval_history: mixedArray },
     }),
     indexes: [

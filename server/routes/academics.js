@@ -107,7 +107,7 @@ async function notifyCohort(cohort, title, messageFor) {
   const createdAt = new Date().toISOString();
   const Notification = modelFor('event_notifications');
   const saved = await Notification.insertMany(students.map((student) => ({
-    user_id: String(student._id), title, message: messageFor(student), is_read: false,
+    user_id: String(student._id), title, message: typeof messageFor === 'function' ? messageFor(student) : String(messageFor || ''), is_read: false,
     created_at: createdAt, updated_at: createdAt,
   })));
   saved.forEach((notification) => publishNotification(String(notification.user_id), clean(notification)));
@@ -172,6 +172,7 @@ for (const [kind, collection] of Object.entries(collections)) {
       if (!departmentId) return res.json({ data: [] });
       filter = { department_id: String(departmentId) };
     } else if (req.query.department_id) filter = { department_id: String(req.query.department_id) };
+    if (kind === 'assignments') filter.$and = [...(filter.$and || []), { status: { $ne: 'deleted' } }];
     let attendanceProfile = null;
     if (kind === 'attendance' && req.user.role === 'student') {
       attendanceProfile = await User.findById(req.user.id).select('register_number email').lean();
@@ -180,7 +181,7 @@ for (const [kind, collection] of Object.entries(collections)) {
       if (attendanceProfile?.email) matches.push({ 'records.email': attendanceProfile.email.toLowerCase() });
       filter.$and = [...(filter.$and || []), { $or: matches }];
     }
-    const rows = await Model.find(filter).sort(kind === 'attendance' ? { session_date: -1, created_at: -1 } : kind === 'timetable' ? { semester: 1, day_order: 1, period_start: 1, weekday: 1, start_time: 1 } : kind === 'exams' ? { exam_date: 1, start_time: 1 } : { due_at: 1 }).limit(800).lean();
+    const rows = await Model.find(filter).sort(kind === 'attendance' ? { session_date: -1, created_at: -1 } : kind === 'timetable' ? { updated_at: -1, day_order: 1, period_start: 1, weekday: 1, start_time: 1 } : kind === 'exams' ? { exam_date: 1, start_time: 1 } : { due_at: 1 }).limit(800).lean();
     const submissionsByAssignment = kind === 'assignments' && req.user.role === 'student' && rows.length
       ? new Map((await modelFor('academic_assignment_submissions').find({ student_id: req.user.id, assignment_id: { $in: rows.map((row) => String(row._id)) } }).lean()).map((submission) => [submission.assignment_id, clean(submission)]))
       : null;
@@ -199,9 +200,9 @@ for (const [kind, collection] of Object.entries(collections)) {
 }
 
 router.post('/attendance', allowed(...managers), asyncRoute(async (req, res) => {
-  const course = trim(req.body?.course, 120);
+  const course = 'Class Attendance';
   const sessionDate = String(req.body?.session_date || '');
-  if (!course || !validDate(sessionDate) || !Array.isArray(req.body?.records)) return res.status(400).json({ error: 'Course, class date, and attendance list are required.' });
+  if (!validDate(sessionDate) || !Array.isArray(req.body?.records)) return res.status(400).json({ error: 'Class date and attendance list are required.' });
   const cohort = await resolveCohort(req, req.body);
   const students = await studentsForCohort(cohort);
   if (!students.length) return res.status(400).json({ error: 'No active students match this department and class.' });
@@ -209,7 +210,7 @@ router.post('/attendance', allowed(...managers), asyncRoute(async (req, res) => 
   if (submitted.size !== students.length || students.some((student) => !submitted.has(String(student._id)))) return res.status(400).json({ error: 'Mark attendance for every student in the selected class.' });
   if ([...submitted.values()].some((status) => !['present', 'absent', 'excused'].includes(status))) return res.status(400).json({ error: 'Attendance status must be present, absent, or excused.' });
   const Model = modelFor('academic_attendance_sessions');
-  const duplicate = await Model.exists({ course, session_date: sessionDate, department_id: cohort.department_id, academic_program: cohort.academic_program, academic_year: cohort.academic_year, section: cohort.section });
+  const duplicate = await Model.exists({ session_date: sessionDate, department_id: cohort.department_id, academic_program: cohort.academic_program, academic_year: cohort.academic_year, section: cohort.section });
   if (duplicate) return res.status(409).json({ error: 'Attendance has already been recorded for this class and date.' });
   const timestamp = new Date().toISOString();
   const session = await Model.create({
@@ -218,36 +219,37 @@ router.post('/attendance', allowed(...managers), asyncRoute(async (req, res) => 
     created_at: timestamp, updated_at: timestamp,
   });
   const statuses = new Map((session.records || []).map((record) => [String(record.student_id), record.status]));
-  await notifyCohort(cohort, `Attendance recorded: ${course}`, (student) => `Your attendance for ${course} on ${sessionDate} was marked ${statuses.get(String(student._id))}.`);
+  await notifyCohort(cohort, 'Class attendance recorded', (student) => `Your class attendance on ${sessionDate} was marked ${statuses.get(String(student._id))}.`);
   res.status(201).json({ data: clean(session) });
 }));
 
 async function saveTimetableCell(req, body, existing = null) {
   const source = { ...(existing || {}), ...(body || {}) };
   const course = trim(source.course, 120), venue = trim(source.venue, 120);
-  const semester = Number(source.semester), dayOrder = Number(source.day_order);
+  const dayOrder = Number(source.day_order);
   const periodStart = Number(source.period_start), periodEnd = Number(source.period_end ?? source.period_start);
-  if (!course || !venue || !Number.isInteger(semester) || semester < 1 || semester > 8 || !Number.isInteger(dayOrder) || dayOrder < 1 || dayOrder > 6 || !Number.isInteger(periodStart) || periodStart < 1 || periodStart > 5 || !Number.isInteger(periodEnd) || periodEnd < periodStart || periodEnd > 5) {
-    throw Object.assign(new Error('Enter a subject, room, semester, day order, and valid period range.'), { status: 400 });
+  if (!course || !Number.isInteger(dayOrder) || dayOrder < 1 || dayOrder > 6 || !Number.isInteger(periodStart) || periodStart < 1 || periodStart > 5 || !Number.isInteger(periodEnd) || periodEnd < periodStart || periodEnd > 5) {
+    throw Object.assign(new Error('Enter a subject, day order, and valid period range.'), { status: 400 });
   }
   const cohort = await resolveCohort(req, { ...source, department_id: source.department_id || existing?.department_id });
   const Model = modelFor('academic_timetables');
-  const candidates = await Model.find({ department_id: cohort.department_id, semester, day_order: dayOrder, status: { $ne: 'cancelled' } }).lean();
+  const candidates = await Model.find({ department_id: cohort.department_id, semester: { $exists: false }, day_order: dayOrder, status: { $ne: 'cancelled' } }).lean();
   const cohortKeys = ['academic_program', 'academic_year', 'section'];
   const overlapsCohort = (left, right) => cohortKeys.every((key) => !left[key] || !right[key] || left[key] === right[key]);
   const conflict = candidates.find((row) => String(row._id) !== String(existing?._id || '') && overlapsCohort(row, cohort) && periodStart <= Number(row.period_end || row.period_start) && periodEnd >= Number(row.period_start));
   if (conflict) throw Object.assign(new Error(`Periods ${conflict.period_start}–${conflict.period_end || conflict.period_start} already contain ${conflict.course} for this cohort.`), { status: 409 });
   const timestamp = new Date().toISOString();
-  const values = { ...cohort, course, venue, semester, day_order: dayOrder, period_start: periodStart, period_end: periodEnd, created_by: existing?.created_by || req.user.id, created_by_name: existing?.created_by_name || req.user.name, status: 'active', updated_at: timestamp };
+  const values = { ...cohort, course, venue, day_order: dayOrder, period_start: periodStart, period_end: periodEnd, created_by: existing?.created_by || req.user.id, created_by_name: existing?.created_by_name || req.user.name, status: 'active', updated_at: timestamp };
   let record;
   if (existing) {
     Object.assign(existing, values);
     record = await existing.save();
+    await Model.collection.updateOne({ _id: record._id }, { $unset: { semester: 1 } });
   } else {
     record = await Model.create({ ...values, created_at: timestamp });
   }
   const dayLabel = `Day order ${dayOrder}, periods ${periodStart}–${periodEnd}`;
-  await notifyCohort(cohort, 'Timetable updated', `${course} was scheduled for ${dayLabel} in ${venue} (Semester ${semester}).`);
+  await notifyCohort(cohort, 'Timetable updated', `${course} was scheduled for ${dayLabel}.`);
   return record;
 }
 
@@ -284,7 +286,7 @@ router.delete('/timetable/:id', allowed(...managers), asyncRoute(async (req, res
   if (departmentScopedRoles.includes(req.user.role) && String(existing.department_id) !== String(deptOf(req.user) || '')) return res.status(403).json({ error: 'You can only edit your assigned department timetable.' });
   await existing.deleteOne();
   const cohort = { department_id: existing.department_id, department_name: existing.department_name, academic_program: existing.academic_program, academic_year: existing.academic_year, section: existing.section };
-  await notifyCohort(cohort, 'Timetable updated', `${existing.course} was removed from the Semester ${existing.semester} timetable.`);
+  await notifyCohort(cohort, 'Timetable updated', `${existing.course} was removed from the year timetable.`);
   res.json({ data: { success: true } });
 }));
 
@@ -303,13 +305,14 @@ router.post('/assignments', allowed(...managers), asyncRoute(async (req, res) =>
   const body = req.body || {};
   const title = trim(body.title, 180), course = trim(body.course, 120), description = trim(body.description, 4000), dueAt = String(body.due_at || '');
   if (!title || !course || !description || !dueAt || Number.isNaN(Date.parse(dueAt))) return res.status(400).json({ error: 'Enter the assignment title, course, details, and due date.' });
+  const submissionMethod = body.submission_method === 'upload' ? 'upload' : 'drive';
   const driveFolderUrl = trim(body.drive_folder_url, 1000);
-  if (!/^https:\/\/drive\.google\.com\/drive\/(?:u\/\d+\/)?folders\/[a-zA-Z0-9_-]+(?:[/?#].*)?$/i.test(driveFolderUrl)) return res.status(400).json({ error: 'Enter the shared Google Drive folder link where students should upload answers.' });
+  if (submissionMethod === 'drive' && !/^https:\/\/drive\.google\.com\/drive\/(?:u\/\d+\/)?folders\/[a-zA-Z0-9_-]+(?:[/?#].*)?$/i.test(driveFolderUrl)) return res.status(400).json({ error: 'Enter the shared Google Drive folder link where students should upload answers.' });
   const cohort = await resolveCohort(req, body);
   if (cohort.academic_program !== 'BSc Computer Science with Cognitive Systems') return res.status(400).json({ error: 'Choose the BSc Computer Science with Cognitive Systems programme.' });
   if (!['Ist Year', 'IInd Year', 'IIIrd Year'].includes(cohort.academic_year)) return res.status(400).json({ error: 'Choose 1st, 2nd, or 3rd year.' });
-  const supportedCourses = ['RDBMS', 'ENGLISH', 'STATISTICS', 'DEEP LEARNING (HCL GUVI)'];
-  if (cohort.academic_year === 'IInd Year' ? !supportedCourses.includes(course) : supportedCourses.includes(course)) return res.status(400).json({ error: 'Choose a listed second-year subject for second-year assignments; use a different subject for other years.' });
+  const cohortRoster = classRosters.find((item) => item.academic_program === cohort.academic_program && item.academic_year === cohort.academic_year);
+  if (cohortRoster?.subjects?.length && !cohortRoster.subjects.includes(course)) return res.status(400).json({ error: `Choose a listed subject for ${cohort.academic_year}.` });
   const paper = body.question_paper && typeof body.question_paper === 'object' ? body.question_paper : null;
   let questionPaper = {};
   if (paper?.path) {
@@ -320,11 +323,21 @@ router.post('/assignments', allowed(...managers), asyncRoute(async (req, res) =>
     if (!diskPath.startsWith(path.resolve(process.env.UPLOAD_DIR || 'uploads', 'academic-assignment-files') + path.sep) || !fs.existsSync(diskPath)) return res.status(400).json({ error: 'The question paper upload could not be found.' });
     questionPaper = { question_paper_path: relativePath, question_paper_name: trim(paper.name, 180), question_paper_type: trim(paper.type, 100) };
   }
-  const questionItems = Array.isArray(body.question_items) ? body.question_items.slice(0, 100).map((item) => ({ text: trim(item?.text, 1000), type: item?.type === 'objective' ? 'objective' : 'subjective' })).filter((item) => item.text) : [];
+  const questionItems = Array.isArray(body.question_items) ? body.question_items.slice(0, 100).map((item) => ({ text: trim(item?.text, 1000), type: item?.type === 'objective' ? 'objective' : 'subjective', format: item?.format === 'multiple_choice' ? 'multiple_choice' : 'fill_blank', options: item?.type === 'objective' && item?.format === 'multiple_choice' && Array.isArray(item.options) ? item.options.slice(0, 8).map((option) => trim(option, 300)).filter(Boolean) : [] })).filter((item) => item.text) : [];
   const timestamp = new Date().toISOString();
-  const record = await modelFor('academic_assignments').create({ ...cohort, title, course, description, due_at: dueAt, resource_url: driveFolderUrl, drive_folder_url: driveFolderUrl, ...questionPaper, question_items: questionItems, created_by: req.user.id, created_by_name: req.user.full_name, status: 'active', created_at: timestamp, updated_at: timestamp });
+  const record = await modelFor('academic_assignments').create({ ...cohort, title, course, description, due_at: dueAt, submission_method: submissionMethod, resource_url: submissionMethod === 'drive' ? driveFolderUrl : '', drive_folder_url: submissionMethod === 'drive' ? driveFolderUrl : '', ...questionPaper, question_items: questionItems, created_by: req.user.id, created_by_name: req.user.full_name, status: 'active', created_at: timestamp, updated_at: timestamp });
   await notifyCohort(cohort, 'New assignment posted', `${course}: ${title} is due ${new Date(dueAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}.`);
   res.status(201).json({ data: clean(record) });
+}));
+
+router.delete('/assignments/:id', allowed(...managers), asyncRoute(async (req, res) => {
+  const assignment = await modelFor('academic_assignments').findById(req.params.id);
+  if (!assignment || assignment.status === 'deleted') return res.status(404).json({ error: 'Assignment not found.' });
+  if (departmentScopedRoles.includes(req.user.role) && String(assignment.department_id) !== String(deptOf(req.user) || '')) return res.status(403).json({ error: 'You can only delete assignments for your department.' });
+  assignment.status = 'deleted';
+  assignment.deleted_at = new Date().toISOString();
+  await assignment.save();
+  res.json({ data: { success: true } });
 }));
 
 router.post('/assignments/analyze-paper', allowed(...managers), asyncRoute(async (req, res) => {
@@ -341,10 +354,10 @@ router.post('/assignments/analyze-paper', allowed(...managers), asyncRoute(async
   const result = await generateImageAI({
     mimeType,
     ...(mimeType === 'application/pdf' ? { pdfBase64: image.toString('base64'), filename: path.basename(storedPath) } : { imageBase64: image.toString('base64') }),
-    prompt: 'Read the uploaded question paper and extract each visible question. Classify every question as objective if it is multiple choice, true/false, matching, or has a clearly fixed short answer; otherwise classify it as subjective. Return JSON only as {"questions":[{"text":"...","type":"objective|subjective"}]}. Do not invent unreadable text; omit it. A staff member will review and edit all results.',
+    prompt: 'Read the uploaded question paper and extract each visible question exactly. Classify objective questions as either multiple_choice (MCQ with its visible answer options) or fill_blank. Classify long-answer questions as subjective. For MCQs include all visible options as an array of strings; do not omit or invent options. Return JSON only as {"questions":[{"text":"...","type":"objective|subjective","format":"multiple_choice|fill_blank","options":["..."]}]}. Do not invent unreadable text; omit unreadable items. A staff member will review and edit all results.',
   });
   const parsed = JSON.parse(String(result.content).replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, ''));
-  const questions = Array.isArray(parsed.questions) ? parsed.questions.slice(0, 100).map((item) => ({ text: trim(item?.text, 1000), type: item?.type === 'objective' ? 'objective' : 'subjective' })).filter((item) => item.text) : [];
+  const questions = Array.isArray(parsed.questions) ? parsed.questions.slice(0, 100).map((item) => ({ text: trim(item?.text, 1000), type: item?.type === 'objective' ? 'objective' : 'subjective', format: item?.format === 'multiple_choice' ? 'multiple_choice' : 'fill_blank', options: item?.format === 'multiple_choice' && Array.isArray(item.options) ? item.options.slice(0, 8).map((option) => trim(option, 300)).filter(Boolean) : [] })).filter((item) => item.text) : [];
   res.json({ data: { questions, provider: result.provider } });
 }));
 
@@ -369,6 +382,7 @@ router.get('/assignments/:id/submissions', allowed(...managers), asyncRoute(asyn
 router.post('/assignments/:id/submission', allowed('student'), asyncRoute(async (req, res) => {
   const assignment = await modelFor('academic_assignments').findById(req.params.id).lean();
   if (!assignment || assignment.status !== 'active') return res.status(404).json({ error: 'Assignment not found.' });
+  if ((assignment.submission_method || (assignment.drive_folder_url || assignment.resource_url ? 'drive' : 'upload')) === 'drive') return res.status(400).json({ error: 'This assignment uses the shared Google Drive folder for submissions.' });
   if (Date.parse(assignment.due_at) < Date.now()) return res.status(400).json({ error: 'The deadline for this assignment has passed.' });
   const student = await User.findById(req.user.id).select('full_name email department_id academic_department_id academic_program academic_year section').lean();
   if (!student || String(assignment.department_id) !== String(student.department_id || student.academic_department_id || '') || assignment.academic_program !== student.academic_program || assignment.academic_year !== student.academic_year || (assignment.section || '') !== (student.section || '')) return res.status(403).json({ error: 'This assignment is not assigned to your class.' });

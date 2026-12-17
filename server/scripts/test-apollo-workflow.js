@@ -100,17 +100,18 @@ async function main() {
 
     result = await call(base, studentId, `/medical/requests/${requestId}/pass`);
     assert.equal(result.status, 200, `student pass: ${result.body.error || result.status}`);
-    const passToken = result.body.data.token;
+    const passCode = result.body.data.otp;
+    assert.match(passCode, /^\d{8}$/, 'approved pass returns an 8-digit one-time code');
 
-    result = await call(base, caretakerId, '/medical/verify-pass', { method: 'POST', body: { token: passToken } });
+    result = await call(base, caretakerId, '/medical/verify-pass', { method: 'POST', body: { otp: passCode } });
     assert.equal(result.status, 200, `caretaker verifies staff approval: ${result.body.error || result.status}`);
     assert.equal(result.body.data.staff_reviewer_name, 'Apollo Workflow Test Staff');
     assert.equal(result.body.data.register_number, 'E25CG015');
 
-    result = await call(base, caretakerId, '/medical/check-in', { method: 'POST', body: { token: passToken } });
+    result = await call(base, caretakerId, '/medical/check-in', { method: 'POST', body: { otp: passCode } });
     assert.equal(result.status, 200, `caretaker check-in: ${result.body.error || result.status}`);
     assert.equal(result.body.data.status, 'CHECKED_IN');
-    result = await call(base, caretakerId, '/medical/check-in', { method: 'POST', body: { token: passToken } });
+    result = await call(base, caretakerId, '/medical/check-in', { method: 'POST', body: { otp: passCode } });
     assert.equal(result.status, 409, 'entry pass cannot check in twice');
     result = await call(base, caretakerId, `/medical/requests/${requestId}/check-out`, { method: 'POST', body: {} });
     assert.equal(result.status, 200, `caretaker check-out: ${result.body.error || result.status}`);

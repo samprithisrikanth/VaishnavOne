@@ -153,7 +153,7 @@ export function EventAttendanceScanner({ eventId, eventTitle, onClose }: Scanner
 
               if (
                 typeof payload.token !== 'string' ||
-                !/^[a-f0-9]{64}$/i.test(payload.token)
+                !/^(?:[a-f0-9]{48}|[a-f0-9]{64})$/i.test(payload.token)
               ) {
                 throw new Error('Invalid attendance QR code.');
               }
@@ -180,9 +180,7 @@ export function EventAttendanceScanner({ eventId, eventTitle, onClose }: Scanner
                 throw new Error(data?.error ?? 'Attendance verification failed.');
               }
 
-              setMessage(
-                `Attendance recorded successfully for ${data.attendance.eventTitle}.`
-              );
+              setMessage(`Attendance recorded successfully for ${eventTitle}.`);
             } catch (err) {
               if (!mounted) return;
 
@@ -249,7 +247,7 @@ export function EventAttendanceScanner({ eventId, eventTitle, onClose }: Scanner
             const payload = JSON.parse(decodedText);
             if (
               typeof payload.token !== 'string' ||
-              !/^[a-f0-9]{64}$/i.test(payload.token)
+              !/^(?:[a-f0-9]{48}|[a-f0-9]{64})$/i.test(payload.token)
             ) {
               throw new Error('Invalid attendance QR code.');
             }
@@ -267,9 +265,7 @@ export function EventAttendanceScanner({ eventId, eventTitle, onClose }: Scanner
             }
 
             setScanned(true);
-            setMessage(
-              `Attendance recorded successfully for ${data.attendance.eventTitle}.`
-            );
+            setMessage(`Attendance recorded successfully for ${eventTitle}.`);
           } catch (err) {
             setScanned(true);
             setError(

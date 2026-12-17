@@ -10,6 +10,7 @@ export type GatePassVerificationAction = 'entry' | 'exit' | 'return';
 
 export interface GatePassRequest {
   id: string;
+  student_name?: string;
   student_id: string;
   reason: string;
   destination: string;

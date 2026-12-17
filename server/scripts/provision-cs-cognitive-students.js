@@ -13,8 +13,8 @@ async function main() {
     throw new Error('Set STUDENT_INITIAL_PASSWORD (or DEMO_PASSWORD) to a password with at least 8 characters.');
   }
 
-  const roster = classRosters.find((item) => item.department_code === 'CS' && item.academic_program === 'BSc Computer Science with Cognitive Systems' && item.academic_year === 'IInd Year');
-  if (!roster) throw new Error('The CS Cognitive Systems second-year roster was not found.');
+  const rosters = classRosters.filter((item) => item.department_code === 'CS' && item.academic_program === 'BSc Computer Science with Cognitive Systems' && ['Ist Year', 'IIIrd Year'].includes(item.academic_year));
+  if (rosters.length !== 2) throw new Error('The CS Cognitive Systems first- and third-year rosters were not found.');
 
   await mongoose.connect(mongoUri);
   try {
@@ -22,7 +22,8 @@ async function main() {
     const department = await Department.findOne({ code: 'CS', is_active: { $ne: false } }).lean();
     if (!department) throw new Error('Create or activate the CS department before provisioning students.');
 
-    const emails = roster.students.map((student) => student.email);
+    const students = rosters.flatMap((roster) => roster.students.map((student) => ({ ...student, roster })));
+    const emails = students.map((student) => student.email);
     const existing = await User.find({ email: { $in: emails } }).select('email role').lean();
     const invalid = existing.find((user) => user.role !== 'student');
     if (invalid) throw new Error(`The roster email ${invalid.email} belongs to a non-student account; no accounts were changed.`);
@@ -30,7 +31,7 @@ async function main() {
     const passwordHash = await bcrypt.hash(initialPassword, 12);
     let created = 0;
     let updated = 0;
-    for (const student of roster.students) {
+    for (const student of students) {
       const current = await User.findOne({ email: student.email }).select('_id').lean();
       const profile = {
         full_name: student.name,
@@ -38,8 +39,8 @@ async function main() {
         register_number: student.register_number,
         department_id: String(department._id),
         academic_department_id: String(department._id),
-        academic_program: roster.academic_program,
-        academic_year: roster.academic_year,
+        academic_program: student.roster.academic_program,
+        academic_year: student.roster.academic_year,
         section: null,
         is_active: true,
         updated_at: new Date().toISOString(),
@@ -52,7 +53,7 @@ async function main() {
         created += 1;
       }
     }
-    console.log(`Provisioned the CS Cognitive Systems second-year roster. Created ${created} accounts; refreshed ${updated} existing student profiles. Existing passwords were preserved.`);
+    console.log(`Provisioned the CS Cognitive Systems first- and third-year rosters. Created ${created} accounts; refreshed ${updated} existing student profiles. Existing passwords were preserved.`);
   } finally {
     await mongoose.disconnect();
   }

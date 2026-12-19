@@ -43,9 +43,7 @@ function scopeFor(user,collection,query={}){
  if(collection==='gate_pass_requests'&&user.role==='student')return {student_id:user.id};
  if(collection==='gate_pass_requests'&&user.role==='hod'){const dept=user.department_id||user.academic_department_id;return dept?{department_id:dept}:{_id:'__no_records__'};}
  if(collection==='gate_pass_requests'&&user.role==='staff'){const dept=user.department_id||user.academic_department_id;return dept?{department_id:dept}:{_id:'__no_records__'};}
- if(collection==='hall_bookings'&&user.role==='student')return {status:'approved'};
- if(collection==='hall_bookings'&&user.role==='hod'){const dept=user.department_id||user.academic_department_id;return dept?{department_id:dept}:{_id:'__no_records__'};}
- if(collection==='hall_bookings'&&['staff','event_coordinator'].includes(user.role))return {requested_by:user.id};
+ if(collection==='hall_bookings'&&['student','staff','hod','event_coordinator'].includes(user.role))return {requested_by:user.id};
  if(collection==='events'&&user.role==='student')return {status:'approved',published:{$ne:false}};
  if(collection==='events'&&user.role==='hod'&&(user.department_id||user.academic_department_id)){const dept=user.department_id||user.academic_department_id;return {$or:[{department_id:dept},{department_id:null}]};}
  if(collection==='events'&&user.role==='staff'&&user.department_id)return {department_id:user.department_id};

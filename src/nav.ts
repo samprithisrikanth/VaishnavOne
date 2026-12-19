@@ -27,6 +27,7 @@ export type PageId =
   | 'student'
   | 'student-profile'
   | 'official-information'
+  | 'meeting-announcements'
   | 'ai-assistant'
   | 'staff-complaints'
   | 'maintenance'
@@ -96,6 +97,12 @@ export const NAV_ITEMS: NavItem[] = [
     label: 'Official Announcements',
     icon: CalendarCheck,
     roles: ['student', 'hod', 'campus_admin', 'super_admin'],
+  },
+  {
+    id: 'meeting-announcements',
+    label: 'Meeting Announcements',
+    icon: CalendarDays,
+    roles: ['campus_admin', 'super_admin'],
   },
   {
     id: 'academic-hub',
@@ -223,6 +230,7 @@ export const PAGE_TITLES: Record<PageId, string> = {
   'admin-complaints': 'Complaint Management',
   student:            'My Complaints',
   'official-information': 'Official Announcements',
+  'meeting-announcements': 'Meeting Announcements',
   'student-profile':  'My Profile',
   'ai-assistant':     'Complaint Assistant',
   'staff-complaints': 'Complaints',

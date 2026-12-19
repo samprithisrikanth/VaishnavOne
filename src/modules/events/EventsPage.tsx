@@ -17,7 +17,6 @@ import {
   Loader2,
   History,
   Download,
-  X,
   QrCode,
   Star,
   Award,
@@ -27,6 +26,7 @@ import {
 } from 'lucide-react';
 
 import { toast } from '@/lib/toast';
+import { api } from '@/lib/api';
 
 import { PageHeader } from '@/components/ui/StatCard';
 import { Modal } from '@/components/ui/Modal';
@@ -51,6 +51,7 @@ import { EventCertificate } from './EventCertificate';
 import { EventCalendar } from './EventCalendar';
 import { EventTeamRegistration } from './EventTeamRegistration';
 import { SmartEventCreator } from './SmartEventCreator';
+import { EventAdminWorkspace, type EventAdminWorkspaceData } from './EventAdminWorkspace';
 import {
   EventNotificationsPanel,
   EventNotificationBell,
@@ -215,6 +216,8 @@ export function EventsPage({ role, userName = 'Student' }: EventsPageProps) {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [actionEventId, setActionEventId] = useState<string | null>(null);
+  const [adminWorkspaceData, setAdminWorkspaceData] = useState<EventAdminWorkspaceData | null>(null);
+  const [adminWorkspaceRefreshKey, setAdminWorkspaceRefreshKey] = useState(0);
 
   // Review dialog
   const [reviewDialog, setReviewDialog] = useState<{
@@ -259,6 +262,9 @@ export function EventsPage({ role, userName = 'Student' }: EventsPageProps) {
   const [unreadNotifCount, setUnreadNotifCount] = useState(0);
 
   const currentRole = String(role);
+  const isAdminRole = currentRole === 'campus_admin' || currentRole === 'super_admin';
+  const isEventCoordinator = currentRole === 'event_coordinator';
+  const onAdminWorkspaceData = useCallback((data: EventAdminWorkspaceData) => setAdminWorkspaceData(data), []);
 
   const canCreateEvent =
     currentRole === 'campus_admin' ||
@@ -428,6 +434,43 @@ export function EventsPage({ role, userName = 'Student' }: EventsPageProps) {
     } finally {
       setActionEventId(null);
     }
+  }
+
+  async function manageAdminEvent(event: CampusEvent, action: 'cancel' | 'reschedule') {
+    if (action === 'cancel') {
+      const reason = window.prompt(`Reason for cancelling “${event.title}”?`);
+      if (!reason?.trim()) return;
+      setActionEventId(event.id);
+      try {
+        await api.eventManagement.patch(`/events/${encodeURIComponent(event.id)}`, { action, reason });
+        toast('Event cancelled and attendees notified.', 'success');
+        await loadEvents();
+        setAdminWorkspaceRefreshKey((key) => key + 1);
+      } catch (error) { toast(error instanceof Error ? error.message : 'Could not cancel event.', 'error'); }
+      finally { setActionEventId(null); }
+      return;
+    }
+    const event_date = window.prompt('New date (YYYY-MM-DD)', event.event_date);
+    if (!event_date) return;
+    const start_time = window.prompt('New start time (HH:MM)', event.start_time);
+    if (!start_time) return;
+    const end_time = window.prompt('New end time (HH:MM)', event.end_time);
+    if (!end_time) return;
+    const activeHalls = (adminWorkspaceData?.halls || []).filter((hall) => hall.is_active !== false);
+    const choices = activeHalls.map((hall, index) => `${index + 1}. ${hall.name}${hall.id === event.venue_id ? ' (current)' : ''}`).join('\n');
+    const venueChoice = window.prompt(`Choose venue number:\n${choices}`, String(Math.max(1, activeHalls.findIndex((hall) => hall.id === event.venue_id) + 1)));
+    if (!venueChoice) return;
+    const venueIndex = Number(venueChoice) - 1;
+    const venue_id = Number.isInteger(venueIndex) && venueIndex >= 0 ? activeHalls[venueIndex]?.id : venueChoice;
+    if (!venue_id) return;
+    setActionEventId(event.id);
+    try {
+      await api.eventManagement.patch(`/events/${encodeURIComponent(event.id)}`, { action, event_date, start_time, end_time, venue_id });
+      toast('Event rescheduled and attendees notified.', 'success');
+      await loadEvents();
+      setAdminWorkspaceRefreshKey((key) => key + 1);
+    } catch (error) { toast(error instanceof Error ? error.message : 'Could not reschedule event.', 'error'); }
+    finally { setActionEventId(null); }
   }
 
   async function openApprovalHistory(event: CampusEvent) {
@@ -750,8 +793,30 @@ export function EventsPage({ role, userName = 'Student' }: EventsPageProps) {
         </div>
       ) : (
         <>
+          {isAdminRole && <EventAdminWorkspace role={currentRole} refreshToken={adminWorkspaceRefreshKey} onDataLoaded={onAdminWorkspaceData} />}
           {/* ── Stat cards ──────────────────────────────────────────────── */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          {(isAdminRole || isEventCoordinator) && <>
+            <div className="border-t border-slate-200" />
+            <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+              <button type="button" onClick={() => document.getElementById('admin-event-list')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} className="min-h-24 rounded-xl border border-violet-200 bg-violet-50 px-4 py-4 text-left transition hover:border-violet-300 hover:bg-violet-100">
+                <span className="flex items-center justify-between gap-2 text-sm font-semibold text-violet-900">Manage Events <CalendarDays className="h-4 w-4" /></span>
+                <span className="mt-1 block text-xs text-violet-700">Open event list and actions</span>
+              </button>
+              <div className="min-h-24 rounded-xl border border-sky-200 bg-sky-50 px-4 py-4">
+                <span className="flex items-center justify-between gap-2 text-sm font-medium text-sky-900">Total Events <CalendarDays className="h-4 w-4" /></span>
+                <span className="mt-1 block text-2xl font-bold leading-7 text-slate-900">{events.length}</span>
+              </div>
+              <div className="min-h-24 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-4">
+                <span className="flex items-center justify-between gap-2 text-sm font-medium text-emerald-900">Upcoming Events <CalendarCheck className="h-4 w-4" /></span>
+                <span className="mt-1 block text-2xl font-bold leading-7 text-slate-900">{upcomingCount}</span>
+              </div>
+              <div className="min-h-24 rounded-xl border border-amber-200 bg-amber-50 px-4 py-4">
+                <span className="flex items-center justify-between gap-2 text-sm font-medium text-amber-900">Pending Events <Clock className="h-4 w-4" /></span>
+                <span className="mt-1 block text-2xl font-bold leading-7 text-slate-900">{pendingCount}</span>
+              </div>
+            </div>
+          </>}
+          {!isAdminRole && !isEventCoordinator && <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div className="card p-5">
               <div className="flex items-center justify-between">
                 <p className="text-sm text-slate-500">Total Events</p>
@@ -801,10 +866,10 @@ export function EventsPage({ role, userName = 'Student' }: EventsPageProps) {
                   : 'Pending in your visible events'}
               </p>
             </div>
-          </div>
+          </div>}
 
           {/* ── Main events card ─────────────────────────────────────────── */}
-          <div className="card p-5">
+          <div id={isAdminRole || isEventCoordinator ? 'admin-event-list' : undefined} className="card scroll-mt-24 p-5">
             <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
               <div>
                 <h2 className="text-lg font-semibold text-navy-900">Events</h2>
@@ -928,8 +993,8 @@ export function EventsPage({ role, userName = 'Student' }: EventsPageProps) {
                   </div>
                 ) : (
                   <div className="mt-5 overflow-hidden rounded-xl border border-slate-200 bg-white">
-                    <div className="hidden grid-cols-[minmax(210px,2fr)_minmax(150px,1.1fr)_minmax(160px,1.2fr)_minmax(175px,auto)_minmax(170px,auto)] items-center gap-3 border-b border-slate-200 bg-slate-50 px-5 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500 lg:grid">
-                      <span>Event</span><span>Date &amp; time</span><span>Venue &amp; capacity</span><span>Status</span><span>Details</span>
+                    <div className={`hidden items-center gap-3 border-b border-slate-200 bg-slate-50 px-5 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500 lg:grid ${isAdminRole ? 'grid-cols-[minmax(160px,1.5fr)_minmax(120px,1fr)_minmax(140px,1.1fr)_minmax(95px,.8fr)_minmax(115px,.8fr)_minmax(100px,.8fr)_minmax(100px,.8fr)_minmax(190px,auto)]' : 'grid-cols-[minmax(210px,2fr)_minmax(150px,1.1fr)_minmax(160px,1.2fr)_minmax(175px,auto)_minmax(170px,auto)]'}`}>
+                      <span>Event</span><span>Date &amp; time</span><span>Venue &amp; capacity</span>{isAdminRole && <><span>Department</span><span>Regs / attendance</span><span>Feedback</span></>}<span>{isAdminRole ? 'Status / actions' : 'Status'}</span>{!isAdminRole && <span>Details</span>}
                     </div>
                     {filteredEvents.map((event) => {
                       const canHodReview =
@@ -966,21 +1031,26 @@ export function EventsPage({ role, userName = 'Student' }: EventsPageProps) {
                         isStudent && isCompleted && isRegistered;
 
                       const registrationId = registrationIds[event.id];
+                      const adminEvent = adminWorkspaceData?.events.find((row) => row.id === event.id);
 
                       if (['campus_admin', 'super_admin', 'hod', 'staff', 'student', 'security', 'maintenance', 'event_coordinator', 'apollo_caretaker', 'librarian'].includes(currentRole)) {
                         return (
                           <div key={event.id} className="border-b border-slate-100 transition last:border-b-0 hover:bg-violet-50/40">
-                            <div className="grid grid-cols-1 gap-3 px-4 py-4 transition lg:grid-cols-[minmax(210px,2fr)_minmax(150px,1.1fr)_minmax(160px,1.2fr)_minmax(175px,auto)_minmax(170px,auto)] lg:items-center lg:gap-3 lg:px-5">
+                            <div className={`grid grid-cols-1 gap-3 px-4 py-4 transition lg:items-center lg:gap-3 lg:px-5 ${isAdminRole ? 'lg:grid-cols-[minmax(160px,1.5fr)_minmax(120px,1fr)_minmax(140px,1.1fr)_minmax(95px,.8fr)_minmax(115px,.8fr)_minmax(100px,.8fr)_minmax(100px,.8fr)_minmax(190px,auto)]' : 'lg:grid-cols-[minmax(210px,2fr)_minmax(150px,1.1fr)_minmax(160px,1.2fr)_minmax(175px,auto)_minmax(170px,auto)]'}`}>
                               <button type="button" onClick={() => void openEventDetails(event)} className="min-w-0 text-left">
                                 <span className="text-xs font-semibold uppercase tracking-wide text-violet-700">{event.category}</span>
                                 <h3 className="mt-1 truncate font-semibold text-navy-900">{event.title}</h3>
+                                {isAdminRole && adminEvent?.resource_requirements?.length ? <span className="mt-1 block truncate text-xs text-slate-500">Resources: {adminEvent.resource_requirements.join(', ')}</span> : null}
                               </button>
                               <span className="text-sm text-slate-600"><span className="text-xs font-medium text-slate-400 lg:hidden">Date &amp; time: </span>{formatDate(event.event_date)}<span className="block text-xs text-slate-500">{formatTime(event.start_time)}–{formatTime(event.end_time)}</span></span>
                               <span className="text-sm text-slate-600"><span className="text-xs font-medium text-slate-400 lg:hidden">Venue &amp; capacity: </span>{event.venue_name || 'Venue not specified'}<span className="block text-xs text-slate-500">{event.capacity} participants</span></span>
+                              {isAdminRole && <span className="text-sm text-slate-600"><span className="text-xs font-medium text-slate-400 lg:hidden">Department: </span>{adminEvent?.department_name || 'College-wide'}</span>}
+                              {isAdminRole && <span className="text-sm text-slate-600"><span className="text-xs font-medium text-slate-400 lg:hidden">Registrations / attendance: </span>{adminEvent ? `${adminEvent.registrations ?? 0} / ${adminEvent.attendance ?? 0}` : '—'}</span>}
+                              {isAdminRole && <span className="text-sm text-slate-600"><span className="text-xs font-medium text-slate-400 lg:hidden">Feedback: </span>{adminEvent ? `${adminEvent.feedback_count ?? 0} responses${adminEvent.feedback_count ? ` · ${adminEvent.average_rating}★` : ''}` : '—'}</span>}
                               <div className="flex items-center"><span className="mr-2 text-xs font-medium text-slate-400 lg:hidden">Status:</span>
                                 <StatusBadge status={event.status} />
                               </div>
-                              <button type="button" onClick={() => void openEventDetails(event)} className="whitespace-nowrap text-left text-sm font-semibold text-violet-700 hover:text-violet-900 hover:underline">View more details <span aria-hidden="true">→</span></button>
+                              {isAdminRole ? <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold"><button type="button" onClick={() => void openEventDetails(event)} className="text-violet-700 hover:underline">View details</button>{event.status !== 'cancelled' && <><button type="button" disabled={!!actionEventId} onClick={() => void manageAdminEvent(event, 'reschedule')} className="text-violet-700 hover:underline disabled:opacity-50">Reschedule</button><button type="button" disabled={!!actionEventId} onClick={() => void manageAdminEvent(event, 'cancel')} className="text-rose-700 hover:underline disabled:opacity-50">{actionEventId === event.id ? 'Saving…' : 'Cancel'}</button></>}</div> : <button type="button" onClick={() => void openEventDetails(event)} className="whitespace-nowrap text-left text-sm font-semibold text-violet-700 hover:text-violet-900 hover:underline">View more details <span aria-hidden="true">→</span></button>}
                             </div>
                           </div>
                         );

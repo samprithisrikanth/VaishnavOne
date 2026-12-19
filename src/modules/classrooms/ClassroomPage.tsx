@@ -28,13 +28,16 @@ import {
 
 import {
   createClassroom,
-  getClassrooms,
+  getClassroomWorkspace,
   updateAvailability,
   updateClassroom,
+  type ClassroomWorkspace,
 } from '@/lib/classrooms';
 
 import { ClassroomForm } from './ClassroomForm';
+import { ClassroomRoleWorkspace } from './ClassroomRoleWorkspace';
 import { Modal } from '@/components/ui/Modal';
+import { SectionSelector } from '@/components/ui/SectionSelector';
 import { toast } from '@/lib/toast';
 
 import type {
@@ -287,9 +290,10 @@ function ClassroomDetailModal({
 // ─── Main Page ─────────────────────────────────────────────────────────────────
 
 export function ClassroomPage({ role }: Props) {
-  const canManage = role === 'campus_admin' || role === 'super_admin' || role === 'staff' || role === 'hod';
-
+  const [adminSection, setAdminSection] = useState<'directory' | 'operations'>('directory');
+  const isAdmin = role === 'super_admin' || role === 'campus_admin';
   const [classrooms, setClassrooms] = useState<Classroom[]>([]);
+  const [workspace, setWorkspace] = useState<ClassroomWorkspace | null>(null);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [buildingFilter, setBuildingFilter] = useState('all');
@@ -302,12 +306,14 @@ export function ClassroomPage({ role }: Props) {
   // Confirm toggle dialog
   const [confirmToggleRoom, setConfirmToggleRoom] = useState<Classroom | null>(null);
   const [toggling, setToggling] = useState(false);
+  const canManage = role === 'super_admin' || (role === 'campus_admin' && workspace?.campusAdminPermissions?.manage_inventory !== false);
 
   const loadClassrooms = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await getClassrooms();
-      setClassrooms(data);
+      const data = await getClassroomWorkspace();
+      setWorkspace(data);
+      setClassrooms(data.classrooms);
     } catch (err) {
       toast(err instanceof Error ? err.message : 'Unable to load classrooms.', 'error');
     } finally {
@@ -319,14 +325,16 @@ export function ClassroomPage({ role }: Props) {
     void loadClassrooms();
   }, [loadClassrooms]);
 
+  const visibleClassrooms = classrooms;
+
   const buildings = useMemo(
-    () => [...new Set(classrooms.map((r) => r.building))].sort(),
-    [classrooms]
+    () => [...new Set(visibleClassrooms.map((r) => r.building))].sort(),
+    [visibleClassrooms]
   );
 
   const filteredClassrooms = useMemo(() => {
     const term = search.trim().toLowerCase();
-    return classrooms.filter((room) => {
+    return visibleClassrooms.filter((room) => {
       const matchesSearch =
         !term ||
         room.name.toLowerCase().includes(term) ||
@@ -351,13 +359,13 @@ export function ClassroomPage({ role }: Props) {
         matchesAvail
       );
     });
-  }, [classrooms, search, buildingFilter, typeFilter, statusFilter, availFilter]);
+  }, [visibleClassrooms, search, buildingFilter, typeFilter, statusFilter, availFilter]);
 
-  const activeCount = classrooms.filter((r) => r.is_active).length;
-  const availableCount = classrooms.filter(
+  const activeCount = visibleClassrooms.filter((r) => r.is_active).length;
+  const availableCount = visibleClassrooms.filter(
     (r) => r.is_active && (r.availability_status ?? 'available') === 'available'
   ).length;
-  const totalCapacity = classrooms
+  const totalCapacity = visibleClassrooms
     .filter((r) => r.is_active)
     .reduce((t, r) => t + r.capacity, 0);
 
@@ -391,6 +399,7 @@ export function ClassroomPage({ role }: Props) {
         room_code: confirmToggleRoom.room_code,
         name: confirmToggleRoom.name,
         building: confirmToggleRoom.building,
+        department_id: confirmToggleRoom.department_id || '',
         floor: confirmToggleRoom.floor,
         capacity: confirmToggleRoom.capacity,
         room_type: confirmToggleRoom.room_type,
@@ -504,7 +513,7 @@ export function ClassroomPage({ role }: Props) {
           </button>
           {canManage && (
             <button
-              onClick={openCreate}
+              onClick={() => { setAdminSection('directory'); openCreate(); }}
               className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm text-white hover:bg-slate-800"
             >
               <Plus size={17} />
@@ -514,6 +523,11 @@ export function ClassroomPage({ role }: Props) {
         </div>
       </div>
 
+      {isAdmin && <SectionSelector value={adminSection} onChange={setAdminSection} options={[
+        { id: 'directory', label: 'Classroom directory' },
+        { id: 'operations', label: 'Schedules & management' },
+      ]} />}
+      {(!isAdmin || adminSection === 'directory') && <>
       {/* Stats */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
         <StatCard
@@ -561,6 +575,7 @@ export function ClassroomPage({ role }: Props) {
           </div>
           <ClassroomForm
             classroom={editing}
+            departments={workspace?.departments || []}
             onSave={saveClassroom}
             onCancel={() => {
               setShowForm(false);
@@ -684,8 +699,11 @@ export function ClassroomPage({ role }: Props) {
       )}
 
       <p className="text-xs text-slate-400 text-right">
-        Showing {filteredClassrooms.length} of {classrooms.length} rooms
+        Showing {filteredClassrooms.length} of {visibleClassrooms.length} rooms
       </p>
+
+      </>}
+      {workspace && (!isAdmin || adminSection === 'operations') && <ClassroomRoleWorkspace role={role} workspace={workspace} onRefresh={() => void loadClassrooms()} />}
 
       {/* Confirm Activate/Deactivate Modal */}
       <Modal

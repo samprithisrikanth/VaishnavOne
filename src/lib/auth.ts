@@ -2,7 +2,7 @@
 import { api } from './api';
 import type { User, Role } from '@/types';
 
-function appUserFromAuth(user: { id: string; email: string; full_name: string; role: Role; department_id?: string | null; academic_department_id?: string | null; register_number?: string | null; academic_year?: string | null; academic_program?: string | null; section?: string | null }): User {
+function appUserFromAuth(user: { id: string; email: string; full_name: string; role: Role; department_id?: string | null; academic_department_id?: string | null; canteen_outlet_id?: string | null; register_number?: string | null; academic_year?: string | null; academic_program?: string | null; section?: string | null }): User {
   return {
     id: user.id,
     name: user.full_name,
@@ -15,6 +15,7 @@ function appUserFromAuth(user: { id: string; email: string; full_name: string; r
     academicYear: user.academic_year ?? undefined,
     academicProgram: user.academic_program ?? undefined,
     section: user.section ?? undefined,
+    canteenOutletId: user.canteen_outlet_id ?? undefined,
   };
 }
 

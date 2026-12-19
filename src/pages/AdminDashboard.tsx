@@ -26,6 +26,7 @@ import {
 import { api } from '@/lib/api';
 
 import { PageHeader, StatCard } from '@/components/ui/StatCard';
+import { SectionSelector } from '@/components/ui/SectionSelector';
 import {
   StatusBadge,
   PriorityBadge,
@@ -116,6 +117,7 @@ export function AdminDashboard({
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
   const [catFilter, setCatFilter] = useState('All');
+  const [dashboardSection, setDashboardSection] = useState<'overview' | 'breakdown' | 'intelligence' | 'complaints'>('overview');
 
   const [departments, setDepartments] = useState<AdminDepartment[]>([]);
   const [staff, setStaff] = useState<AdminStaff[]>([]);
@@ -1231,12 +1233,21 @@ async function handleCreateEventAccount(event: React.FormEvent<HTMLFormElement>)
       </>}
 
       {view === 'complaints' && <>
+      <div className="mb-6">
+        <SectionSelector value={dashboardSection} onChange={setDashboardSection} options={[
+          { id: 'overview', label: 'Complaint overview' },
+          { id: 'breakdown', label: 'Category & departments' },
+          { id: 'intelligence', label: 'Campus intelligence' },
+          { id: 'complaints', label: 'Manage complaints' },
+        ]} />
+      </div>
       {optionsError && (
         <div className="mb-5 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
           Unable to load assignment options: {optionsError}
         </div>
       )}
 
+      {dashboardSection === 'overview' && <>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         <StatCard
           label="Total Complaints"
@@ -1316,7 +1327,8 @@ async function handleCreateEventAccount(event: React.FormEvent<HTMLFormElement>)
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 mb-6">
+      </>}
+      {dashboardSection === 'breakdown' && <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 mb-6">
         <div className="card p-5">
           <h3 className="font-semibold text-navy-900 mb-4">
             Complaints by Category
@@ -1350,10 +1362,10 @@ async function handleCreateEventAccount(event: React.FormEvent<HTMLFormElement>)
             }))}
           />
         </div>
-      </div>
+      </div>}
 
       {/* Campus Intelligence Analytics */}
-      <div className="mb-6">
+      {dashboardSection === 'intelligence' && <div className="mb-6">
         <div className="mb-4">
           <h3 className="text-lg font-semibold text-navy-900">
             Campus Intelligence
@@ -1480,9 +1492,9 @@ async function handleCreateEventAccount(event: React.FormEvent<HTMLFormElement>)
             </p>
           )}
         </div>
-      </div>
+      </div>}
 
-      <div className="card p-4">
+      {dashboardSection === 'complaints' && <div className="card p-4">
         <h3 className="font-semibold text-navy-900 mb-4">
           Complaint Management
         </h3>
@@ -1633,6 +1645,7 @@ async function handleCreateEventAccount(event: React.FormEvent<HTMLFormElement>)
         </div>
       </div>
 
+      }
       <ComplaintDetailModal
         complaint={selected}
         open={!!selected}

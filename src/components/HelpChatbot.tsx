@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
-import { MessageCircle, X, Send, Loader2, Sparkles } from 'lucide-react';
+import { MessageCircle, X, Send, Loader2 } from 'lucide-react';
 
 type ChatMessage = { role: 'user' | 'assistant'; content: string };
 const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/$/, '');
@@ -11,6 +11,15 @@ export function HelpChatbot({ role, currentModule }: { role: string; currentModu
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+
+  function toggleChat() {
+    if (open) {
+      setOpen(false);
+      return;
+    }
+
+    setOpen(true);
+  }
 
   async function sendMessage(value = input) {
     const text = value.trim().slice(0, 1000);
@@ -55,8 +64,8 @@ export function HelpChatbot({ role, currentModule }: { role: string; currentModu
         <section className="mb-3 flex h-[min(560px,76vh)] w-[min(380px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-[0_24px_64px_rgba(30,17,45,0.2)]">
           <header className="flex items-center justify-between bg-[#7650A8] px-4 py-3 text-white">
             <div className="flex items-center gap-2">
-              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white/15"><Sparkles size={18} /></span>
-              <div><p className="text-sm font-semibold">Vaishnav Help</p><p className="text-[11px] text-white/75">App guidance · {role.replaceAll('_', ' ')}</p></div>
+              <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white/15"><MessageCircle size={20} /></span>
+              <div><p className="text-sm font-semibold">VaishnavOne — Your Campus Companion</p><p className="text-[11px] text-white/75">App guidance · {role.replaceAll('_', ' ')}</p></div>
             </div>
             <button onClick={() => setOpen(false)} aria-label="Close help chat" className="rounded-lg p-2 hover:bg-white/15"><X size={18} /></button>
           </header>
@@ -89,12 +98,14 @@ export function HelpChatbot({ role, currentModule }: { role: string; currentModu
           <p className="bg-white px-3 pb-2 text-[10px] text-slate-400">Guidance only. The assistant cannot approve requests or change records.</p>
         </section>
       )}
-      <button onClick={() => setOpen((value) => !value)} aria-label={open ? 'Close help assistant' : 'Open help assistant'} aria-expanded={open} className="ml-auto flex items-center gap-2.5 rounded-full border border-white/15 bg-[#281640] px-4 py-3 text-white shadow-[0_12px_28px_rgba(40,22,64,0.28)] transition hover:-translate-y-0.5 hover:bg-[#392258] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-2">
-        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white/12">
-          {open ? <X size={17} /> : <MessageCircle size={17} />}
-        </span>
-        <span className="pr-1 text-sm font-semibold">{open ? 'Close assistant' : 'Campus help'}</span>
-      </button>
+      <div className="flex items-end justify-end">
+        <button onClick={toggleChat} aria-label={open ? 'Close help assistant' : 'Open help assistant'} aria-expanded={open} className="relative flex items-center gap-2.5 rounded-full border border-white/15 bg-[#281640] px-4 py-3 pl-5 text-white shadow-[0_12px_28px_rgba(40,22,64,0.28)] transition hover:-translate-y-0.5 hover:bg-[#392258] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-2">
+          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white/12">
+            {open ? <X size={17} /> : <MessageCircle size={17} />}
+          </span>
+          <span className="pr-1 text-sm font-semibold">{open ? 'Close assistant' : 'Campus help'}</span>
+        </button>
+      </div>
     </div>
   );
 }

@@ -5,6 +5,7 @@ import type { PageId } from '@/nav';
 import { api } from '@/lib/api';
 import { toast } from '@/lib/toast';
 import { ServiceFeedbackPanel } from '@/components/ServiceFeedbackPanel';
+import { SectionSelector } from '@/components/ui/SectionSelector';
 
 type Book = { id: string; title: string; author: string; isbn?: string; category?: string; publisher?: string; publication_year?: number; shelf_location?: string; description?: string; image_path?: string; image_url?: string; source_url?: string; is_demo?: boolean; total_copies: number; available_copies: number };
 type Loan = { id: string; book_id: string; book_title: string; borrower_id: string; borrower_name: string; register_number?: string; status: 'requested' | 'borrowed' | 'overdue' | 'returned' | 'rejected'; requested_at: string; issued_at?: string; due_at?: string; returned_at?: string; decision_note?: string };
@@ -178,15 +179,13 @@ export function LibraryPage({ user, onNavigate, view = 'dashboard' }: { user: Us
     {view === 'dashboard' && <>
 
     <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-      <Summary label="Active book titles" value={books.length}/>
-      <Summary label="Available book copies" value={books.reduce((sum, book) => sum + Number(book.available_copies || 0), 0)}/>
-      <Summary label={isSuperAdmin ? 'Items awaiting approval' : isLibrarian ? 'Requests awaiting action' : 'My open requests'} value={isSuperAdmin ? donations.filter((item) => item.status === 'pending').length + announcements.filter((item) => item.status === 'pending').length : loans.filter((loan) => loan.status === 'requested').length}/>
-      <Summary label="Current loans" value={loans.filter((loan) => ['borrowed', 'overdue'].includes(loan.status)).length}/>
+      <Summary tone="violet" label="Active book titles" value={books.length}/>
+      <Summary tone="sky" label="Available book copies" value={books.reduce((sum, book) => sum + Number(book.available_copies || 0), 0)}/>
+      <Summary tone="amber" label={isSuperAdmin ? 'Items awaiting approval' : isLibrarian ? 'Requests awaiting action' : 'My open requests'} value={isSuperAdmin ? donations.filter((item) => item.status === 'pending').length + announcements.filter((item) => item.status === 'pending').length : loans.filter((loan) => loan.status === 'requested').length}/>
+      <Summary tone="emerald" label="Current loans" value={loans.filter((loan) => ['borrowed', 'overdue'].includes(loan.status)).length}/>
     </section>
 
-    <nav aria-label="Library sections" className="flex flex-wrap gap-2">
-      {tabs.map((item) => <button key={item.id} onClick={() => setTab(item.id)} className={`rounded-xl border px-4 py-2.5 text-sm font-semibold transition ${tab === item.id ? 'border-violet-300 bg-violet-100 text-violet-950' : 'border-violet-100 bg-white text-slate-600 hover:bg-violet-50'}`}>{item.label}</button>)}
-    </nav>
+    <SectionSelector options={tabs} value={tab} onChange={setTab}/>
 
     {tab === 'books' && <div className="space-y-4">
       {isLibrarian && <div className="flex justify-end"><button type="button" onClick={() => onNavigate('library-add-book')} className={`${button} bg-violet-700 text-white hover:bg-violet-800`}><Plus size={16}/>Add a book</button></div>}
@@ -215,7 +214,8 @@ export function LibraryPage({ user, onNavigate, view = 'dashboard' }: { user: Us
 }
 
 function Field({ label, className = '', children }: { label: string; className?: string; children: React.ReactNode }) { return <label className={`block space-y-1 text-sm font-medium text-slate-700 ${className}`}>{label}{children}</label>; }
-function Summary({ label, value }: { label: string; value: number }) { return <div className="rounded-xl border border-violet-200 bg-white p-4"><p className="text-sm text-slate-500">{label}</p><p className="mt-1 text-2xl font-bold text-slate-900">{value}</p></div>; }
+const summaryTones = { violet: 'border-violet-200 bg-violet-50 text-violet-900', sky: 'border-sky-200 bg-sky-50 text-sky-900', amber: 'border-amber-200 bg-amber-50 text-amber-900', emerald: 'border-emerald-200 bg-emerald-50 text-emerald-900' };
+function Summary({ label, value, tone }: { label: string; value: number; tone: keyof typeof summaryTones }) { return <div className={`rounded-xl border p-4 ${summaryTones[tone]}`}><p className="text-sm font-medium">{label}</p><p className="mt-1 text-2xl font-bold">{value}</p></div>; }
 function PanelTitle({ title, subtitle }: { title: string; subtitle?: string }) { return <div className="border-b border-violet-100 bg-violet-50/70 px-4 py-3"><h2 className="font-semibold text-violet-950">{title}</h2>{subtitle && <p className="mt-1 text-xs text-slate-600">{subtitle}</p>}</div>; }
 function Status({ status }: { status: string }) { const classes = status === 'borrowed' ? 'bg-blue-50 text-blue-700' : status === 'overdue' || status === 'rejected' ? 'bg-rose-50 text-rose-700' : status === 'returned' || status === 'approved' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'; return <span className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold capitalize ${classes}`}>{status === 'overdue' ? <Clock3 size={13}/> : null}{status}</span>; }
 function ReviewActions({ id, saving, note, onNote, onApprove, onReject }: { id: string; saving: boolean; note: string; onNote: (value: string) => void; onApprove: () => void; onReject: () => void }) { return <div className="flex flex-wrap items-end gap-2 border-t border-violet-100 pt-3"><label className="min-w-[220px] flex-1 text-xs font-medium text-slate-600">Review note (optional)<input value={note} onChange={(e) => onNote(e.target.value)} className={`${control} mt-1`}/></label><button disabled={saving} onClick={onReject} className={`${button} border border-rose-200 bg-white text-rose-700 hover:bg-rose-50`}><X size={15}/>Reject</button><button disabled={saving} onClick={onApprove} className={`${button} bg-violet-700 text-white hover:bg-violet-800`}><Check size={15}/>Approve</button></div>; }

@@ -19,9 +19,13 @@ import medicalRoutes from './routes/medical.js';
 import academicRoutes from './routes/academics.js';
 import notificationRoutes from './routes/notifications.js';
 import libraryRoutes from './routes/library.js';
+import canteenRoutes, { seedCanteenOutlets } from './routes/canteen.js';
 import serviceFeedbackRoutes from './routes/serviceFeedback.js';
+import classroomRoutes from './routes/classrooms.js';
+import eventManagementRoutes from './routes/eventManagement.js';
 import { startLibraryReminderSchedule } from './services/libraryReminders.js';
 import { modelFor } from './models/Record.js';
+import { ensureDemoCanteenStaff } from './services/canteenStaffBootstrap.js';
 
 const app=express();
 const PORT=Number(process.env.PORT||5000);
@@ -42,13 +46,19 @@ app.use('/api', (req, res, next) => {
   if (req.user?.role === 'librarian' && !req.path.startsWith('/library') && !req.path.startsWith('/service-feedback') && !req.path.startsWith('/notifications') && req.path !== '/data/event_notifications' && !req.path.startsWith('/uploads')) {
     return res.status(403).json({ error: 'Librarian accounts can only access Library and their own notifications.' });
   }
+  if (req.user?.role === 'canteen_staff' && !req.path.startsWith('/canteen') && !req.path.startsWith('/notifications') && req.path !== '/data/event_notifications') {
+    return res.status(403).json({ error: 'Canteen billing staff can only access canteen operations and notifications.' });
+  }
   next();
 });
 app.use('/api/medical', medicalRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/academics', academicRoutes);
 app.use('/api/library', libraryRoutes);
+app.use('/api/canteen', canteenRoutes);
 app.use('/api/service-feedback', serviceFeedbackRoutes);
+app.use('/api/classroom-management', classroomRoutes);
+app.use('/api/event-management', eventManagementRoutes);
 app.post('/api/assistant/chat', async (req, res, next) => {
   try {
     const user = req.user;
@@ -149,6 +159,9 @@ if(!process.env.MONGODB_URI)throw new Error('MONGODB_URI is required. Copy .env.
 if(!process.env.JWT_SECRET||process.env.JWT_SECRET.length<32)throw new Error('JWT_SECRET must be at least 32 characters.');
 await mongoose.connect(process.env.MONGODB_URI);
 console.log('MongoDB connected');
+await seedCanteenOutlets();
+console.log('Canteen outlets are ready');
+await ensureDemoCanteenStaff();
 startLibraryReminderSchedule();
 const bookableHalls = [
   { id: 'demo-hall-auditorium', name: 'Main Auditorium', location: 'Central Campus', capacity: 500, facilities: ['Stage', 'Projector', 'Audio System', 'Wi-Fi'] },

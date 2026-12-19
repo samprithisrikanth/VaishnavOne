@@ -11,6 +11,7 @@ import { StaffDashboard } from '@/pages/StaffDashboard';
 import { AdminDashboard } from '@/pages/AdminDashboard';
 import { AnalyticsDashboard } from '@/pages/AnalyticsDashboard';
 import { SuperAdminDashboard } from '@/pages/SuperAdminDashboard';
+import { AdminHome } from '@/pages/AdminHome';
 import { MaintenanceDashboard } from '@/pages/MaintenanceDashboard';
 import { SecurityDashboard } from '@/pages/SecurityDashboard';
 
@@ -30,6 +31,7 @@ import { OfficialInformationPage } from '@/modules/official-information/Official
 import { ApolloShinePage } from '@/modules/apollo-shine/ApolloShinePage';
 import { AcademicPage } from '@/modules/academics/AcademicPage';
 import { LibraryPage } from '@/modules/library/LibraryPage';
+import { CanteenPage } from '@/modules/canteen/CanteenPage';
 import { StudentProfilePage } from '@/modules/student-profile/StudentProfilePage';
 
 export default function App() {
@@ -203,11 +205,7 @@ export default function App() {
 
             {/* ── Super Admin ─────────────────────────────────────────── */}
             {page === 'super-admin' && role === 'super_admin' && (
-              <AdminDashboard
-                complaints={complaints}
-                onUpdateComplaint={updateComplaint}
-                view="accounts"
-              />
+              <AdminHome user={user} />
             )}
 
             {page === 'user-management' && role === 'super_admin' && (
@@ -215,12 +213,8 @@ export default function App() {
             )}
 
             {/* ── Campus Admin overview ────────────────────────────────── */}
-            {page === 'campus-admin' && role && ['campus_admin', 'super_admin'].includes(role) && (
-              <AdminDashboard
-                complaints={complaints}
-                onUpdateComplaint={updateComplaint}
-                view="accounts"
-              />
+            {page === 'campus-admin' && role === 'campus_admin' && (
+              <AdminHome user={user} />
             )}
 
             {page === 'admin-complaints' && role && ['campus_admin', 'super_admin'].includes(role) && (
@@ -247,7 +241,7 @@ export default function App() {
               <StudentProfilePage user={user} />
             )}
 
-            {page === 'academic-hub' && role && (
+            {page === 'academic-hub' && role && ['staff','hod'].includes(role) && (
               <AcademicPage user={user} />
             )}
 
@@ -256,6 +250,9 @@ export default function App() {
             )}
             {page === 'library-add-book' && role === 'librarian' && (
               <LibraryPage user={user} view="add-book" onNavigate={setPage} />
+            )}
+            {['canteen','canteen-cafeteria','canteen-foodies-gram'].includes(page) && role && ['student', 'campus_admin', 'super_admin', 'canteen_staff'].includes(role) && (
+              <CanteenPage key={page} user={user} initialOutlet={page==='canteen-cafeteria'?'cafeteria':page==='canteen-foodies-gram'?'foodies-gram':undefined} />
             )}
 
             {/* ── AI Complaint Assistant ───────────────────────────────── */}
@@ -318,6 +315,9 @@ export default function App() {
 
             {page === 'apollo-shine' && ['student', 'staff'].includes(role) && (
               <ApolloShinePage user={user} />
+            )}
+            {page === 'apollo-shine' && ['campus_admin', 'super_admin'].includes(role) && (
+              <div className="space-y-4"><h1 className="text-2xl font-bold text-slate-900">Apollo Shine</h1><OfficialInformationPage user={user} /></div>
             )}
             {page === 'health-care' && role === 'apollo_caretaker' && (
               <ApolloShinePage user={user} view="health-care" />

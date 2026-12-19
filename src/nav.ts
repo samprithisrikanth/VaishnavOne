@@ -15,6 +15,7 @@ import {
   HeartPulse,
   GraduationCap,
   Library,
+  Utensils,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -41,7 +42,10 @@ export type PageId =
   | 'apollo-updates'
   | 'academic-hub'
   | 'library'
-  | 'library-add-book';
+  | 'library-add-book'
+  | 'canteen'
+  | 'canteen-cafeteria'
+  | 'canteen-foodies-gram';
 
 export interface NavItem {
   id: PageId;
@@ -51,10 +55,11 @@ export interface NavItem {
 }
 
 export const NAV_ITEMS: NavItem[] = [
+  { id: 'campus-admin', label: 'My Dashboard', icon: LayoutDashboard, roles: ['campus_admin'] },
   // Super Admin
   {
     id: 'super-admin',
-    label: 'Account Management',
+    label: 'Dashboard',
     icon: UserCog,
     roles: ['super_admin'],
   },
@@ -65,13 +70,6 @@ export const NAV_ITEMS: NavItem[] = [
     roles: ['super_admin'],
   },
 
-  // Campus Admin overview
-  {
-    id: 'campus-admin',
-    label: 'Account Management',
-    icon: ShieldCheck,
-    roles: ['campus_admin'],
-  },
   {
     id: 'admin-complaints',
     label: 'Complaint Management',
@@ -103,14 +101,17 @@ export const NAV_ITEMS: NavItem[] = [
     id: 'academic-hub',
     label: 'Academics',
     icon: GraduationCap,
-    roles: ['staff', 'hod', 'campus_admin', 'super_admin'],
+    roles: ['staff', 'hod'],
   },
   {
     id: 'library',
     label: 'Library',
     icon: Library,
-    roles: ['student', 'librarian', 'super_admin'],
+    roles: ['student', 'librarian', 'super_admin', 'campus_admin'],
   },
+  { id: 'canteen', label: 'College Canteen', icon: Utensils, roles: ['student', 'campus_admin', 'super_admin', 'canteen_staff'] },
+  { id: 'canteen-cafeteria', label: 'Cafeteria', icon: Utensils, roles: ['canteen_staff'] },
+  { id: 'canteen-foodies-gram', label: 'Foodies Gram', icon: Utensils, roles: ['canteen_staff'] },
 
   // Staff: raise & view complaints
   {
@@ -181,7 +182,7 @@ export const NAV_ITEMS: NavItem[] = [
     id: 'latecomers',
     label: 'Recurring Latecomers',
     icon: Clock3,
-    roles: ['campus_admin', 'super_admin'],
+    roles: ['campus_admin'],
   },
   {
     id: 'latecomers',
@@ -199,7 +200,7 @@ export const NAV_ITEMS: NavItem[] = [
     id: 'apollo-shine',
     label: 'Apollo Shine Medical',
     icon: HeartPulse,
-    roles: ['student', 'staff'],
+    roles: ['student', 'staff', 'campus_admin', 'super_admin'],
   },
   {
     id: 'health-care',
@@ -239,4 +240,7 @@ export const PAGE_TITLES: Record<PageId, string> = {
   'academic-hub':     'Academic Hub',
   library:            'Library',
   'library-add-book': 'Add a book',
+  canteen: 'College Canteen',
+  'canteen-cafeteria': 'Cafeteria',
+  'canteen-foodies-gram': 'Foodies Gram',
 };

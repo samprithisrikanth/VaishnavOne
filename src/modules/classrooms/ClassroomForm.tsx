@@ -9,6 +9,7 @@ import type {
 
 interface Props {
   classroom?: Classroom | null;
+  departments?: { id: string; name: string }[];
   onSave: (input: ClassroomInput) => Promise<void>;
   onCancel: () => void;
 }
@@ -17,6 +18,7 @@ const initialForm: ClassroomInput = {
   room_code: '',
   name: '',
   building: '',
+  department_id: '',
   floor: 0,
   capacity: 60,
   room_type: 'classroom',
@@ -40,7 +42,7 @@ const facilityOptions = [
   'Fire Exit',
 ];
 
-export function ClassroomForm({ classroom, onSave, onCancel }: Props) {
+export function ClassroomForm({ classroom, departments = [], onSave, onCancel }: Props) {
   const [form, setForm] = useState<ClassroomInput>(initialForm);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -51,6 +53,7 @@ export function ClassroomForm({ classroom, onSave, onCancel }: Props) {
         room_code: classroom.room_code,
         name: classroom.name,
         building: classroom.building,
+        department_id: classroom.department_id || '',
         floor: classroom.floor,
         capacity: classroom.capacity,
         room_type: classroom.room_type,
@@ -155,6 +158,14 @@ export function ClassroomForm({ classroom, onSave, onCancel }: Props) {
             placeholder="Block A"
             required
           />
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium mb-1">Assigned Department</label>
+          <select className={fieldClass} value={form.department_id} onChange={(e) => change('department_id', e.target.value)}>
+            <option value="">Shared / unassigned</option>
+            {departments.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}
+          </select>
         </div>
 
         <div>

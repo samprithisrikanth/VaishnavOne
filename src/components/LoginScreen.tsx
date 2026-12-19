@@ -48,6 +48,7 @@ const demoAccounts = [
   { role: 'Security', email: 'security@demo.vaishnavone.test' },
   { role: 'Maintenance · CS', email: 'maintenance.cs@demo.vaishnavone.test' },
   { role: 'Event Coordinator · CS', email: 'events.cs@demo.vaishnavone.test' },
+  { role: 'Canteen Billing Staff · Main Canteen', email: 'canteen.staff@demo.vaishnavone.test' },
   { role: 'Apollo Shine Caretaker', email: 'medical_caretaker@demo.vaishnavone.test' },
   { role: 'Librarian', email: 'librarian@demo.vaishnavone.test' },
 ];

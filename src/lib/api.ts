@@ -69,6 +69,7 @@ const auth = {
   async signUp({email,password,options}:any){try{const r=await request('/auth/signup',{method:'POST',body:JSON.stringify({email,password,name:options?.data?.full_name,department_id:options?.data?.department_id,register_number:options?.data?.register_number,academic_year:options?.data?.academic_year,section:options?.data?.section})});saveSession(r.session);notify('SIGNED_IN',r.session);return {data:{user:r.user,session:r.session},error:null};}catch(e){return errorResult(e);}},
   async signInWithPassword({email,password}:any){try{const r=await request('/auth/login',{method:'POST',body:JSON.stringify({email,password})});saveSession(r.session);localStorage.setItem(USER_KEY,JSON.stringify(r.user));notify('SIGNED_IN',r.session);return {data:{user:r.user,session:r.session},error:null};}catch(e){return errorResult(e);}},
   async getDepartments(){try{return await request('/auth/departments');}catch(e){throw e;}},
+  async createUser(body:any){try{return {data:await request('/auth/users',{method:'POST',body:JSON.stringify(body)}),error:null};}catch(e){return errorResult(e);}},
   async signOut(){clearSession();notify('SIGNED_OUT',null);return {error:null};},
   async getUser(){try{if(!token())return {data:{user:null},error:null};const r=await request('/auth/me');return {data:{user:{id:r.user.id,email:r.user.email,user_metadata:{full_name:r.user.full_name}}},error:null};}catch(e:any){if(e.status===401){clearSession();return {data:{user:null},error:null};}return {data:{user:null},error:e};}},
   async getSession(){if(!token())return {data:{session:null},error:null};return {data:{session:{access_token:token()}},error:null};},
@@ -87,6 +88,18 @@ const listeners=new Set<(event:string,session:any)=>void>();
 function notify(event:string,session:any){listeners.forEach(fn=>fn(event,session));}
 
 const api:any={
+  eventManagement:{
+    get:async(path:string)=>request(`/event-management${path}`),
+    post:async(path:string,body:any={})=>request(`/event-management${path}`,{method:'POST',body:JSON.stringify(body)}),
+    patch:async(path:string,body:any={})=>request(`/event-management${path}`,{method:'PATCH',body:JSON.stringify(body)}),
+    put:async(path:string,body:any={})=>request(`/event-management${path}`,{method:'PUT',body:JSON.stringify(body)}),
+  },
+  canteen:{
+    get:async(path:string)=>request(`/canteen${path}`),
+    post:async(path:string,body:any={})=>request(`/canteen${path}`,{method:'POST',body:JSON.stringify(body)}),
+    patch:async(path:string,body:any={})=>request(`/canteen${path}`,{method:'PATCH',body:JSON.stringify(body)}),
+    delete:async(path:string)=>request(`/canteen${path}`,{method:'DELETE'}),
+  },
   library:{
     get:async(path:string)=>request(`/library${path}`),
     post:async(path:string,body:any={})=>request(`/library${path}`,{method:'POST',body:JSON.stringify(body)}),
@@ -103,6 +116,12 @@ const api:any={
     post:async(path:string,body:any={})=>request(`/academics${path}`,{method:'POST',body:JSON.stringify(body)}),
     patch:async(path:string,body:any={})=>request(`/academics${path}`,{method:'PATCH',body:JSON.stringify(body)}),
     delete:async(path:string)=>request(`/academics${path}`,{method:'DELETE'}),
+  },
+  classrooms:{
+    get:async(path:string)=>request(`/classroom-management${path}`),
+    post:async(path:string,body:any={})=>request(`/classroom-management${path}`,{method:'POST',body:JSON.stringify(body)}),
+    patch:async(path:string,body:any={})=>request(`/classroom-management${path}`,{method:'PATCH',body:JSON.stringify(body)}),
+    put:async(path:string,body:any={})=>request(`/classroom-management${path}`,{method:'PUT',body:JSON.stringify(body)}),
   },
   subscribeNotifications,
   medical:{

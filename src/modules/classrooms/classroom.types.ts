@@ -15,6 +15,7 @@ export interface Classroom {
   room_code: string;
   name: string;
   building: string;
+  department_id?: string | null;
   floor: number;
   capacity: number;
   room_type: ClassroomType;
@@ -31,6 +32,7 @@ export interface ClassroomInput {
   room_code: string;
   name: string;
   building: string;
+  department_id: string;
   floor: number;
   capacity: number;
   room_type: ClassroomType;

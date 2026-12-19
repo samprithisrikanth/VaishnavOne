@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { PageHeader } from '@/components/ui/StatCard';
+import { SectionSelector } from '@/components/ui/SectionSelector';
 import type { Role } from '@/types';
 import { ROLE_LABELS } from '@/types';
 
@@ -41,6 +42,7 @@ const ALL_ROLES: Role[] = [
   'event_coordinator',
   'apollo_caretaker',
   'librarian',
+  'canteen_staff',
 ];
 
 const ROLE_COLOURS: Record<Role, string> = {
@@ -54,9 +56,11 @@ const ROLE_COLOURS: Record<Role, string> = {
   event_coordinator: 'bg-teal-100 text-teal-700',
   apollo_caretaker:  'bg-rose-100 text-rose-700',
   librarian:         'bg-violet-100 text-violet-700',
+  canteen_staff:     'bg-pink-100 text-pink-700',
 };
 
 export function SuperAdminDashboard() {
+  const [section, setSection] = useState<'summary' | 'departments'>('summary');
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [departments, setDepartments] = useState<{id:string;name:string;code?:string}[]>([]);
   const [departmentName, setDepartmentName] = useState('');
@@ -87,6 +91,7 @@ export function SuperAdminDashboard() {
   const [newEmail, setNewEmail] = useState('');
   const [newRole, setNewRole] = useState<Role>('staff');
   const [newPassword, setNewPassword] = useState('');
+  const [newCanteenOutlet, setNewCanteenOutlet] = useState('main-canteen');
   const [creating, setCreating] = useState(false);
 
   useEffect(() => {
@@ -165,21 +170,22 @@ export function SuperAdminDashboard() {
     try {
       // Provision the account through the authenticated Node.js API.
       // For client-side, we call the create-staff function which uses service role.
-      const { data, error: fnErr } = await api.functions.invoke(
+      const createPayload = {
+        full_name: newName.trim(), email: newEmail.trim().toLowerCase(), password: newPassword,
+        role: newRole, department_id: newDepartmentId || null,
+        academic_department_id: newDepartmentId || null,
+        ...(newRole === 'canteen_staff' ? { canteen_outlet_id: newCanteenOutlet } : {}),
+      };
+      const { data, error: fnErr } = newRole === 'canteen_staff'
+        ? await api.auth.createUser(createPayload)
+        : await api.functions.invoke(
         'create-staff',
         {
-          body: {
-            full_name: newName.trim(),
-            email: newEmail.trim().toLowerCase(),
-            password: newPassword,
-            role: newRole,
-            department_id: newDepartmentId || null,
-            academic_department_id: newDepartmentId || null,
-          },
+          body: createPayload,
         }
       );
       if (fnErr) throw fnErr;
-      if (!data?.success) throw new Error(data?.error ?? 'Unable to create user.');
+      if (newRole !== 'canteen_staff' && !data?.success) throw new Error(data?.error ?? 'Unable to create user.');
       setSuccess(`Account created for ${newName}.`);
       setShowCreate(false);
       setNewName('');
@@ -241,32 +247,38 @@ export function SuperAdminDashboard() {
         </div>
       )}
 
+      <SectionSelector value={section} onChange={setSection} options={[
+        { id: 'summary', label: 'Users and account summary' },
+        { id: 'departments', label: 'Department setup' },
+      ]} />
       {/* Stats */}
+      {section === 'summary' && <>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="card p-4">
+        <div className="rounded-xl border border-violet-200 bg-violet-50 p-4 text-violet-900">
           <div className="flex items-center justify-between">
             <p className="text-sm text-slate-500">Total Users</p>
             <Users className="h-4 w-4 text-brand-600" />
           </div>
           <h3 className="mt-2 text-2xl font-bold">{profiles.length}</h3>
         </div>
-        <div className="card p-4">
+        <div className="rounded-xl border border-sky-200 bg-sky-50 p-4 text-sky-900">
           <p className="text-sm text-slate-500">Students</p>
           <h3 className="mt-2 text-2xl font-bold">{countByRole['student'] ?? 0}</h3>
         </div>
-        <div className="card p-4">
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-900">
           <p className="text-sm text-slate-500">Staff</p>
           <h3 className="mt-2 text-2xl font-bold">{countByRole['staff'] ?? 0}</h3>
         </div>
-        <div className="card p-4">
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-900">
           <p className="text-sm text-slate-500">Active</p>
           <h3 className="mt-2 text-2xl font-bold">
             {profiles.filter((p) => p.is_active).length}
           </h3>
         </div>
       </div>
+      </>}
 
-      <div className="card p-5">
+      {section === 'departments' && <div className="card border border-sky-200 bg-sky-50/40 p-5">
         <div className="mb-3 flex items-center justify-between gap-3">
           <div><h2 className="font-semibold text-slate-900">Department Setup</h2><p className="text-xs text-slate-500">Create departments before provisioning HOD, Staff, Maintenance or Student accounts.</p></div>
           <span className="rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700">{departments.length} departments</span>
@@ -277,9 +289,9 @@ export function SuperAdminDashboard() {
           <button className="btn-primary" onClick={()=>void handleCreateDepartment()} disabled={departmentSaving}>{departmentSaving?'Creating...':'Add Department'}</button>
         </div>
         {departments.length>0 && <div className="mt-3 flex flex-wrap gap-2">{departments.map(d=><span key={d.id} className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs text-slate-600">{d.name}{d.code?` · ${d.code}`:''}</span>)}</div>}
-      </div>
+      </div>}
 
-      <div className="card p-5">
+      {section === 'summary' && <div className="card border border-violet-200 p-5">
         {/* Toolbar */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <h2 className="text-base font-semibold text-slate-900">All Users</h2>
@@ -432,6 +444,7 @@ export function SuperAdminDashboard() {
         </p>
       </div>
 
+      }
       {/* Edit Role Modal */}
       {editTarget && (
         <div
@@ -576,6 +589,16 @@ export function SuperAdminDashboard() {
                   <select value={newDepartmentId} onChange={(e)=>setNewDepartmentId(e.target.value)} className="input" required>
                     <option value="">Select department</option>
                     {departments.map((d)=><option key={d.id} value={d.id}>{d.name}</option>)}
+                  </select>
+                </div>
+              )}
+              {newRole === 'canteen_staff' && (
+                <div>
+                  <label className="label">Assigned Outlet *</label>
+                  <select value={newCanteenOutlet} onChange={(e) => setNewCanteenOutlet(e.target.value)} className="input" required>
+                    <option value="main-canteen">Main Canteen · Media Block</option>
+                    <option value="cafeteria">Cafeteria · Garden Block</option>
+                    <option value="foodies-gram">Foodies Gram · Backside of College</option>
                   </select>
                 </div>
               )}

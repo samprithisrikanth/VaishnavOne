@@ -92,6 +92,7 @@ export async function createCampusEvent(
     p_description: input.description,
     p_chief_guest: input.chief_guest || '',
     p_objectives: input.objectives ?? [],
+    p_resource_requirements: input.resource_requirements ?? [],
     p_event_date: input.event_date,
     p_start_time: input.start_time,
     p_end_time: input.end_time,

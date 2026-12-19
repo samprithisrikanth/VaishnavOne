@@ -18,6 +18,7 @@ import {
 import type { Role } from '@/types';
 import { api } from '@/lib/api';
 import { toast } from '@/lib/toast';
+import { SectionSelector } from '@/components/ui/SectionSelector';
 import {
   createLatecomerRecord,
   getLatecomerRecords,
@@ -138,6 +139,7 @@ function StatCard({
           <Icon className="h-5 w-5" />
         </span>
       </div>
+
       <p className="mt-3 text-2xl font-semibold text-slate-900">{value}</p>
     </div>
   );
@@ -146,6 +148,7 @@ function StatCard({
 // ─── Main Page ─────────────────────────────────────────────────────────────────
 
 export function LatecomerPage({ userId, role }: LatecomerPageProps) {
+  const [adminSection, setAdminSection] = useState<'reports' | 'records' | 'recurring'>('reports');
   const canManage = role === 'staff' || role === 'security';
   const isAdminReview = role === 'campus_admin' || role === 'super_admin';
   const isHodReview = role === 'hod';
@@ -164,6 +167,10 @@ export function LatecomerPage({ userId, role }: LatecomerPageProps) {
   const [hodSubmodule, setHodSubmodule] = useState<'id-card-handover' | 'repeat-latecomers'>('id-card-handover');
   const [selectedParentStudent, setSelectedParentStudent] = useState<RepeatLatecomer | null>(null);
   const [parentMessageDraft, setParentMessageDraft] = useState('');
+  const [threshold,setThreshold]=useState(3);
+  const [reportPeriod,setReportPeriod]=useState<'week'|'month'>('week');
+  const [savingThreshold,setSavingThreshold]=useState(false);
+  const [notifyingHods,setNotifyingHods]=useState(false);
 
   // Form state
   const [selectedStudent, setSelectedStudent] = useState('');
@@ -200,27 +207,32 @@ export function LatecomerPage({ userId, role }: LatecomerPageProps) {
     setLoading(true);
 
     try {
-      const weekStart = new Date();
-      weekStart.setHours(0, 0, 0, 0);
-      weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7));
-      const weekFilters = { from: weekStart.toISOString(), to: new Date().toISOString() };
+      const periodStart = new Date();
+      periodStart.setHours(0, 0, 0, 0);
+      if(reportPeriod==='week')periodStart.setDate(periodStart.getDate()-((periodStart.getDay()+6)%7));
+      else periodStart.setDate(1);
+      const weekFilters = { from: periodStart.toISOString(), to: new Date().toISOString() };
       const [recordData, summaryData, repeatData] = await Promise.all([
-        isWeeklyReview
-          ? isHodReview
-            ? getLatecomerRecords()
-            : Promise.resolve([])
+        isHodReview||isAdminReview
+          ? getLatecomerRecords()
           : isStudent
             ? getMyLatecomerRecords(userId)
             : getLatecomerRecords(),
-        isWeeklyReview ? Promise.resolve(EMPTY_SUMMARY) : getLatecomerSummary(),
+        isHodReview ? Promise.resolve(EMPTY_SUMMARY) : getLatecomerSummary(),
         canViewWeeklyRepeaters
-          ? getRepeatLatecomers(weekFilters, 4)
+          ? getRepeatLatecomers(weekFilters, threshold)
           : Promise.resolve([]),
       ]);
 
       setRecords(recordData);
       setSummary(summaryData);
       setRepeatStudents(repeatData);
+
+      if(role==='campus_admin'){
+        const {data,error}=await api.functions.invoke('latecomer-admin-settings',{body:{action:'get'}});
+        if(error)throw error;
+        if(data?.weekly_threshold)setThreshold(data.weekly_threshold);
+      }
 
       if (canManage) {
         const [studentsRes, deptsRes] = await Promise.all([
@@ -247,7 +259,7 @@ export function LatecomerPage({ userId, role }: LatecomerPageProps) {
     } finally {
       setLoading(false);
     }
-  }, [canManage, canViewWeeklyRepeaters, hodSubmodule, isAdminReview, isHodReview, isStudent, isWeeklyReview, role, userId]);
+  }, [canManage, canViewWeeklyRepeaters, hodSubmodule, isAdminReview, isHodReview, isStudent, isWeeklyReview, role, userId, threshold, reportPeriod]);
 
   useEffect(() => {
     void loadData();
@@ -524,6 +536,24 @@ export function LatecomerPage({ userId, role }: LatecomerPageProps) {
         </div>
       </div>
 
+      {role === 'campus_admin' && <SectionSelector value={adminSection} onChange={setAdminSection} options={[
+        { id: 'reports', label: 'Campus reports' }, { id: 'records', label: 'Daily records' }, { id: 'recurring', label: 'Recurring late arrivals' },
+      ]} />}
+      {role === 'campus_admin' && adminSection === 'reports' && (
+        <section className="space-y-4 rounded-xl border border-violet-200 bg-violet-50/60 p-5">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div><h2 className="font-semibold text-violet-950">Campus late-arrival reports</h2><p className="mt-1 text-sm text-slate-600">All departments · review repeat arrivals and notify HODs.</p></div>
+            <div className="flex flex-wrap items-end gap-2">
+              <label className="text-sm font-medium">Report period<select value={reportPeriod} onChange={e => setReportPeriod(e.target.value as 'week' | 'month')} className="mt-1 block rounded-lg border border-violet-200 bg-white px-3 py-2"><option value="week">Weekly</option><option value="month">Monthly</option></select></label>
+              <label className="text-sm font-medium">Threshold<input type="number" min="1" max="20" value={threshold} onChange={e => setThreshold(Number(e.target.value))} className="mt-1 block w-24 rounded-lg border border-violet-200 bg-white px-3 py-2" /></label>
+              <button disabled={savingThreshold} onClick={async () => { setSavingThreshold(true); try { const { error } = await api.functions.invoke('latecomer-admin-settings', { body: { action: 'save', weekly_threshold: threshold } }); if (error) throw error; toast('Late-arrival threshold saved.', 'success'); await loadData(); } catch (error) { toast(error instanceof Error ? error.message : 'Unable to save threshold.', 'error'); } finally { setSavingThreshold(false); } }} className="rounded-lg bg-violet-700 px-4 py-2 text-sm font-semibold text-white">Save threshold</button>
+              <button disabled={notifyingHods} onClick={async () => { setNotifyingHods(true); const start = new Date(); start.setHours(0, 0, 0, 0); if (reportPeriod === 'week') start.setDate(start.getDate() - ((start.getDay() + 6) % 7)); else start.setDate(1); try { const { data, error } = await api.functions.invoke('notify-latecomer-hods', { body: { threshold, from: start.toISOString(), to: new Date().toISOString() } }); if (error) throw new Error(error.message || 'Unable to notify HODs.'); if (!data?.notificationsSent && data?.alreadyNotified) { toast('HODs have already been notified for the qualifying students in this period.', 'success'); return; } if (!data?.notificationsSent) { toast(data?.warning || 'No HOD notifications were sent for students crossing this threshold in the selected period.', 'error'); return; } toast(`Sent ${data.notificationsSent} HOD notification${data.notificationsSent === 1 ? '' : 's'} for ${data.studentsCrossingThreshold} student${data.studentsCrossingThreshold === 1 ? '' : 's'}.`, 'success'); } catch (error) { toast(error instanceof Error ? error.message : 'Unable to notify HODs.', 'error'); } finally { setNotifyingHods(false); } }} className="rounded-lg border border-violet-300 bg-white px-4 py-2 text-sm font-semibold text-violet-800 disabled:cursor-not-allowed disabled:opacity-60">{notifyingHods ? 'Notifying…' : 'Notify HODs'}</button>
+            </div>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-3"><StatCard label="Daily late-arrival records" value={records.length} icon={Clock} color="slate"/><StatCard label={`Students at threshold (${reportPeriod})`} value={repeatStudents.length} icon={Users} color="amber"/><StatCard label="Departments represented" value={new Set(records.map(r => r.department_id).filter(Boolean)).size} icon={CheckCircle2} color="green"/></div>
+        </section>
+      )}
+
       {isHodReview && (
         <nav aria-label="Late arrival submodules" className="grid gap-3 sm:grid-cols-2">
           <button
@@ -554,7 +584,7 @@ export function LatecomerPage({ userId, role }: LatecomerPageProps) {
       )}
 
       {/* Summary stats */}
-      {!isStudent && !isWeeklyReview && (
+      {!isStudent && (!isWeeklyReview || (role==='campus_admin' && adminSection === 'reports')) && (
         <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
           <StatCard
             label="Total late arrivals"
@@ -716,7 +746,7 @@ export function LatecomerPage({ userId, role }: LatecomerPageProps) {
       )}
 
       {/* Records table */}
-      {!isWeeklyReview && <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+      {(!isWeeklyReview || (role==='campus_admin' && adminSection === 'records')) && <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
         <div className="border-b border-slate-200 p-5">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
@@ -954,7 +984,7 @@ export function LatecomerPage({ userId, role }: LatecomerPageProps) {
       </section>}
 
       {/* Repeat latecomers */}
-      {canViewWeeklyRepeaters && (!isHodReview || hodSubmodule === 'repeat-latecomers') && (
+      {canViewWeeklyRepeaters && (!isHodReview || hodSubmodule === 'repeat-latecomers') && (role !== 'campus_admin' || adminSection === 'recurring') && (
         <section className={`rounded-xl border p-5 ${isWeeklyReview ? 'border-violet-200 bg-violet-50/60' : 'border-slate-200 bg-white'}`}>
           <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
             <div>

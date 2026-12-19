@@ -39,8 +39,28 @@ export const collectionDefinitions = {
     indexes: [{ fields: { code: 1 }, options: { unique: true, sparse: true } }],
   },
   classrooms: {
-    fields: fields({ text: ['room_code', 'name', 'room_type', 'building', 'availability_status', 'availability_note', 'description', 'remarks', 'location'], number: ['capacity', 'floor'], flag: ['is_active'], array: ['facilities'] }),
+    fields: fields({ text: ['room_code', 'name', 'room_type', 'building', 'department_id', 'availability_status', 'availability_note', 'description', 'remarks', 'location'], number: ['capacity', 'floor'], flag: ['is_active'], array: ['facilities'] }),
     indexes: [{ fields: { room_code: 1 }, options: { unique: true, sparse: true } }],
+  },
+  classroom_allocations: {
+    fields: fields({ text: ['classroom_id', 'department_id', 'department_name', 'academic_year', 'section', 'weekday', 'start_time', 'end_time', 'status', 'created_by', 'updated_by', 'notes'], number: ['day_order', 'period_start', 'period_end'] }),
+    indexes: [{ fields: { classroom_id: 1, weekday: 1, start_time: 1, end_time: 1, status: 1 } }, { fields: { department_id: 1, academic_year: 1, section: 1 } }],
+  },
+  classroom_change_requests: {
+    fields: fields({ text: ['request_type', 'requested_by', 'requester_name', 'requester_role', 'department_id', 'classroom_id', 'requested_classroom_id', 'requested_date', 'weekday', 'start_time', 'end_time', 'reason', 'status', 'reviewed_by', 'reviewer_name', 'reviewed_at', 'review_comment'] }),
+    indexes: [{ fields: { department_id: 1, status: 1, created_at: -1 } }, { fields: { requested_by: 1, created_at: -1 } }],
+  },
+  classroom_maintenance_requests: {
+    fields: fields({ text: ['classroom_id', 'room_code', 'room_name', 'department_id', 'reported_by', 'reporter_name', 'reporter_role', 'issue_type', 'description', 'priority', 'status', 'assigned_to', 'resolution_note', 'resolved_by', 'resolved_at'] }),
+    indexes: [{ fields: { department_id: 1, status: 1, created_at: -1 } }, { fields: { classroom_id: 1, status: 1 } }],
+  },
+  classroom_settings: {
+    fields: fields({ text: ['setting_key', 'updated_by'], custom: { settings: mixed } }),
+    indexes: [{ fields: { setting_key: 1 }, options: { unique: true } }],
+  },
+  classroom_audit_logs: {
+    fields: fields({ text: ['actor_id', 'actor_name', 'actor_role', 'action', 'entity_type', 'entity_id', 'summary'], custom: { metadata: mixed } }),
+    indexes: [{ fields: { created_at: -1 } }, { fields: { entity_type: 1, entity_id: 1, created_at: -1 } }],
   },
   campus_halls: {
     fields: fields({ text: ['name', 'location', 'availability_status', 'description'], number: ['capacity'], flag: ['is_active'], array: ['facilities'] }),
@@ -79,6 +99,10 @@ export const collectionDefinitions = {
     fields: fields({ text: ['student_id', 'department_id', 'arrival_at', 'reason', 'id_card_status', 'id_card_collected_at', 'id_card_received_by_hod_at', 'id_card_returned_at', 'recorded_by', 'remarks', 'notes', 'status'] }),
     indexes: [{ fields: { student_id: 1, arrival_at: -1 } }, { fields: { department_id: 1, arrival_at: -1 } }],
   },
+  latecomer_settings: {
+    fields: fields({ text: ['setting_key', 'updated_by'], number: ['weekly_threshold'] }),
+    indexes: [{ fields: { setting_key: 1 }, options: { unique: true } }],
+  },
   gate_pass_requests: {
     fields: fields({ text: ['student_id', 'department_id', 'reason', 'destination', 'departure_at', 'expected_return_at', 'status', 'reviewed_by', 'reviewed_at', 'review_comment', 'entry_verified_at', 'exit_verified_at', 'return_verified_at', 'qr_token_hash', 'qr_token_expires_at'] }),
     indexes: [{ fields: { student_id: 1, created_at: -1 } }, { fields: { department_id: 1, status: 1 } }, { fields: { qr_token_hash: 1 }, options: { sparse: true } }],
@@ -91,10 +115,18 @@ export const collectionDefinitions = {
     fields: fields({ text: ['hall_id', 'requested_by', 'event_title', 'event_name', 'chief_guest', 'purpose', 'booking_date', 'date', 'start_time', 'end_time', 'status', 'reviewed_by', 'reviewed_at', 'review_comment', 'department_id'], number: ['participants', 'capacity'] }),
     indexes: [{ fields: { hall_id: 1, booking_date: 1, status: 1, start_time: 1, end_time: 1 } }, { fields: { requested_by: 1, created_at: -1 } }],
   },
+  hall_booking_settings: {
+    fields: fields({ text: ['setting_key', 'updated_by'], number: ['max_advance_days', 'max_duration_hours', 'min_notice_hours'] }),
+    indexes: [{ fields: { setting_key: 1 }, options: { unique: true } }],
+  },
+  hall_audit_logs: {
+    fields: fields({ text: ['action', 'actor_id', 'actor_name', 'actor_role', 'target_id', 'summary', 'reason'] }),
+    indexes: [{ fields: { created_at: -1 } }],
+  },
   events: {
     fields: fields({
-      text: ['title', 'category', 'description', 'chief_guest', 'event_date', 'start_time', 'end_time', 'venue_id', 'created_by', 'department_id', 'status', 'approval_status', 'hod_approval_status', 'campus_approval_status', 'published_at', 'registration_type', 'announcement'],
-      number: ['capacity', 'min_team_size', 'max_team_size'], flag: ['published'], array: ['objectives'],
+      text: ['title', 'category', 'description', 'chief_guest', 'event_date', 'start_time', 'end_time', 'venue_id', 'created_by', 'department_id', 'status', 'approval_status', 'hod_approval_status', 'campus_approval_status', 'published_at', 'registration_type', 'announcement', 'cancellation_reason', 'cancelled_by', 'cancelled_at'],
+      number: ['capacity', 'min_team_size', 'max_team_size'], flag: ['published'], array: ['objectives', 'resource_requirements'],
     }),
     indexes: [{ fields: { status: 1, event_date: 1 } }, { fields: { department_id: 1, status: 1 } }],
   },
@@ -117,6 +149,14 @@ export const collectionDefinitions = {
   event_notifications: {
     fields: fields({ text: ['user_id', 'event_id', 'title', 'message', 'read_at'], flag: ['is_read'] }),
     indexes: [{ fields: { user_id: 1, is_read: 1, created_at: -1 } }],
+  },
+  event_management_settings: {
+    fields: fields({ text: ['setting_key', 'updated_by'], custom: { settings: mixed } }),
+    indexes: [{ fields: { setting_key: 1 }, options: { unique: true } }],
+  },
+  event_activity_logs: {
+    fields: fields({ text: ['actor_id', 'actor_name', 'actor_role', 'action', 'event_id', 'summary'], custom: { metadata: mixed } }),
+    indexes: [{ fields: { created_at: -1 } }, { fields: { event_id: 1, created_at: -1 } }],
   },
   academic_attendance_sessions: {
     fields: fields({ text: ['course', 'session_date', 'department_id', 'department_name', 'academic_program', 'academic_year', 'section', 'marked_by', 'marked_by_name'], object: ['records'] }),
@@ -154,8 +194,32 @@ export const collectionDefinitions = {
     fields: fields({ text: ['title', 'message', 'status', 'submitted_by', 'submitted_by_name', 'reviewed_by', 'reviewed_by_name', 'reviewed_at', 'decision_note'] }),
     indexes: [{ fields: { status: 1, created_at: -1 } }],
   },
+  canteen_outlets: {
+    fields: fields({ text: ['name', 'slug', 'location', 'description', 'status'], flag: ['is_active'], array: ['categories'] }),
+    indexes: [{ fields: { slug: 1 }, options: { unique: true } }],
+  },
+  canteen_menu_items: {
+    fields: fields({ text: ['outlet_id', 'name', 'description', 'category', 'image_url', 'status', 'created_by', 'updated_by'], flag: ['is_available'], number: ['price', 'preparation_minutes'] }),
+    indexes: [{ fields: { outlet_id: 1, status: 1, is_available: 1 } }, { fields: { outlet_id: 1, name: 1 } }],
+  },
+  canteen_orders: {
+    fields: fields({ text: ['order_number', 'outlet_id', 'outlet_name', 'student_id', 'student_name', 'student_email', 'payment_method', 'payment_status', 'order_status', 'pickup_code', 'confirmed_at', 'staff_approved_at', 'staff_approved_by', 'staff_rejected_at', 'staff_rejected_by', 'rejection_reason', 'ready_at', 'ready_by', 'completed_at', 'completed_by', 'collected_at', 'collected_by', 'student_received_at', 'student_received_by', 'upi_transaction_id'], number: ['total_amount'], object: ['items'] }),
+    indexes: [{ fields: { order_number: 1 }, options: { unique: true } }, { fields: { outlet_id: 1, order_status: 1, created_at: -1 } }, { fields: { student_id: 1, created_at: -1 } }, { fields: { pickup_code: 1 }, options: { unique: true } }],
+  },
+  canteen_payments: {
+    fields: fields({ text: ['order_id', 'student_id', 'method', 'status', 'provider', 'provider_reference', 'upi_transaction_id', 'verified_by', 'verified_at', 'failure_reason'], number: ['amount'] }),
+    indexes: [{ fields: { order_id: 1 }, options: { unique: true } }, { fields: { provider_reference: 1 }, options: { unique: true, sparse: true } }],
+  },
+  canteen_audit_logs: {
+    fields: fields({ text: ['action', 'actor_id', 'actor_name', 'actor_role', 'target_id', 'outlet_id', 'summary'], object: ['details'] }),
+    indexes: [{ fields: { created_at: -1 } }, { fields: { outlet_id: 1, created_at: -1 } }],
+  },
+  canteen_settings: {
+    fields: fields({ text: ['setting_key', 'updated_by'] , flag: ['orders_enabled', 'cash_enabled', 'upi_enabled'] }),
+    indexes: [{ fields: { setting_key: 1 }, options: { unique: true } }],
+  },
   service_feedback: {
-    fields: fields({ text: ['service', 'feedback_type', 'student_id', 'student_name', 'department_id', 'title', 'message', 'status', 'reviewed_by', 'reviewed_by_name', 'reviewed_at', 'staff_response'] }),
+    fields: fields({ text: ['service', 'feedback_type', 'student_id', 'student_name', 'department_id', 'outlet_id', 'outlet_name', 'title', 'message', 'status', 'reviewed_by', 'reviewed_by_name', 'reviewed_at', 'staff_response'] }),
     indexes: [{ fields: { service: 1, created_at: -1 } }, { fields: { student_id: 1, service: 1, created_at: -1 } }, { fields: { status: 1, service: 1 } }],
   },
   medical_requests: {

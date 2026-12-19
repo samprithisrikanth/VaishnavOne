@@ -37,15 +37,13 @@ const PERMISSIONS: Record<
   classrooms: {
     super_admin:       ['view', 'create', 'update', 'manage'],
     campus_admin:      ['view', 'create', 'update', 'manage'],
-    hod:               ['view', 'update'],
-    staff:             ['view', 'create', 'update'],
-    student:           ['view'],
-    event_coordinator: ['view'],
+    hod:               ['view', 'create', 'update', 'approve'],
+    staff:             ['view', 'create'],
   },
 
   'hall-booking': {
-    super_admin:       ['view', 'create', 'approve', 'manage'],
-    campus_admin:      ['view', 'create', 'approve', 'manage'],
+    super_admin:       ['view', 'approve', 'manage'],
+    campus_admin:      ['view', 'approve', 'manage'],
     hod:               ['view', 'create'],
     staff:             ['view', 'create'],
     event_coordinator: ['view', 'create'],

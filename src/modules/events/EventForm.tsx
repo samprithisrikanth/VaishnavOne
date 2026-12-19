@@ -38,6 +38,7 @@ export function EventForm({
   const [category, setCategory] = useState<EventCategory>('Technical');
   const [description, setDescription] = useState('');
   const [chiefGuest, setChiefGuest] = useState('');
+  const [resourceRequirements, setResourceRequirements] = useState('');
   const [objectives, setObjectives] = useState<string[]>([]);
   const [eventDate, setEventDate] = useState('');
   const [startTime, setStartTime] = useState('');
@@ -204,6 +205,7 @@ export function EventForm({
       category,
       description: description.trim(),
       chief_guest: chiefGuest.trim(),
+      resource_requirements: resourceRequirements.split(',').map((item) => item.trim()).filter(Boolean).slice(0, 20),
       objectives,
       event_date: eventDate,
       start_time: startTime,
@@ -403,6 +405,12 @@ export function EventForm({
             step={1}
             required
           />
+        </div>
+
+        <div>
+          <label className="label">Venue and resource requirements <span className="font-normal text-slate-400">(optional)</span></label>
+          <input className="input" value={resourceRequirements} onChange={(event) => setResourceRequirements(event.target.value)} placeholder="Projector, microphones, stage setup" maxLength={500} />
+          <p className="mt-1 text-xs text-slate-400">Separate requested resources with commas. Campus Admin reviews these with the venue.</p>
         </div>
 
         {/* Registration Configuration */}

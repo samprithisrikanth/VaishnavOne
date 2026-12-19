@@ -18,6 +18,8 @@ router.get('/', asyncRoute(async (req, res) => {
   const assignedService = serviceForRole(req.user.role);
   const filter = assignedService
     ? { service: assignedService }
+    : ['campus_admin', 'super_admin'].includes(req.user.role)
+      ? { service: 'canteen' }
     : req.user.role === 'student'
       ? { student_id: req.user.id }
       : null;
@@ -32,18 +34,20 @@ router.post('/', asyncRoute(async (req, res) => {
   const feedbackType = text(req.body?.feedback_type, 30);
   const title = text(req.body?.title, 140);
   const message = text(req.body?.message, 3000);
-  if (!['library', 'apollo_shine'].includes(service) || !['suggestion', 'feedback'].includes(feedbackType) || !title || !message) {
+  if (!['library', 'apollo_shine', 'canteen'].includes(service) || !['suggestion', 'feedback'].includes(feedbackType) || !title || !message) {
     return res.status(400).json({ error: 'Choose a service and feedback type, then enter a title and message.' });
   }
   const student = await User.findById(req.user.id).select('full_name department_id academic_department_id').lean();
   const now = new Date().toISOString();
   const record = await modelFor('service_feedback').create({
     service, feedback_type: feedbackType, student_id: req.user.id, student_name: student?.full_name || req.user.name,
+    ...(service === 'canteen' && req.body?.outlet_id ? { outlet_id: text(req.body.outlet_id, 100), outlet_name: text(req.body.outlet_name, 180) } : {}),
     department_id: String(student?.department_id || student?.academic_department_id || ''), title, message,
     status: 'new', created_at: now, updated_at: now,
   });
-  const recipientRole = service === 'library' ? 'librarian' : 'apollo_caretaker';
-  const recipients = await User.find({ role: recipientRole, is_active: { $ne: false } }).select('_id').lean();
+  const recipients = service === 'canteen'
+    ? await User.find({ role: { $in: ['campus_admin', 'super_admin'] }, is_active: { $ne: false } }).select('_id').lean()
+    : await User.find({ role: service === 'library' ? 'librarian' : 'apollo_caretaker', is_active: { $ne: false } }).select('_id').lean();
   for (const recipient of recipients) await notify(recipient._id, `New ${service === 'library' ? 'Library' : 'Apollo Shine'} student ${feedbackType}`, `${record.student_name}: ${title}`);
   res.status(201).json({ data: clean(record) });
 }));

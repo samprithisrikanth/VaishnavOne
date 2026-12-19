@@ -268,3 +268,83 @@
     page-break-inside: auto !important;
   }
 }
+@keyframes campus-bot-sit {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+
+@keyframes campus-bot-jump {
+  0%, 100% { transform: translateY(0) rotate(0); }
+  32% { transform: translateY(-15px) rotate(-5deg) scale(1.025); }
+  62% { transform: translateY(-8px) rotate(3deg) scale(1.01); }
+}
+
+@keyframes campus-bot-think {
+  0%, 100% { transform: translateY(0) rotate(0); }
+  40% { transform: translateY(-2px) rotate(-3deg); }
+  70% { transform: translateY(0) rotate(2deg); }
+}
+
+@keyframes campus-bot-dance {
+  0%, 100% { transform: translateY(0) rotate(0) scale(1); }
+  18% { transform: translateY(-5px) rotate(-9deg) scale(1.02); }
+  38% { transform: translateY(0) rotate(8deg) scale(1); }
+  58% { transform: translateY(-6px) rotate(9deg) scale(1.03); }
+  78% { transform: translateY(0) rotate(-7deg) scale(1); }
+}
+
+@keyframes campus-bot-wave {
+  0%, 100% { transform: rotate(0); }
+  30% { transform: rotate(-24deg) translateY(-2px); }
+  65% { transform: rotate(20deg) translateY(-1px); }
+}
+
+@keyframes campus-bot-step {
+  0%, 100% { transform: translateY(0) rotate(0); }
+  40% { transform: translateY(-3px) rotate(-5deg); }
+  75% { transform: translateY(0) rotate(5deg); }
+}
+
+@keyframes campus-bot-thought {
+  0%, 100% { transform: translateY(0); opacity: .85; }
+  50% { transform: translateY(-3px); opacity: 1; }
+}
+
+.campus-bot {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  overflow: visible;
+}
+
+.campus-bot__character { transform-origin: 50px 55px; animation: campus-bot-sit 3.2s ease-in-out infinite; }
+.campus-bot__arms { transform-origin: 50px 56px; transition: transform 220ms ease-out; }
+.campus-bot__thought, .campus-bot__thinking-face { opacity: 0; transition: opacity 160ms ease-out; }
+.campus-bot--thinking .campus-bot__character { animation: campus-bot-think 1.8s ease-in-out infinite; }
+.campus-bot--thinking .campus-bot__thought, .campus-bot--thinking .campus-bot__thinking-face { opacity: 1; }
+.campus-bot--thinking .campus-bot__terminal { opacity: 0; }
+.campus-bot--thinking .campus-bot__thought { animation: campus-bot-thought 1.3s ease-in-out infinite; transform-origin: 84px 14px; }
+.campus-bot--jumping .campus-bot__character { animation: campus-bot-jump 720ms cubic-bezier(.2,.75,.35,1) 1; }
+.campus-bot--jumping .campus-bot__arms { transform: translateY(-5px) rotate(-7deg); }
+.campus-bot--dancing .campus-bot__character { animation: campus-bot-dance 850ms ease-in-out infinite; }
+.campus-bot--dancing .campus-bot__arms { animation: campus-bot-wave 650ms ease-in-out infinite; transform-origin: 50% 58%; }
+.campus-bot--dancing .campus-bot__legs { animation: campus-bot-step 650ms ease-in-out infinite; transform-origin: 50% 78%; }
+.campus-bot--walking .campus-bot__character { animation: campus-bot-step 420ms ease-in-out infinite; }
+.campus-bot--walking .campus-bot__legs { animation: campus-bot-step 420ms ease-in-out infinite reverse; transform-origin: 50% 78%; }
+.campus-bot--walking .campus-bot__arms { animation: campus-bot-wave 520ms ease-in-out infinite; transform-origin: 50% 58%; }
+.campus-help-bot-track { animation: campus-help-bot-traverse 4s ease-in-out infinite alternate; }
+
+@keyframes campus-help-bot-traverse {
+  from { transform: translateX(0); }
+  to { transform: translateX(calc(100% - 68px)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .campus-help-bot-track { animation: none; left: 50%; transform: translateX(-50%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .campus-bot__character, .campus-bot__thought, .campus-bot__arms, .campus-bot__legs { animation: none !important; }
+  .campus-bot__arms, .campus-bot__thought, .campus-bot__thinking-face { transition: none !important; }
+}

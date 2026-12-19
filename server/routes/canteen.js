@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import User from '../models/User.js';
 import { modelFor } from '../models/Record.js';
 import bcrypt from 'bcryptjs';
@@ -202,7 +202,20 @@ router.get('/outlets/:outletId/menu', asyncRoute(async (req, res) => {
   if (!outlet) return res.status(404).json({ error: 'Canteen outlet not found.' });
   if (!assignedOutlet(req, outlet)) return res.status(403).json({ error: 'You can only access your assigned outlet.' });
   const items = await modelFor('canteen_menu_items').find({ outlet_id: String(outlet._id), status: 'active' }).sort({ category: 1, name: 1 }).lean();
-  res.json({ data: { outlet: clean(outlet), items: items.map(clean) } });
+  const displayItems = items.map((item) => {
+    const row = clean(item);
+    const storedImage = String(row.image_url || '');
+    const relative = storedImage.replace(/^\/?(?:uploads\/)?canteen-menu\//, '');
+    const privateUpload = Boolean(storedImage && relative !== storedImage && !storedImage.startsWith('http'));
+    if (privateUpload) {
+      const expires = Math.floor(Date.now() / 1000) + 600;
+      const signature = createHmac('sha256', process.env.JWT_SECRET).update(`canteen-menu/${relative}:${expires}:${req.user.id}`).digest('hex');
+      const encoded = relative.split('/').map(encodeURIComponent).join('/');
+      row.image_display_url = `${req.protocol}://${req.get('host')}/uploads/canteen-menu/${encoded}?expires=${expires}&uid=${encodeURIComponent(req.user.id)}&sig=${signature}`;
+    }
+    return row;
+  });
+  res.json({ data: { outlet: clean(outlet), items: displayItems } });
 }));
 
 router.post('/outlets/:outletId/menu', allow('super_admin', 'campus_admin', 'canteen_manager', 'canteen_staff'), asyncRoute(async (req, res) => {

@@ -106,6 +106,10 @@ const api:any={
     patch:async(path:string,body:any={})=>request(`/library${path}`,{method:'PATCH',body:JSON.stringify(body)}),
     delete:async(path:string)=>request(`/library${path}`,{method:'DELETE'}),
   },
+  meetings:{
+    get:async(path:string)=>request(`/meeting-announcements${path}`),
+    post:async(path:string,body:any={})=>request(`/meeting-announcements${path}`,{method:'POST',body:JSON.stringify(body)}),
+  },
   serviceFeedback:{
     get:async()=>request('/service-feedback'),
     post:async(body:any={})=>request('/service-feedback',{method:'POST',body:JSON.stringify(body)}),

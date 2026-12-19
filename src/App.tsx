@@ -28,6 +28,7 @@ import { EventsPage } from '@/modules/events/EventsPage';
 import { HelpChatbot } from '@/components/HelpChatbot';
 import { ToastHost } from '@/components/ui/ToastHost';
 import { OfficialInformationPage } from '@/modules/official-information/OfficialInformationPage';
+import { MeetingAnnouncementsPage } from '@/modules/meeting-announcements/MeetingAnnouncementsPage';
 import { ApolloShinePage } from '@/modules/apollo-shine/ApolloShinePage';
 import { AcademicPage } from '@/modules/academics/AcademicPage';
 import { LibraryPage } from '@/modules/library/LibraryPage';
@@ -237,6 +238,10 @@ export default function App() {
               <OfficialInformationPage user={user} />
             )}
 
+            {page === 'meeting-announcements' && role && ['campus_admin', 'super_admin'].includes(role) && (
+              <MeetingAnnouncementsPage user={user} />
+            )}
+
             {page === 'student-profile' && role === 'student' && (
               <StudentProfilePage user={user} />
             )}
@@ -248,7 +253,7 @@ export default function App() {
             {page === 'library' && role && (
               <LibraryPage user={user} onNavigate={setPage} />
             )}
-            {page === 'library-add-book' && role === 'librarian' && (
+            {page === 'library-add-book' && ['librarian', 'campus_admin', 'super_admin'].includes(role) && (
               <LibraryPage user={user} view="add-book" onNavigate={setPage} />
             )}
             {['canteen','canteen-cafeteria','canteen-foodies-gram'].includes(page) && role && ['student', 'campus_admin', 'super_admin', 'canteen_staff'].includes(role) && (

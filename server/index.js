@@ -23,6 +23,7 @@ import canteenRoutes, { seedCanteenOutlets } from './routes/canteen.js';
 import serviceFeedbackRoutes from './routes/serviceFeedback.js';
 import classroomRoutes from './routes/classrooms.js';
 import eventManagementRoutes from './routes/eventManagement.js';
+import meetingAnnouncementRoutes from './routes/meetingAnnouncements.js';
 import { startLibraryReminderSchedule } from './services/libraryReminders.js';
 import { modelFor } from './models/Record.js';
 import { ensureDemoCanteenStaff } from './services/canteenStaffBootstrap.js';
@@ -59,6 +60,7 @@ app.use('/api/canteen', canteenRoutes);
 app.use('/api/service-feedback', serviceFeedbackRoutes);
 app.use('/api/classroom-management', classroomRoutes);
 app.use('/api/event-management', eventManagementRoutes);
+app.use('/api/meeting-announcements', meetingAnnouncementRoutes);
 app.post('/api/assistant/chat', async (req, res, next) => {
   try {
     const user = req.user;
@@ -125,6 +127,17 @@ app.get('/api/uploads/signed-url',authenticate,async(req,res)=>{
     const signature=crypto.createHmac('sha256',process.env.JWT_SECRET).update(`${bucket}/${relative}:${expires}:${user.id}`).digest('hex');
     const encoded=relative.split('/').map(encodeURIComponent).join('/');
     const signedUrl=`${req.protocol}://${req.get('host')}/uploads/${bucket}/${encoded}?expires=${expires}&uid=${encodeURIComponent(user.id)}&sig=${signature}`;
+    return res.json({data:{signedUrl,expiresAt:new Date(expires*1000).toISOString()}});
+  }
+  if(bucket==='canteen-menu'){
+    if(!relative||relative.split('/').some(part=>!part||part==='.'||part==='..'))return res.status(400).json({error:'Invalid menu image reference'});
+    const imagePath=`canteen-menu/${relative}`;
+    const item=await modelFor('canteen_menu_items').findOne({image_url:{$in:[relative,imagePath]},status:'active'}).lean();
+    if(!item)return res.status(404).json({error:'Menu image not found'});
+    const expires=Math.floor(Date.now()/1000)+Math.min(600,Math.max(30,Number(req.query.expiresIn)||300));
+    const signature=crypto.createHmac('sha256',process.env.JWT_SECRET).update(`${bucket}/${relative}:${expires}:${req.user.id}`).digest('hex');
+    const encoded=relative.split('/').map(encodeURIComponent).join('/');
+    const signedUrl=`${req.protocol}://${req.get('host')}/uploads/${bucket}/${encoded}?expires=${expires}&uid=${encodeURIComponent(req.user.id)}&sig=${signature}`;
     return res.json({data:{signedUrl,expiresAt:new Date(expires*1000).toISOString()}});
   }
   if(bucket!=='complaint-evidence'||!relative||relative.split('/').some(part=>!part||part==='.'||part==='..'))return res.status(400).json({error:'Invalid evidence file reference'});

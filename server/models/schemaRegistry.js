@@ -30,6 +30,10 @@ export const collectionDefinitions = {
     fields: fields({ text: ['title', 'message', 'audience', 'department_id', 'created_by', 'author_name', 'author_role', 'status', 'published_at'] }),
     indexes: [{ fields: { status: 1, published_at: -1 } }, { fields: { department_id: 1, published_at: -1 } }],
   },
+  meeting_announcements: {
+    fields: fields({ text: ['title', 'message', 'meeting_type', 'audience', 'department_id', 'department_name', 'recipient_id', 'recipient_name', 'event_date', 'event_time', 'venue', 'created_by', 'created_by_name'], array: ['recipient_ids', 'target_roles'] }),
+    indexes: [{ fields: { created_at: -1 } }, { fields: { recipient_ids: 1, created_at: -1 } }, { fields: { department_id: 1, created_at: -1 } }],
+  },
   departments: {
     fields: fields({ text: ['name', 'code', 'description', 'hod_id', 'head_of_department', 'email'], flag: ['is_active'], indexes: [] }),
     indexes: [{ fields: { code: 1 }, options: { unique: true, sparse: true } }],
@@ -194,6 +198,18 @@ export const collectionDefinitions = {
     fields: fields({ text: ['title', 'message', 'status', 'submitted_by', 'submitted_by_name', 'reviewed_by', 'reviewed_by_name', 'reviewed_at', 'decision_note'] }),
     indexes: [{ fields: { status: 1, created_at: -1 } }],
   },
+  library_fines: {
+    fields: fields({ text: ['loan_id', 'book_id', 'book_title', 'student_id', 'student_name', 'reason', 'status', 'recorded_by', 'recorded_by_name', 'paid_at', 'paid_by', 'payment_method', 'payment_reference'], number: ['amount'] }),
+    indexes: [{ fields: { student_id: 1, created_at: -1 } }, { fields: { status: 1, created_at: -1 } }],
+  },
+  library_settings: {
+    fields: fields({ text: ['setting_key', 'updated_by'], number: ['max_active_loans', 'loan_period_days', 'fine_per_day'], custom: { campus_admin_permissions: mixed } }),
+    indexes: [{ fields: { setting_key: 1 }, options: { unique: true } }],
+  },
+  library_audit_logs: {
+    fields: fields({ text: ['action', 'actor_id', 'actor_name', 'actor_role', 'target_id', 'summary'], object: ['details'] }),
+    indexes: [{ fields: { created_at: -1 } }],
+  },
   canteen_outlets: {
     fields: fields({ text: ['name', 'slug', 'location', 'description', 'status'], flag: ['is_active'], array: ['categories'] }),
     indexes: [{ fields: { slug: 1 }, options: { unique: true } }],
@@ -224,7 +240,7 @@ export const collectionDefinitions = {
   },
   medical_requests: {
     fields: fields({
-      text: ['request_code', 'student_id', 'student_name', 'register_number', 'department_id', 'department_name', 'academic_year', 'section', 'reason', 'description', 'status', 'requested_at', 'staff_reviewed_by', 'staff_reviewer_name', 'staff_reviewed_at', 'staff_remarks', 'caretaker_reviewed_by', 'caretaker_reviewer_name', 'caretaker_reviewed_at', 'caretaker_remarks', 'entry_pass_issued_at', 'entry_pass_code_hash', 'entry_pass_code_expires_at', 'checked_in_at', 'checked_out_at'],
+      text: ['request_code', 'student_id', 'student_name', 'register_number', 'department_id', 'department_name', 'academic_year', 'section', 'reason', 'description', 'status', 'requested_at', 'staff_reviewed_by', 'staff_reviewer_name', 'staff_reviewed_at', 'staff_remarks', 'caretaker_reviewed_by', 'caretaker_reviewer_name', 'caretaker_reviewed_at', 'caretaker_remarks', 'entry_pass_issued_at', 'entry_pass_code_hash', 'entry_pass_code_expires_at', 'checked_in_at', 'checked_out_at', 'visit_disposition', 'visit_disposition_note', 'visit_disposition_by', 'visit_disposition_by_name', 'visit_disposition_at'],
       number: ['entry_pass_code_attempts'],
       custom: { approval_history: mixedArray },
     }),

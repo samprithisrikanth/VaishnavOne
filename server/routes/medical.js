@@ -231,14 +231,20 @@ router.post('/check-in', role('apollo_caretaker'), async (req, res) => {
 });
 
 router.post('/requests/:id/check-out', role('apollo_caretaker'), async (req, res) => {
+  const disposition = String(req.body?.disposition || '');
+  if (!['sent_home', 'resting_at_apollo_shine', 'emergency_transfer'].includes(disposition)) return res.status(400).json({ error: 'Choose whether the student is resting, sent home, or transferred for emergency care.' });
+  const note = String(req.body?.note || '').trim().slice(0, 500);
+  if (disposition === 'emergency_transfer' && !note) return res.status(400).json({ error: 'Enter the destination or emergency transfer details.' });
   const timestamp = now();
+  const staying = disposition === 'resting_at_apollo_shine';
+  const labels = { sent_home: 'Student sent home', resting_at_apollo_shine: 'Student resting in Apollo Shine bed', emergency_transfer: 'Student transferred for emergency care' };
   const record = await MedicalRequest().findOneAndUpdate(
     { _id: req.params.id, status: 'CHECKED_IN', checked_in_at: { $ne: null }, checked_out_at: null },
-    { $set: { status: 'COMPLETED', checked_out_at: timestamp, updated_at: timestamp }, $push: { approval_history: { action: 'Visit completed and student checked out', actor_id: req.user.id, actor_name: req.user.name, status: 'COMPLETED', at: timestamp } } },
+    { $set: { ...(staying ? {} : { status: 'COMPLETED', checked_out_at: timestamp }), visit_disposition: disposition, visit_disposition_note: note, visit_disposition_by: req.user.id, visit_disposition_by_name: req.user.name, visit_disposition_at: timestamp, updated_at: timestamp }, $push: { approval_history: { action: labels[disposition], actor_id: req.user.id, actor_name: req.user.name, status: staying ? 'CHECKED_IN' : 'COMPLETED', remarks: note, at: timestamp } } },
     { new: true },
   );
   if (!record) return res.status(409).json({ error: 'Only a student currently checked in can be checked out.' });
-  await notifyUser(record.student_id, 'Apollo Shine visit completed', `Your visit ${record.request_code} is complete. Check-out has been recorded.`);
+  await notifyUser(record.student_id, staying ? 'Apollo Shine rest recorded' : 'Apollo Shine visit updated', staying ? `Your caretaker recorded that you are resting in an Apollo Shine bed. You remain checked in.` : `${labels[disposition]}.${note ? ` ${note}` : ''}`);
   res.json({ data: clean(record) });
 });
 

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import crypto from 'node:crypto';
 import User from '../models/User.js';
 import { modelFor } from '../models/Record.js';
+import { publishNotification } from '../services/liveNotifications.js';
 
 const router = Router();
 const asyncHandler = (handler) => (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
@@ -67,11 +68,12 @@ async function ensureMedicineStocks() {
 }
 
 async function notifyUser(userId, title, message) {
-  await Notification().create({ user_id: userId, title, message, is_read: false, created_at: now(), updated_at: now() });
+  const record = await Notification().create({ user_id: String(userId), title, message, is_read: false, created_at: now(), updated_at: now() });
+  publishNotification(String(userId), clean(record));
 }
 
-async function notifyStudents(announcement, title, action) {
-  const filter = { role: 'student', is_active: { $ne: false } };
+async function notifyAudience(announcement, title, action) {
+  const filter = { role: { $in: ['student', 'staff', 'hod'] }, is_active: { $ne: false } };
   const departments = announcement.audience === 'all'
     ? []
     : (announcement.department_ids || []).filter(Boolean);
@@ -82,7 +84,8 @@ async function notifyStudents(announcement, title, action) {
   const students = await User.find(filter).select('_id').lean();
   const message = `${announcement.title}: ${action}`;
   if (students.length) {
-    await Notification().insertMany(students.map((student) => ({ user_id: String(student._id), title, message, is_read: false, created_at: now(), updated_at: now() })));
+    const records = await Notification().insertMany(students.map((student) => ({ user_id: String(student._id), title, message, is_read: false, created_at: now(), updated_at: now() })));
+    records.forEach((record) => publishNotification(String(record.user_id), clean(record)));
   }
 }
 
@@ -333,7 +336,7 @@ router.post('/medicine-stocks/:id/confirm-restock', role('apollo_caretaker'), as
 });
 
 router.get('/announcements', async (req, res) => {
-  if (!['student', 'apollo_caretaker', 'campus_admin', 'super_admin'].includes(req.user.role)) return res.status(403).json({ error: 'Not authorized.' });
+  if (!['student', 'staff', 'hod', 'apollo_caretaker', 'campus_admin', 'super_admin'].includes(req.user.role)) return res.status(403).json({ error: 'Not authorized.' });
   let filter;
   if (req.user.role === 'apollo_caretaker') filter = { created_by: req.user.id };
   else if (['campus_admin', 'super_admin'].includes(req.user.role)) filter = {};
@@ -369,7 +372,10 @@ router.post('/announcements', role('apollo_caretaker'), async (req, res) => {
     status: 'active', approval_status: 'pending', created_at: timestamp, updated_at: timestamp,
   });
   const admins = await User.find({ role: 'campus_admin', is_active: { $ne: false } }).select('_id').lean();
-  if (admins.length) await Notification().insertMany(admins.map((admin) => ({ user_id: String(admin._id), title: 'Apollo Shine update awaiting approval', message: `${title} was submitted by the Apollo Shine caretaker.`, is_read: false, created_at: timestamp, updated_at: timestamp })));
+  if (admins.length) {
+    const records = await Notification().insertMany(admins.map((admin) => ({ user_id: String(admin._id), title: 'Apollo Shine update awaiting approval', message: `${title} was submitted by the Apollo Shine caretaker.`, is_read: false, created_at: timestamp, updated_at: timestamp })));
+    records.forEach((record) => publishNotification(String(record.user_id), clean(record)));
+  }
   res.status(201).json({ data: clean(announcement) });
 });
 
@@ -399,10 +405,13 @@ router.patch('/announcements/:id', role('apollo_caretaker'), async (req, res) =>
   announcement.updated_by = req.user.id;
   announcement.updated_at = now();
   await announcement.save();
-  if (announcement.status === 'cancelled' && wasApproved) await notifyStudents(announcement, 'Apollo Shine healthcare update cancelled', `${announcement.title} has been cancelled.`);
+  if (announcement.status === 'cancelled' && wasApproved) await notifyAudience(announcement, 'Apollo Shine announcement cancelled', `${announcement.title} has been cancelled.`);
   if (contentChanged && announcement.status !== 'cancelled') {
     const admins = await User.find({ role: 'campus_admin', is_active: { $ne: false } }).select('_id').lean();
-    if (admins.length) await Notification().insertMany(admins.map((admin) => ({ user_id: String(admin._id), title: 'Apollo Shine update awaiting approval', message: `${announcement.title} was updated and resubmitted for approval.`, is_read: false, created_at: announcement.updated_at, updated_at: announcement.updated_at })));
+    if (admins.length) {
+      const records = await Notification().insertMany(admins.map((admin) => ({ user_id: String(admin._id), title: 'Apollo Shine update awaiting approval', message: `${announcement.title} was updated and resubmitted for approval.`, is_read: false, created_at: announcement.updated_at, updated_at: announcement.updated_at })));
+      records.forEach((record) => publishNotification(String(record.user_id), clean(record)));
+    }
   }
   res.json({ data: clean(announcement) });
 });
@@ -423,9 +432,9 @@ router.post('/announcements/:id/review', role('campus_admin'), async (req, res) 
     return exists ? res.status(409).json({ error: 'This announcement has already been reviewed.' }) : res.status(404).json({ error: 'Announcement not found.' });
   }
   const action = decision === 'approve' ? 'Apollo Shine healthcare announcement' : 'Apollo Shine update review';
-  const message = decision === 'approve' ? `${announcement.title} is now visible in Official Information.` : `${announcement.title} was not approved.${remarks ? ` ${remarks}` : ''}`;
+  const message = decision === 'approve' ? `${announcement.title} is now visible in the Apollo Shine module.` : `${announcement.title} was not approved.${remarks ? ` ${remarks}` : ''}`;
   await notifyUser(announcement.created_by, action, message);
-  if (decision === 'approve' && announcement.status === 'active') await notifyStudents(announcement, 'Apollo Shine healthcare announcement', 'A new approved update is available in Official Information.');
+  if (decision === 'approve' && announcement.status === 'active') await notifyAudience(announcement, 'New Apollo Shine announcement', 'An approved announcement is now available in the Apollo Shine module.');
   res.json({ data: clean(announcement) });
 });
 

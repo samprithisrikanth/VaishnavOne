@@ -330,8 +330,11 @@ export default function App() {
             {page === 'apollo-shine' && ['student', 'staff'].includes(role) && (
               <ApolloShinePage user={user} />
             )}
+            {page === 'apollo-shine' && role === 'hod' && (
+              <ApolloShinePage user={user} view="announcements" />
+            )}
             {page === 'apollo-shine' && ['campus_admin', 'super_admin'].includes(role) && (
-              <div className="space-y-5"><OfficialInformationPage user={user} /><ApolloShinePage user={user} view="medicine-stocks" /></div>
+              <ApolloShinePage user={user} view="medicine-stocks" />
             )}
             {page === 'health-care' && role === 'apollo_caretaker' && (
               <ApolloShinePage user={user} view="health-care" />

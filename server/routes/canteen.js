@@ -3,6 +3,7 @@ import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import User from '../models/User.js';
 import { modelFor } from '../models/Record.js';
 import bcrypt from 'bcryptjs';
+import { publishNotification } from '../services/liveNotifications.js';
 
 const router = Router();
 const outletsSeed = [
@@ -47,6 +48,11 @@ async function audit(req, action, targetId, summary, outletId = '') {
   const now = new Date().toISOString();
   await modelFor('canteen_audit_logs').create({ action, actor_id: req.user.id, actor_name: req.user.full_name || req.user.name || req.user.email, actor_role: req.user.role, target_id: String(targetId || ''), outlet_id: String(outletId || ''), summary: text(summary, 500), created_at: now, updated_at: now });
 }
+async function notifyUsers(userIds, title, message, timestamp = new Date().toISOString()) {
+  if (!userIds.length) return;
+  const records = await modelFor('event_notifications').insertMany(userIds.map((userId) => ({ user_id: String(userId), title, message, is_read: false, created_at: timestamp, updated_at: timestamp })));
+  records.forEach((record) => publishNotification(String(record.user_id), clean(record)));
+}
 
 export async function seedCanteenOutlets() {
   const Outlet = modelFor('canteen_outlets');
@@ -88,6 +94,53 @@ export async function seedCanteenOutlets() {
 router.get('/outlets', asyncRoute(async (req, res) => {
   const filter = ['campus_admin', 'super_admin'].includes(req.user.role) && req.query.include_inactive === 'true' ? {} : { is_active: true, status: 'active' };
   res.json({ data: (await modelFor('canteen_outlets').find(filter).sort({ name: 1 }).lean()).map(clean) });
+}));
+
+router.get('/announcements', allow('student', 'staff', 'hod', 'campus_admin', 'super_admin', 'canteen_staff'), asyncRoute(async (req, res) => {
+  const role = req.user.role;
+  const filter = {};
+  if (role === 'canteen_staff') {
+    const outlet = await modelFor('canteen_outlets').findOne({ slug: req.user.canteen_outlet_id }).select('_id name').lean();
+    if (!outlet) return res.status(403).json({ error: 'This canteen account has no assigned outlet.' });
+    filter.outlet_id = String(outlet._id);
+  } else if (['student', 'staff', 'hod'].includes(role)) {
+    filter.status = 'approved';
+    const outletId = text(req.query.outlet_id, 100);
+    if (outletId) filter.outlet_id = outletId;
+  } else if (req.query.outlet_id) filter.outlet_id = text(req.query.outlet_id, 100);
+  const rows = await modelFor('canteen_announcements').find(filter).sort({ created_at: -1 }).limit(500).lean();
+  res.json({ data: rows.map(clean) });
+}));
+
+router.post('/announcements', allow('canteen_staff'), asyncRoute(async (req, res) => {
+  const title = text(req.body?.title, 180), message = text(req.body?.message, 3000);
+  if (!title || !message) return res.status(400).json({ error: 'Enter an announcement title and message.' });
+  const outlet = await modelFor('canteen_outlets').findOne({ slug: req.user.canteen_outlet_id, is_active: true }).lean();
+  if (!outlet) return res.status(403).json({ error: 'This canteen account has no active assigned outlet.' });
+  const timestamp = new Date().toISOString();
+  const announcement = await modelFor('canteen_announcements').create({ outlet_id: String(outlet._id), outlet_name: outlet.name, title, message, status: 'pending', submitted_by: req.user.id, submitted_by_name: req.user.full_name || req.user.name || 'Canteen Staff', created_at: timestamp, updated_at: timestamp });
+  const admins = await User.find({ role: 'campus_admin', is_active: { $ne: false } }).select('_id').lean();
+  await notifyUsers(admins.map((admin) => admin._id), 'Canteen announcement awaiting approval', `${outlet.name}: ${title} was submitted by canteen staff.`, timestamp);
+  res.status(201).json({ data: clean(announcement) });
+}));
+
+router.patch('/announcements/:id/review', allow('campus_admin'), asyncRoute(async (req, res) => {
+  const decision = text(req.body?.decision, 20);
+  if (!['approve', 'reject'].includes(decision)) return res.status(400).json({ error: 'Choose approve or reject.' });
+  const timestamp = new Date().toISOString();
+  const announcement = await modelFor('canteen_announcements').findOneAndUpdate(
+    { _id: req.params.id, status: 'pending' },
+    { $set: { status: decision === 'approve' ? 'approved' : 'rejected', reviewed_by: req.user.id, reviewed_by_name: req.user.full_name || req.user.name || 'Campus Admin', review_remarks: text(req.body?.remarks, 500), reviewed_at: timestamp, updated_at: timestamp } },
+    { new: true },
+  );
+  if (!announcement) return res.status(409).json({ error: 'This canteen announcement has already been reviewed or no longer exists.' });
+  if (decision === 'approve') {
+    const recipients = await User.find({ role: { $in: ['student', 'staff', 'hod'] }, is_active: { $ne: false } }).select('_id').lean();
+    await notifyUsers(recipients.map((recipient) => recipient._id), `Canteen announcement: ${announcement.title}`, `${announcement.outlet_name}: an approved announcement is now available in the Canteen module.`, timestamp);
+  } else {
+    await notifyUsers([announcement.submitted_by], 'Canteen announcement not approved', `${announcement.title}${announcement.review_remarks ? `: ${announcement.review_remarks}` : '.'}`, timestamp);
+  }
+  res.json({ data: clean(announcement) });
 }));
 
 router.post('/outlets', allow('campus_admin', 'super_admin'), asyncRoute(async (req, res) => {

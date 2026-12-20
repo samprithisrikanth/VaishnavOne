@@ -113,7 +113,7 @@ const api:any={
     post:async(path:string,body:any={})=>request(`/meeting-announcements${path}`,{method:'POST',body:JSON.stringify(body)}),
   },
   serviceFeedback:{
-    get:async()=>request('/service-feedback'),
+    get:async(service:string)=>request(`/service-feedback?service=${encodeURIComponent(service)}`),
     post:async(body:any={})=>request('/service-feedback',{method:'POST',body:JSON.stringify(body)}),
     patch:async(id:string,body:any={})=>request(`/service-feedback/${encodeURIComponent(id)}`,{method:'PATCH',body:JSON.stringify(body)}),
   },

@@ -209,7 +209,7 @@ export const NAV_ITEMS: NavItem[] = [
     id: 'apollo-shine',
     label: 'Apollo Shine Medical',
     icon: HeartPulse,
-    roles: ['student', 'staff', 'campus_admin', 'super_admin'],
+    roles: ['student', 'staff', 'hod', 'campus_admin', 'super_admin'],
   },
   {
     id: 'health-care',

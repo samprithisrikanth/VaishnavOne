@@ -16,13 +16,17 @@ const notify = async (userId, title, message) => {
 };
 
 router.get('/', asyncRoute(async (req, res) => {
+  const requestedService = text(req.query.service, 30);
+  if (!['library', 'apollo_shine', 'canteen'].includes(requestedService)) {
+    return res.status(400).json({ error: 'Select a valid feedback service.' });
+  }
   const assignedService = serviceForRole(req.user.role);
   const filter = assignedService
-    ? { service: assignedService }
+    ? assignedService === requestedService ? { service: requestedService } : null
     : ['campus_admin', 'super_admin'].includes(req.user.role)
-      ? { service: 'canteen' }
+      ? { service: requestedService }
     : ['student', 'staff', 'hod'].includes(req.user.role)
-      ? { student_id: req.user.id }
+      ? { student_id: req.user.id, service: requestedService }
       : null;
   if (!filter) return res.status(403).json({ error: 'Only students and service managers can access suggestions and feedback.' });
   const rows = await modelFor('service_feedback').find(filter).sort({ created_at: -1 }).limit(500).lean();

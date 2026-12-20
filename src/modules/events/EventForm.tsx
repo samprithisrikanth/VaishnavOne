@@ -7,6 +7,7 @@ import type {
   CreateEventInput,
   CampusHall,
   EventRegistrationType,
+  EventDepartment,
 } from './event.types';
 import { aiApi } from '@/lib/ai';
 import { createEventPoster, downloadEventPoster } from './eventPoster';
@@ -14,6 +15,8 @@ import { toast } from '@/lib/toast';
 
 interface EventFormProps {
   halls: CampusHall[];
+  departments: EventDepartment[];
+  creatorDepartmentId?: string;
   onSubmit: (input: CreateEventInput) => void | Promise<void>;
   onCancel: () => void;
   canUseAi?: boolean;
@@ -30,6 +33,8 @@ const CATEGORIES: EventCategory[] = [
 
 export function EventForm({
   halls,
+  departments,
+  creatorDepartmentId,
   onSubmit,
   onCancel,
   canUseAi = false,
@@ -45,6 +50,8 @@ export function EventForm({
   const [endTime, setEndTime] = useState('');
   const [venueId, setVenueId] = useState('');
   const [capacity, setCapacity] = useState('');
+  const [departmentId, setDepartmentId] = useState(creatorDepartmentId || '');
+  const [departmentScope, setDepartmentScope] = useState<'department' | 'all'>('department');
 
   const [registrationType, setRegistrationType] =
     useState<EventRegistrationType>('individual');
@@ -211,6 +218,8 @@ export function EventForm({
       start_time: startTime,
       end_time: endTime,
       venue_id: venueId || null,
+      department_id: departmentScope === 'department' ? departmentId : null,
+      department_scope: departmentScope,
       capacity: participantCapacity,
       registration_type: registrationType,
       min_team_size: minimumTeamSize,
@@ -221,9 +230,10 @@ export function EventForm({
       setLoading(true);
       await onSubmit(input);
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'Unable to create event.'
-      );
+      const message = err instanceof Error ? err.message : String((err as { message?: unknown; error?: unknown })?.error || (err as { message?: unknown })?.message || '');
+      setError(!message || message.toLowerCase().includes('unable to create event') || message.toLowerCase().includes('hall has a booking or event conflict')
+        ? 'This hall is already booked or has another event during that time. Choose a different hall or time slot, then try again.'
+        : message);
     } finally {
       setLoading(false);
     }
@@ -256,7 +266,7 @@ export function EventForm({
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-5">
-        {canUseAi && <section className="rounded-xl border border-violet-200 bg-violet-50/60 p-4">
+        <section className="rounded-xl border border-violet-200 bg-violet-50/60 p-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h3 className="flex items-center gap-2 font-semibold text-violet-950">
@@ -267,12 +277,24 @@ export function EventForm({
                 Enter the event details below, then let AI write a tailored description and objectives. Everything remains editable.
               </p>
             </div>
-            <button type="button" onClick={() => void generateAiDraft()} disabled={aiLoading || loading || !title.trim() || !eventDate || !startTime || !endTime || !venueId || !capacity} className="btn-primary shrink-0">
+            {canUseAi && <button type="button" onClick={() => void generateAiDraft()} disabled={aiLoading || loading} className="btn-primary shrink-0">
               {aiLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
               {aiLoading ? 'Writing...' : 'Generate Description & Objectives'}
-            </button>
+            </button>}
           </div>
-        </section>}
+          <div className="mt-4 max-w-xl">
+            <label className="label">Notify department *</label>
+            <select className="input" value={departmentScope === 'all' ? 'all' : departmentId} onChange={(event) => {
+              const value = event.target.value;
+              if (value === 'all') { setDepartmentScope('all'); setDepartmentId(''); }
+              else { setDepartmentScope('department'); setDepartmentId(value); }
+            }} required>
+              {departmentScope === 'department' && !departmentId && <option value="">Select a department</option>}
+              <option value="all">All departments</option>
+              {departments.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}
+            </select>
+          </div>
+        </section>
 
         <div>
           <label className="label">Event Title *</label>
@@ -526,7 +548,7 @@ export function EventForm({
             className="btn-primary"
             disabled={loading || aiLoading}
           >
-            {loading ? 'Submitting...' : 'Submit for HOD Approval'}
+            {loading ? 'Submitting...' : 'Submit for Campus Admin Approval'}
           </button>
         </div>
       </form>

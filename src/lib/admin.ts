@@ -25,7 +25,7 @@ export async function getAdminAssignmentOptions(): Promise<{
     api
       .from('profiles')
       .select('id, full_name, department_id')
-      .eq('role', 'staff')
+      .eq('role', 'maintenance')
       .eq('is_active', true)
       .not('department_id', 'is', null)
       .order('full_name'),

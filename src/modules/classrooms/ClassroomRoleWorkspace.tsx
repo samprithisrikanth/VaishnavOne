@@ -14,7 +14,7 @@ const years = ['1st Year', '2nd Year', '3rd Year'];
 const panel = 'rounded-xl border border-violet-200 bg-white p-5 shadow-sm';
 const field = 'w-full rounded-lg border border-violet-200 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-100';
 
-export function ClassroomRoleWorkspace({ role, workspace, onRefresh }: { role: Role; workspace: ClassroomWorkspace; onRefresh: () => void }) {
+export function ClassroomRoleWorkspace({ role, workspace, view, onRefresh }: { role: Role; workspace: ClassroomWorkspace; view: 'management' | 'allocations'; onRefresh: () => void }) {
   const isAdmin = role === 'campus_admin' || role === 'super_admin';
   const isHod = role === 'hod';
   const isStaff = role === 'staff';
@@ -23,12 +23,13 @@ export function ClassroomRoleWorkspace({ role, workspace, onRefresh }: { role: R
   const canReviewChanges = role === 'super_admin' || isHod || (role === 'campus_admin' && campusPermissions.review_requests !== false);
   const canManageMaintenance = role === 'super_admin' || isHod || (role === 'campus_admin' && campusPermissions.review_maintenance !== false);
   const canViewReports = role !== 'campus_admin' || campusPermissions.view_analytics !== false;
-  const [tab, setTab] = useState<'schedule' | 'requests' | 'maintenance' | 'reports'>(isStaff ? 'schedule' : 'schedule');
+  const [tab, setTab] = useState<'requests' | 'maintenance' | 'reports'>('requests');
   const [saving, setSaving] = useState(false);
-  const [allocation, setAllocation] = useState({ classroom_id: '', department_id: '', academic_year: '1st Year', section: 'A', weekday: 'Monday', start_time: '09:00', end_time: '09:50', notes: '' });
+  const [allocation, setAllocation] = useState({ classroom_id: '', department_id: '', academic_year: '1st Year', section: 'A', weekday: 'Monday', booking_date: '', start_time: '09:00', end_time: '09:50', notes: '' });
   const [change, setChange] = useState({ request_type: 'temporary_change', classroom_id: '', requested_classroom_id: '', requested_date: '', weekday: 'Monday', start_time: '09:00', end_time: '09:50', reason: '' });
   const [maintenance, setMaintenance] = useState({ classroom_id: '', issue_type: 'Projector', priority: 'medium', description: '' });
   const [reviewComment, setReviewComment] = useState<Record<string, string>>({});
+  const [bookingFilter, setBookingFilter] = useState<'pending' | 'active' | 'rejected'>('pending');
   const [settings, setSettings] = useState({ default_period_minutes: 50, conflict_policy: 'prevent' as 'prevent' | 'warn', campus_admin_permissions: { view_all: true, manage_inventory: true, manage_allocations: true, review_requests: true, review_maintenance: true, view_analytics: true } });
 
   useEffect(() => {
@@ -54,25 +55,28 @@ export function ClassroomRoleWorkspace({ role, workspace, onRefresh }: { role: R
   };
 
   return <section className="space-y-5">
-    <SectionSelector value={tab} onChange={setTab} options={
-      ([['schedule', 'Allocations & schedules'], ['requests', 'Change requests'], ['maintenance', 'Maintenance'], ...(canViewReports ? [['reports', 'Utilization & reports'] as const] : [])] as const).map(([id, label]) => ({ id, label }))
-    } />
+    {view === 'management' && <SectionSelector value={tab} onChange={setTab} options={
+      ([['requests', 'Change requests'], ['maintenance', 'Maintenance'], ...(canViewReports ? [['reports', 'Utilization & reports'] as const] : [])] as const).map(([id, label]) => ({ id, label }))
+    } />}
 
-    {tab === 'schedule' && <div className="space-y-4">
+    {view === 'allocations' && <div className="space-y-4">
+      {role === 'campus_admin' && <section className={`${panel} space-y-3`}><div><h2 className="font-semibold text-slate-900">Classroom Booking Requests</h2><p className="mt-1 text-sm text-slate-500">Review HOD requests before they become active classroom allocations.</p></div><div className="flex gap-2">{(['pending', 'active', 'rejected'] as const).map((status) => <button type="button" key={status} onClick={() => setBookingFilter(status)} className={`rounded-lg px-3 py-2 text-sm font-semibold capitalize ${bookingFilter === status ? 'bg-violet-700 text-white' : 'bg-violet-50 text-violet-800'}`}>{status === 'active' ? 'Approved' : status}</button>)}</div>{workspace.allocations.filter((item) => item.requested_by && item.status === bookingFilter).length ? workspace.allocations.filter((item) => item.requested_by && item.status === bookingFilter).map((item) => <article key={item.id} className="rounded-lg border border-violet-100 bg-white p-4"><div className="grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-4"><p><b>HOD:</b> {item.requester_name || item.requested_by}</p><p><b>Department:</b> {item.department_name}</p><p><b>Classroom:</b> {roomById.get(item.classroom_id)?.room_code} · {roomById.get(item.classroom_id)?.name}</p><p><b>Date:</b> {item.booking_date || item.weekday}</p><p><b>Time:</b> {item.start_time}–{item.end_time}</p><p><b>Purpose:</b> {item.notes || '—'}</p><p><b>Status:</b> <span className="capitalize">{item.status === 'active' ? 'Approved' : item.status}</span></p><p><b>Submitted:</b> {item.created_at ? new Date(item.created_at).toLocaleString() : '—'}</p></div>{bookingFilter === 'pending' && <div className="mt-3 flex gap-2"><button disabled={saving} onClick={() => void run(() => updateClassroomAllocation(item.id, 'approved'), 'Classroom booking approved.')} className="rounded-lg bg-emerald-700 px-3 py-2 text-sm font-semibold text-white">Approve</button><button disabled={saving} onClick={() => void run(() => updateClassroomAllocation(item.id, 'rejected'), 'Classroom booking rejected.')} className="rounded-lg bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-700">Reject</button></div>}</article>) : <Empty>No {bookingFilter} classroom booking requests.</Empty>}</section>}
       {canViewReports && <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Metric label="Active classrooms" value={workspace.analytics.activeClassrooms} /><Metric label="Available now" value={workspace.analytics.availableClassrooms} /><Metric label="Allocated classrooms" value={workspace.analytics.allocatedClassrooms} /><Metric label="Schedule entries" value={workspace.analytics.allocationCount} />
       </div>}
-      {canManageAllocations && <form className={`${panel} space-y-3`} onSubmit={(event) => { event.preventDefault(); void run(async () => { await createClassroomAllocation(allocation); setAllocation((previous) => ({ ...previous, notes: '' })); }, 'Classroom allocation saved.'); }}>
-        <div><h2 className="font-semibold text-slate-900">Allocate a classroom</h2><p className="mt-1 text-sm text-slate-500">Conflicting room schedules are blocked automatically.</p></div>
+      {canManageAllocations && role !== 'campus_admin' && <form className={`${panel} space-y-3`} onSubmit={(event) => { event.preventDefault(); void run(async () => { await createClassroomAllocation(allocation); setAllocation((previous) => ({ ...previous, notes: '' })); }, 'Classroom allocation saved.'); }}>
+        <div><h2 className="font-semibold text-slate-900">{isHod ? 'Request a classroom booking' : 'Allocate a classroom'}</h2><p className="mt-1 text-sm text-slate-500">{isHod ? 'Your request will remain pending until Campus Admin reviews it.' : 'Conflicting room schedules are blocked automatically.'}</p></div>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <select required className={field} value={allocation.classroom_id} onChange={(e) => setAllocation({ ...allocation, classroom_id: e.target.value })}><option value="">Select classroom</option>{activeRooms.map((room) => <option key={room.id} value={room.id}>{room.room_code} · {room.name}</option>)}</select>
           {isAdmin && <select required className={field} value={allocation.department_id} onChange={(e) => setAllocation({ ...allocation, department_id: e.target.value })}><option value="">Select department</option>{workspace.departments.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}</select>}
           <select className={field} value={allocation.academic_year} onChange={(e) => setAllocation({ ...allocation, academic_year: e.target.value })}>{years.map((year) => <option key={year}>{year}</option>)}</select>
           <input required className={field} aria-label="Section" placeholder="Section" value={allocation.section} onChange={(e) => setAllocation({ ...allocation, section: e.target.value })} />
           <select className={field} value={allocation.weekday} onChange={(e) => setAllocation({ ...allocation, weekday: e.target.value })}>{weekdays.map((day) => <option key={day}>{day}</option>)}</select>
+          {isHod && <input required type="date" min={new Date().toLocaleDateString('en-CA')} className={field} value={allocation.booking_date} onChange={(e) => setAllocation({ ...allocation, booking_date: e.target.value })} />}
           <label className="text-xs text-slate-500">From<input required type="time" className={field} value={allocation.start_time} onChange={(e) => setAllocation({ ...allocation, start_time: e.target.value })} /></label>
           <label className="text-xs text-slate-500">Until<input required type="time" className={field} value={allocation.end_time} onChange={(e) => setAllocation({ ...allocation, end_time: e.target.value })} /></label>
-          <button disabled={saving} className="rounded-lg bg-violet-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">{saving ? 'Saving…' : 'Save allocation'}</button>
+          {isHod && <input required minLength={5} maxLength={400} placeholder="Purpose / reason for booking" className={field} value={allocation.notes} onChange={(e) => setAllocation({ ...allocation, notes: e.target.value })} />}
+          <button disabled={saving || (isHod && allocation.end_time <= allocation.start_time)} className="rounded-lg bg-violet-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">{saving ? 'Saving…' : isHod ? 'Submit booking request' : 'Save allocation'}</button>
         </div>
       </form>}
       <div className={panel}><h2 className="mb-3 flex items-center gap-2 font-semibold text-slate-900"><CalendarClock size={18} className="text-violet-700" />Classroom schedule</h2>
@@ -80,7 +84,7 @@ export function ClassroomRoleWorkspace({ role, workspace, onRefresh }: { role: R
       </div>
     </div>}
 
-    {tab === 'requests' && <div className="space-y-4">
+    {view === 'management' && tab === 'requests' && <div className="space-y-4">
       {(isStaff || isHod) && <form className={`${panel} space-y-3`} onSubmit={(event) => { event.preventDefault(); void run(async () => { await createClassroomChangeRequest(change); setChange({ ...change, reason: '' }); }, 'Classroom request submitted.'); }}>
         <div><h2 className="font-semibold text-slate-900">Request a classroom change</h2><p className="mt-1 text-sm text-slate-500">Staff requests go to your HOD. HOD requests for extra rooms go to Campus Admin.</p></div>
         {(isHod || isStaff) && <select className={field} value={change.request_type} onChange={(e) => setChange({ ...change, request_type: e.target.value })}><option value="temporary_change">Temporary classroom change</option>{isHod && <option value="additional_classroom">Request an additional classroom</option>}<option value="scheduling_conflict">Report a scheduling conflict</option></select>}
@@ -99,7 +103,7 @@ export function ClassroomRoleWorkspace({ role, workspace, onRefresh }: { role: R
       </div>
     </div>}
 
-    {tab === 'maintenance' && <div className="space-y-4">
+    {view === 'management' && tab === 'maintenance' && <div className="space-y-4">
       {(isStaff || isHod || isAdmin) && <form className={`${panel} space-y-3`} onSubmit={(event) => { event.preventDefault(); void run(async () => { await createClassroomMaintenanceRequest(maintenance); setMaintenance({ ...maintenance, description: '' }); }, 'Maintenance issue reported.'); }}>
         <div><h2 className="font-semibold text-slate-900">Report a classroom issue</h2><p className="mt-1 text-sm text-slate-500">Report damaged equipment, projectors, fans, lights or other issues.</p></div>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"><select required className={field} value={maintenance.classroom_id} onChange={(e) => setMaintenance({ ...maintenance, classroom_id: e.target.value })}><option value="">Select classroom</option>{workspace.classrooms.map((room) => <option key={room.id} value={room.id}>{room.room_code} · {room.name}</option>)}</select><select className={field} value={maintenance.issue_type} onChange={(e) => setMaintenance({ ...maintenance, issue_type: e.target.value })}>{['Projector', 'Fan', 'Light', 'Smart board', 'Furniture', 'Electrical', 'Other'].map((issue) => <option key={issue}>{issue}</option>)}</select><select className={field} value={maintenance.priority} onChange={(e) => setMaintenance({ ...maintenance, priority: e.target.value })}><option value="low">Low priority</option><option value="medium">Medium priority</option><option value="high">High priority</option><option value="urgent">Urgent</option></select><input required minLength={5} className={field} placeholder="Describe the issue" value={maintenance.description} onChange={(e) => setMaintenance({ ...maintenance, description: e.target.value })} /></div><button disabled={saving} className="rounded-lg bg-violet-700 px-4 py-2 text-sm font-semibold text-white">Submit maintenance request</button>
@@ -109,7 +113,7 @@ export function ClassroomRoleWorkspace({ role, workspace, onRefresh }: { role: R
       </div>
     </div>}
 
-    {tab === 'reports' && <div className="space-y-4">
+    {view === 'management' && tab === 'reports' && <div className="space-y-4">
       <div className={`${panel} flex flex-wrap items-center justify-between gap-3`}><div><h2 className="font-semibold text-slate-900">Classroom utilization</h2><p className="mt-1 text-sm text-slate-500">Usage is based on active scheduled allocations.</p></div><button onClick={exportReport} className="inline-flex items-center gap-2 rounded-lg border border-violet-200 px-4 py-2 text-sm font-semibold text-violet-800"><Download size={16} />Export usage report</button></div>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"><Metric label="Classrooms in platform" value={workspace.analytics.totalClassrooms} /><Metric label="Unallocated rooms" value={workspace.analytics.unallocatedClassrooms} /><Metric label="Open maintenance" value={openMaintenance.length} /><Metric label="Schedule conflicts" value={workspace.changeRequests.filter((request) => request.request_type === 'scheduling_conflict').length} /></div>
       {role === 'super_admin' && <div className={panel}><h2 className="flex items-center gap-2 font-semibold"><Settings2 size={18} className="text-violet-700" />System classroom policy and Campus Admin permissions</h2><form className="mt-3 space-y-4" onSubmit={(event) => { event.preventDefault(); void run(() => saveClassroomSettings(settings), 'Classroom settings saved.'); }}><div className="flex flex-wrap items-end gap-3"><label className="text-sm text-slate-600">Default period length (minutes)<input type="number" min="30" max="180" step="5" className={`${field} mt-1 w-52`} value={settings.default_period_minutes} onChange={(e) => setSettings({ ...settings, default_period_minutes: Number(e.target.value) })} /></label><label className="text-sm text-slate-600">Conflict policy<select className={`${field} mt-1 w-52`} value={settings.conflict_policy} onChange={(e) => setSettings({ ...settings, conflict_policy: e.target.value as 'prevent' | 'warn' })}><option value="prevent">Prevent overlapping allocations</option><option value="warn">Warn and require manual resolution</option></select></label></div><div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{([['view_all', 'View all classrooms'], ['manage_inventory', 'Add, edit and deactivate classrooms'], ['manage_allocations', 'Manage schedules and allocations'], ['review_requests', 'Review classroom change requests'], ['review_maintenance', 'Manage maintenance requests'], ['view_analytics', 'View utilization reports']] as const).map(([key, label]) => <label key={key} className="flex items-center gap-2 rounded-lg border border-violet-100 bg-violet-50/50 p-3 text-sm text-slate-700"><input type="checkbox" checked={settings.campus_admin_permissions[key]} onChange={(e) => setSettings({ ...settings, campus_admin_permissions: { ...settings.campus_admin_permissions, [key]: e.target.checked } })} className="accent-violet-700" />{label}</label>)}</div><button disabled={saving} className="rounded-lg bg-violet-700 px-4 py-2 text-sm font-semibold text-white">Save policy</button></form></div>}

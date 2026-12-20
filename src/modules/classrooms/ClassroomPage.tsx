@@ -290,8 +290,8 @@ function ClassroomDetailModal({
 // ─── Main Page ─────────────────────────────────────────────────────────────────
 
 export function ClassroomPage({ role }: Props) {
-  const [adminSection, setAdminSection] = useState<'directory' | 'operations'>('directory');
   const isAdmin = role === 'super_admin' || role === 'campus_admin';
+  const [classroomSection, setClassroomSection] = useState<'directory' | 'operations' | 'allocations'>(isAdmin ? 'directory' : 'allocations');
   const [classrooms, setClassrooms] = useState<Classroom[]>([]);
   const [workspace, setWorkspace] = useState<ClassroomWorkspace | null>(null);
   const [loading, setLoading] = useState(true);
@@ -513,7 +513,7 @@ export function ClassroomPage({ role }: Props) {
           </button>
           {canManage && (
             <button
-              onClick={() => { setAdminSection('directory'); openCreate(); }}
+              onClick={() => { setClassroomSection('directory'); openCreate(); }}
               className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm text-white hover:bg-slate-800"
             >
               <Plus size={17} />
@@ -523,11 +523,12 @@ export function ClassroomPage({ role }: Props) {
         </div>
       </div>
 
-      {isAdmin && <SectionSelector value={adminSection} onChange={setAdminSection} options={[
+      <SectionSelector value={classroomSection} onChange={setClassroomSection} options={[
         { id: 'directory', label: 'Classroom directory' },
         { id: 'operations', label: 'Schedules & management' },
-      ]} />}
-      {(!isAdmin || adminSection === 'directory') && <>
+        { id: 'allocations', label: 'Allocations & schedules' },
+      ]} />
+      {classroomSection === 'directory' && <>
       {/* Stats */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
         <StatCard
@@ -703,7 +704,8 @@ export function ClassroomPage({ role }: Props) {
       </p>
 
       </>}
-      {workspace && (!isAdmin || adminSection === 'operations') && <ClassroomRoleWorkspace role={role} workspace={workspace} onRefresh={() => void loadClassrooms()} />}
+      {workspace && classroomSection === 'operations' && <ClassroomRoleWorkspace role={role} workspace={workspace} view="management" onRefresh={() => void loadClassrooms()} />}
+      {workspace && classroomSection === 'allocations' && <ClassroomRoleWorkspace role={role} workspace={workspace} view="allocations" onRefresh={() => void loadClassrooms()} />}
 
       {/* Confirm Activate/Deactivate Modal */}
       <Modal

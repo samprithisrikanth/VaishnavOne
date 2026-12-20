@@ -80,8 +80,7 @@ export async function getCampusHalls(): Promise<CampusHall[]> {
 
 /**
  * Create an event through the database RPC.
- * The database assigns the creator's department and starts
- * the HOD approval workflow.
+ * The selected department audience is saved and the event is sent to Campus Admin for approval.
  */
 export async function createCampusEvent(
   input: CreateEventInput
@@ -97,6 +96,8 @@ export async function createCampusEvent(
     p_start_time: input.start_time,
     p_end_time: input.end_time,
     p_venue_id: input.venue_id,
+    p_department_id: input.department_id,
+    p_department_scope: input.department_scope,
     p_capacity: input.capacity,
     p_registration_type: input.registration_type,
     p_min_team_size: input.min_team_size,
@@ -108,7 +109,7 @@ export async function createCampusEvent(
 }
 
 /**
- * HOD or Campus Administrator reviews an event.
+ * Campus Admin reviews an event.
  * Actual authorization is enforced by the database function.
  */
 export async function reviewCampusEvent(

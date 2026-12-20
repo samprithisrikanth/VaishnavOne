@@ -6,7 +6,7 @@ import { seedDemoLibraryBooksWhenEmpty } from '../services/demoLibraryBooks.js';
 
 const router = Router();
 const librarians = ['librarian', 'campus_admin', 'super_admin'];
-const readers = ['student', 'librarian', 'campus_admin', 'super_admin'];
+const readers = ['student', 'staff', 'hod', 'librarian', 'campus_admin', 'super_admin'];
 const asyncRoute = (handler) => (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
 const allow = (...roles) => (req, res, next) => roles.includes(req.user?.role)
   ? next() : res.status(403).json({ error: 'You do not have permission to access the Library.' });
@@ -116,14 +116,14 @@ router.delete('/books/:id', allow(...librarians), campusAbility('manage_books'),
 }));
 
 router.get('/loans', allow(...readers), asyncRoute(async (req, res) => {
-  const filter = req.user.role === 'student'
+  const filter = ['student', 'staff', 'hod'].includes(req.user.role)
     ? { borrower_id: req.user.id }
     : {};
   const loans = await modelFor('library_loans').find(filter).sort({ created_at: -1 }).limit(1000).lean();
   res.json({ data: loans.map(clean) });
 }));
 
-router.post('/loans', allow('student'), asyncRoute(async (req, res) => {
+router.post('/loans', allow('student', 'staff', 'hod'), asyncRoute(async (req, res) => {
   const bookId = text(req.body?.book_id, 80);
   const book = await modelFor('library_books').findOne({ _id: bookId, status: { $ne: 'inactive' } }).lean();
   if (!book) return res.status(404).json({ error: 'Book not found in the active catalogue.' });
@@ -133,11 +133,11 @@ router.post('/loans', allow('student'), asyncRoute(async (req, res) => {
   if (openLoans >= Number(rules.max_active_loans || 3)) return res.status(409).json({ error: `Your active borrowing limit is ${rules.max_active_loans || 3} books.` });
   const activeLoan = await modelFor('library_loans').exists({ borrower_id: req.user.id, book_id: bookId, status: { $in: ['requested', 'borrowed', 'overdue'] } });
   if (activeLoan) return res.status(409).json({ error: 'You already have an open request or loan for this book.' });
-  const student = await User.findById(req.user.id).select('full_name register_number department_id academic_department_id').lean();
+  const student = await User.findById(req.user.id).select('full_name register_number department_id academic_department_id role').lean();
   const now = new Date().toISOString();
   const loan = await modelFor('library_loans').create({
     book_id: bookId, book_title: book.title, borrower_id: req.user.id, borrower_name: student?.full_name || req.user.name,
-    register_number: student?.register_number || '', department_id: String(student?.department_id || student?.academic_department_id || ''),
+    borrower_role: student?.role || req.user.role, register_number: student?.register_number || '', department_id: String(student?.department_id || student?.academic_department_id || ''),
     status: 'requested', requested_at: now, created_at: now, updated_at: now,
   });
   res.status(201).json({ data: clean(loan) });
@@ -271,7 +271,7 @@ router.patch('/donations/:id', allow('super_admin'), asyncRoute(async (req, res)
 }));
 
 router.get('/announcements', allow(...readers), asyncRoute(async (req, res) => {
-  const filter = req.user.role === 'student' ? { status: 'approved' } : {};
+  const filter = ['student', 'staff', 'hod'].includes(req.user.role) ? { status: 'approved' } : {};
   const rows = await modelFor('library_announcements').find(filter).sort({ created_at: -1 }).limit(300).lean();
   res.json({ data: rows.map(clean) });
 }));
@@ -326,30 +326,48 @@ router.patch('/settings', allow('campus_admin', 'super_admin'), asyncRoute(async
   res.json({ data: clean(settings) });
 }));
 
-router.get('/fines', allow('librarian', 'campus_admin', 'super_admin'), asyncRoute(async (req, res) => {
-  const filter = req.user.role === 'librarian' ? {} : {};
+router.get('/fines', allow('student', 'hod', 'librarian', 'campus_admin', 'super_admin'), asyncRoute(async (req, res) => {
+  let filter = {};
+  if (req.user.role === 'student') filter = { student_id: req.user.id };
+  if (req.user.role === 'hod') {
+    const departmentId = String(req.user.department_id || req.user.academic_department_id || '');
+    if (!departmentId) return res.json({ data: [] });
+    const departmentStudents = await User.find({ role: 'student', $or: [{ department_id: departmentId }, { academic_department_id: departmentId }] }).distinct('_id');
+    filter = { $or: [{ department_id: departmentId }, { student_id: { $in: departmentStudents.map(String) } }] };
+  }
   const rows = await modelFor('library_fines').find(filter).sort({ created_at: -1 }).limit(1000).lean();
   res.json({ data: rows.map(clean) });
 }));
 
 router.post('/fines', allow('librarian', 'campus_admin'), campusAbility('manage_fines'), asyncRoute(async (req, res) => {
-  const amount = Number(req.body?.amount), studentId = text(req.body?.student_id, 80), bookTitle = text(req.body?.book_title, 180), reason = text(req.body?.reason, 500);
-  if (!studentId || !bookTitle || !reason || !Number.isFinite(amount) || amount <= 0 || amount > 100000) return res.status(400).json({ error: 'Enter the student, book, damage details, and a valid fine amount.' });
-  const student = await User.findOne({ _id: studentId, role: 'student' }).select('full_name').lean();
+  const amount = Number(req.body?.amount), studentId = text(req.body?.student_id, 80), studentName = text(req.body?.student_name, 180), bookTitle = text(req.body?.book_title, 180), reason = text(req.body?.reason, 500);
+  if ((!studentId && !studentName) || !bookTitle || !reason || !Number.isFinite(amount) || amount <= 0 || amount > 100000) return res.status(400).json({ error: 'Enter the student, book, damage details, and a valid fine amount.' });
+  const studentQuery = studentId ? { _id: studentId, role: 'student' } : { full_name: { $regex: `^${studentName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, $options: 'i' }, role: 'student' };
+  const student = await User.findOne(studentQuery).select('full_name department_id academic_department_id').lean();
   if (!student) return res.status(404).json({ error: 'Student account not found.' });
   const now = new Date().toISOString();
-  const fine = await modelFor('library_fines').create({ loan_id: text(req.body?.loan_id, 80), book_id: text(req.body?.book_id, 80), book_title: bookTitle, student_id: studentId, student_name: student.full_name, reason, amount, status: 'unpaid', recorded_by: req.user.id, recorded_by_name: req.user.name || req.user.full_name, created_at: now, updated_at: now });
+  const fine = await modelFor('library_fines').create({ loan_id: text(req.body?.loan_id, 80), book_id: text(req.body?.book_id, 80), book_title: bookTitle, student_id: String(student._id), student_name: student.full_name, department_id: String(student.department_id || student.academic_department_id || ''), reason, amount, status: 'unpaid', recorded_by: req.user.id, recorded_by_name: req.user.name || req.user.full_name, created_at: now, updated_at: now });
   await audit(req, 'fine_assessed', fine._id, `Assessed a damage fine for ${student.full_name}.`, { amount, book_title: bookTitle });
-  await notifyUser(studentId, 'Library fine recorded', `A fine of ₹${amount.toFixed(2)} was recorded for ${bookTitle}.`);
+  await notifyUser(String(student._id), 'Library fine recorded', `A fine of ₹${amount.toFixed(2)} was recorded for ${bookTitle}.`);
+  const departmentId = String(student.department_id || student.academic_department_id || '');
+  const hods = departmentId ? await User.find({ role: 'hod', is_active: { $ne: false }, $or: [{ department_id: departmentId }, { academic_department_id: departmentId }] }).select('_id').lean() : [];
+  await notifyUsers(hods.map((hod) => hod._id), 'Library fine recorded', `${student.full_name} has a ₹${amount.toFixed(2)} fine for ${bookTitle}.`);
   res.status(201).json({ data: clean(fine) });
 }));
 
-router.patch('/fines/:id', allow('librarian', 'campus_admin'), campusAbility('manage_fines'), asyncRoute(async (req, res) => {
+router.patch('/fines/:id', allow('librarian'), asyncRoute(async (req, res) => {
   if (text(req.body?.action, 20) !== 'paid') return res.status(400).json({ error: 'Choose paid to record fine payment.' });
+  const paymentMethod = text(req.body?.payment_method, 30).toLowerCase();
+  if (!['cash', 'upi'].includes(paymentMethod)) return res.status(400).json({ error: 'Choose cash or UPI as the payment method.' });
   const now = new Date().toISOString();
-  const fine = await modelFor('library_fines').findOneAndUpdate({ _id: req.params.id, status: 'unpaid' }, { $set: { status: 'paid', paid_at: now, paid_by: req.user.id, payment_method: text(req.body?.payment_method, 30) || 'cash', payment_reference: text(req.body?.payment_reference, 120), updated_at: now } }, { new: true });
+  const fine = await modelFor('library_fines').findOneAndUpdate({ _id: req.params.id, status: 'unpaid' }, { $set: { status: 'paid', paid_at: now, paid_by: req.user.id, payment_method: paymentMethod, payment_reference: text(req.body?.payment_reference, 120), updated_at: now } }, { new: true });
   if (!fine) return res.status(409).json({ error: 'Fine is already paid or no longer exists.' });
-  await audit(req, 'fine_paid', fine._id, `Recorded payment for ${fine.student_name}.`, { amount: fine.amount });
+  await audit(req, 'fine_paid', fine._id, `Recorded payment for ${fine.student_name}.`, { amount: fine.amount, payment_method: paymentMethod });
+  await notifyUser(fine.student_id, 'Library fine paid', `Your ₹${Number(fine.amount).toFixed(2)} fine for ${fine.book_title} was marked paid by the Librarian via ${paymentMethod.toUpperCase()}.`);
+  const fineStudent = fine.department_id ? null : await User.findById(fine.student_id).select('department_id academic_department_id').lean();
+  const departmentId = fine.department_id || String(fineStudent?.department_id || fineStudent?.academic_department_id || '');
+  const hods = departmentId ? await User.find({ role: 'hod', is_active: { $ne: false }, $or: [{ department_id: departmentId }, { academic_department_id: departmentId }] }).select('_id').lean() : [];
+  await notifyUsers(hods.map((hod) => hod._id), 'Library fine payment recorded', `${fine.student_name} paid the ₹${Number(fine.amount).toFixed(2)} fine for ${fine.book_title} via ${paymentMethod.toUpperCase()}.`);
   res.json({ data: clean(fine) });
 }));
 

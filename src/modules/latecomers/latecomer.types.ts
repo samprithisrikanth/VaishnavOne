@@ -16,6 +16,7 @@ export interface LatecomerRecord {
   // Related profile and department information
   student?: {
     full_name: string;
+    register_number?: string | null;
   } | null;
 
   department?: {

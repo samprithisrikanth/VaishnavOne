@@ -43,6 +43,7 @@ import type {
 interface Props {
   userId: string;
   userName?: string;
+  userShift?: 'shift_1' | 'shift_2';
   role: Role;
 }
 
@@ -386,6 +387,7 @@ function GatePassScanner({
 
 export function GatePassPage({
   userId,
+  userShift,
   role,
 }: Props) {
   const isStudent = role === 'student';
@@ -404,6 +406,11 @@ export function GatePassPage({
   const [destination, setDestination] = useState('');
   const [departureAt, setDepartureAt] = useState('');
   const [expectedReturnAt, setExpectedReturnAt] = useState('');
+  const [shift, setShift] = useState<'shift_1' | 'shift_2' | ''>(userShift || '');
+
+  useEffect(() => {
+    if (userShift && !shift) setShift(userShift);
+  }, [userShift, shift]);
 
   const [activeQr, setActiveQr] =
     useState<GatePassQrPayload | null>(null);
@@ -454,14 +461,15 @@ export function GatePassPage({
           destination,
           departureAt,
           expectedReturnAt,
-        },
-        userId
+          shift: shift as 'shift_1' | 'shift_2',
+        }
       );
 
       setReason('');
       setDestination('');
       setDepartureAt('');
       setExpectedReturnAt('');
+      setShift(userShift || '');
 
       setSuccess('Gate pass request submitted successfully.');
       toast('Gate pass request submitted successfully.','success');
@@ -623,6 +631,14 @@ export function GatePassPage({
           </h2>
 
           <form onSubmit={handleCreate} className="space-y-4">
+            <div>
+              <label className="mb-1 block text-sm font-medium text-slate-700">College shift</label>
+              <select required value={shift} onChange={(event) => setShift(event.target.value as 'shift_1' | 'shift_2' | '')} className={inputClass}>
+                <option value="">Select your shift</option>
+                <option value="shift_1">Shift 1 – Morning Batch (08:20 AM–01:00 PM)</option>
+                <option value="shift_2">Shift 2 – Evening Batch (01:20 PM–05:30 PM)</option>
+              </select>
+            </div>
             <div>
               <label className="mb-1 block text-sm font-medium text-slate-700">
                 Reason for leaving

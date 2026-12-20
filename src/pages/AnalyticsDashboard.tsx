@@ -11,7 +11,7 @@ import {
   Building2,
 } from 'lucide-react';
 
-import type { Complaint } from '@/types';
+import type { Complaint, Role } from '@/types';
 import { api } from '@/lib/api';
 import { getUnionComplaints } from '@/lib/complaints';
 import { PageHeader, StatCard } from '@/components/ui/StatCard';
@@ -64,8 +64,12 @@ function formatDays(days: number): string {
 
 export function AnalyticsDashboard({
   complaints,
+  role,
+  departmentId,
 }: {
   complaints: Complaint[];
+  role: Role;
+  departmentId?: string | null;
 }) {
   const [liveComplaints, setLiveComplaints] = useState<Complaint[]>(complaints);
   const [departments, setDepartments] = useState<Department[]>([]);
@@ -76,28 +80,33 @@ export function AnalyticsDashboard({
     setLiveComplaints(complaints);
   }, [complaints]);
 
-  // Subscribe to live complaint database changes.
+  // Load the role-scoped data immediately, then keep it synchronized with
+  // complaint changes. The API applies the same permissions for both reads.
   useEffect(() => {
     let active = true;
     let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+
+    const loadComplaints = async () => {
+      try {
+        const updated = await getUnionComplaints();
+
+        if (active) {
+          setLiveComplaints(updated);
+        }
+      } catch (error) {
+        console.error('Campus Pulse refresh failed:', error);
+      }
+    };
 
     const refreshComplaints = () => {
       if (refreshTimer) {
         clearTimeout(refreshTimer);
       }
 
-      refreshTimer = setTimeout(async () => {
-        try {
-          const updated = await getUnionComplaints();
-
-          if (active) {
-            setLiveComplaints(updated);
-          }
-        } catch (error) {
-          console.error('Campus Pulse refresh failed:', error);
-        }
-      }, 300);
+      refreshTimer = setTimeout(() => void loadComplaints(), 300);
     };
+
+    void loadComplaints();
 
     const channel = api
       .channel('campus-pulse-live')
@@ -129,7 +138,7 @@ export function AnalyticsDashboard({
 
       api.removeChannel(channel);
     };
-  }, []);
+  }, [role]);
 
   // Load department information.
   useEffect(() => {
@@ -288,7 +297,11 @@ export function AnalyticsDashboard({
   }, [liveComplaints]);
 
   const departmentPerformance = useMemo(() => {
-    return departments
+    const visibleDepartments = ['hod', 'staff'].includes(role)
+      ? departments.filter((department) => department.id === departmentId)
+      : departments;
+
+    return visibleDepartments
       .map((department) => {
         const assigned = liveComplaints.filter(
           (complaint) => complaint.departmentId === department.id
@@ -310,7 +323,7 @@ export function AnalyticsDashboard({
       })
       .filter((department) => department.total > 0)
       .sort((a, b) => b.total - a.total);
-  }, [departments, liveComplaints]);
+  }, [departments, departmentId, liveComplaints, role]);
 
   const lastSevenDays = useMemo(() => {
     const cutoff = new Date();
@@ -339,7 +352,11 @@ export function AnalyticsDashboard({
     <div>
       <PageHeader
         title="Campus Pulse Analytics"
-        subtitle="Institution-wide insights into complaints, recurring issues and resolution performance."
+        subtitle={role === 'hod'
+          ? 'Department insights into complaints and resolution performance.'
+          : role === 'staff'
+            ? 'Insights into complaints assigned to you and their resolution performance.'
+            : 'Institution-wide insights into complaints, recurring issues and resolution performance.'}
       />
 
       {/* Main metrics */}

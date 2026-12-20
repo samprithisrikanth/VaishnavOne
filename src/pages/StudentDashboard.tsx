@@ -502,7 +502,7 @@ export function StudentDashboard({
                   <textarea
                     className="input min-h-[85px] resize-none"
                     placeholder="Share your feedback about the resolution..."
-                    value={reviewingId === verification.id ? reviewRemark : ''}
+                    value={reviewRemark}
                     onChange={(event) => {
                       setReviewRemark(event.target.value);
                       setReviewError('');

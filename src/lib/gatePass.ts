@@ -17,12 +17,14 @@ const SAFE_REQUEST_COLUMNS = [
   'destination',
   'departure_at',
   'expected_return_at',
+  'shift',
   'status',
   'reviewed_by',
   'reviewed_at',
   'review_comment',
   'entry_verified_at',
   'exit_verified_at',
+  'return_verified_at',
   'qr_token_expires_at',
   'created_at',
   'updated_at',
@@ -30,22 +32,22 @@ const SAFE_REQUEST_COLUMNS = [
 
 // Create a new gate pass request (Student).
 export async function createGatePass(
-  input: CreateGatePassInput,
-  _studentId: string
+  input: CreateGatePassInput
 ): Promise<GatePassRequest> {
   const reason = input.reason.trim();
   const destination = input.destination.trim();
   const departure = new Date(input.departureAt);
   const expectedReturn = new Date(input.expectedReturnAt);
-  if (!reason || !destination) throw new Error('Reason and destination are required.');
+  if (!reason || !destination || !['shift_1', 'shift_2'].includes(input.shift)) throw new Error('Reason, destination and college shift are required.');
   if (Number.isNaN(departure.getTime()) || Number.isNaN(expectedReturn.getTime()) || departure <= new Date() || expectedReturn <= departure) {
     throw new Error('Departure must be in the future and expected return must be after departure.');
   }
   const { data, error } = await api.rpc('create_gate_pass_request', {
     p_reason: reason,
     p_destination: destination,
-    p_departure_at: departure.toISOString(),
-    p_expected_return_at: expectedReturn.toISOString(),
+    p_departure_at: input.departureAt,
+    p_expected_return_at: input.expectedReturnAt,
+    p_shift: input.shift,
   });
   if (error) throw new Error(error.message || 'Unable to create gate pass.');
   return data as GatePassRequest;

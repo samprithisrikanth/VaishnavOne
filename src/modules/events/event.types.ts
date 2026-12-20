@@ -31,6 +31,7 @@ export interface CampusEvent {
   venue_name?: string;
   capacity: number;
   department_id: string | null;
+  department_scope?: 'department' | 'all';
   created_by: string;
   created_at: string;
   status: EventStatus;
@@ -58,10 +59,17 @@ export interface CreateEventInput {
   start_time: string;
   end_time: string;
   venue_id: string | null;
+  department_id: string | null;
+  department_scope: 'department' | 'all';
   capacity: number;
   registration_type: EventRegistrationType;
   min_team_size: number | null;
   max_team_size: number | null;
+}
+
+export interface EventDepartment {
+  id: string;
+  name: string;
 }
 
 export interface EventRegistration {

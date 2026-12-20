@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ScanLine,
   CheckCircle2,
@@ -23,7 +23,22 @@ interface ScanRecord {
   message: string;
 }
 
+interface GatePassHistoryRecord {
+  id: string;
+  student_name: string;
+  roll_number: string;
+  department: string;
+  shift: string | null;
+  departure_at: string;
+  expected_return_at: string;
+  exit_verified_at: string | null;
+  return_verified_at: string | null;
+  status: string;
+}
+
 export function SecurityDashboard() {
+  const campusTimezone = import.meta.env.VITE_CAMPUS_TIMEZONE || 'Asia/Kolkata';
+  const filterClass = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100';
   const [scanning, setScanning] = useState(false);
   const [starting, setStarting] = useState(false);
   const [message, setMessage] = useState('');
@@ -32,6 +47,31 @@ export function SecurityDashboard() {
   const [recentScans, setRecentScans] = useState<ScanRecord[]>([]);
   const [todayCount, setTodayCount] = useState(0);
   const [verificationAction, setVerificationAction] = useState<'exit' | 'return'>('exit');
+  const [gatePassHistory, setGatePassHistory] = useState<GatePassHistoryRecord[]>([]);
+  const [historyDate, setHistoryDate] = useState('');
+  const [historyStudent, setHistoryStudent] = useState('');
+  const [historyStatus, setHistoryStatus] = useState('all');
+
+  const loadGatePassHistory = useCallback(async () => {
+    const result = await api.functions.invoke('gate-pass-history') as { data?: { success?: boolean; records?: GatePassHistoryRecord[] }; error?: { message?: string } | null };
+    if (result.error) throw new Error(result.error.message || 'Unable to load gate pass history.');
+    if (result.data?.success) setGatePassHistory(result.data.records || []);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    void loadGatePassHistory().catch((historyError: unknown) => {
+      if (active) setError(historyError instanceof Error ? historyError.message : 'Unable to load gate pass history.');
+    });
+    return () => { active = false; };
+  }, [loadGatePassHistory]);
+
+  const filteredHistory = gatePassHistory.filter((record) => {
+    const search = historyStudent.trim().toLowerCase();
+    const matchesStudent = !search || `${record.student_name} ${record.roll_number}`.toLowerCase().includes(search);
+    const localDate = record.departure_at ? new Date(record.departure_at).toLocaleDateString('en-CA', { timeZone: campusTimezone }) : '';
+    return matchesStudent && (!historyDate || localDate === historyDate) && (historyStatus === 'all' || record.status === historyStatus);
+  });
 
   const scannerRef = useRef<Html5Qrcode | null>(null);
   const processingRef = useRef(false);
@@ -101,6 +141,7 @@ export function SecurityDashboard() {
               result: 'success',
               message: msg,
             });
+            void loadGatePassHistory().catch(() => undefined);
           } catch (err) {
             const msg =
               err instanceof Error ? err.message : 'Verification failed.';
@@ -113,6 +154,7 @@ export function SecurityDashboard() {
               result: 'error',
               message: msg,
             });
+            void loadGatePassHistory().catch(() => undefined);
           }
         },
         () => undefined
@@ -195,6 +237,7 @@ export function SecurityDashboard() {
               result: 'success',
               message: msg,
             });
+            void loadGatePassHistory().catch(() => undefined);
           } catch (err) {
             const msg =
               err instanceof Error ? err.message : 'Verification failed.';
@@ -260,6 +303,26 @@ export function SecurityDashboard() {
           subtitle="In this session"
         />
       </div>
+
+      <section className="card space-y-4 p-5">
+        <div>
+          <h2 className="text-base font-semibold text-slate-900">Gatepass History</h2>
+          <p className="mt-1 text-sm text-slate-500">Historical gatepass approvals and verified campus movements. View only.</p>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <input type="date" value={historyDate} onChange={(event) => setHistoryDate(event.target.value)} aria-label="Filter gatepass history by date" className={filterClass} />
+          <input type="search" value={historyStudent} onChange={(event) => setHistoryStudent(event.target.value)} placeholder="Search student or roll number" aria-label="Filter gatepass history by student" className={filterClass} />
+          <select value={historyStatus} onChange={(event) => setHistoryStatus(event.target.value)} aria-label="Filter gatepass history by status" className={filterClass}>
+            <option value="all">All statuses</option><option value="pending">Pending</option><option value="approved">Approved</option><option value="rejected">Rejected</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option>
+          </select>
+        </div>
+        {filteredHistory.length ? <div className="overflow-x-auto rounded-xl border border-slate-200">
+          <table className="min-w-[1120px] w-full text-left text-sm">
+            <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th className="px-3 py-3">Student</th><th className="px-3 py-3">Department / Shift</th><th className="px-3 py-3">Gatepass date</th><th className="px-3 py-3">Approved exit</th><th className="px-3 py-3">Approved return</th><th className="px-3 py-3">Exit scanned</th><th className="px-3 py-3">Return scanned</th><th className="px-3 py-3">Status</th></tr></thead>
+            <tbody className="divide-y divide-slate-100">{filteredHistory.map((record) => <tr key={record.id} className="align-top"><td className="px-3 py-3"><span className="font-medium text-slate-900">{record.student_name}</span><span className="mt-1 block text-xs text-slate-500">{record.roll_number || 'Roll number unavailable'}</span></td><td className="px-3 py-3">{record.department}<span className="mt-1 block text-xs text-slate-500">{record.shift === 'shift_1' ? 'Shift 1 · Morning' : record.shift === 'shift_2' ? 'Shift 2 · Evening' : 'Shift not recorded'}</span></td><td className="px-3 py-3">{new Date(record.departure_at).toLocaleDateString('en-IN', { timeZone: campusTimezone })}</td><td className="px-3 py-3">{new Date(record.departure_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', timeZone: campusTimezone })}</td><td className="px-3 py-3">{new Date(record.expected_return_at).toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short', timeZone: campusTimezone })}</td><td className="px-3 py-3">{record.exit_verified_at ? new Date(record.exit_verified_at).toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short', timeZone: campusTimezone }) : 'Not scanned'}</td><td className="px-3 py-3">{record.return_verified_at ? new Date(record.return_verified_at).toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short', timeZone: campusTimezone }) : 'Not scanned'}</td><td className="px-3 py-3 capitalize">{record.status}</td></tr>)}</tbody>
+          </table>
+        </div> : <p className="rounded-lg bg-slate-50 px-4 py-6 text-center text-sm text-slate-500">No gatepass history matches these filters.</p>}
+      </section>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         {/* Scanner */}

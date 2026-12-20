@@ -264,7 +264,7 @@ router.delete('/outlets/:outletId/menu/:itemId', allow('super_admin', 'campus_ad
   res.json({ data: clean(item) });
 }));
 
-router.post('/orders', allow('student'), asyncRoute(async (req, res) => {
+router.post('/orders', allow('student', 'staff', 'hod'), asyncRoute(async (req, res) => {
   const { outlet_id: outletId, items: requestedItems, payment_method: paymentMethod } = req.body || {};
   const settings = await modelFor('canteen_settings').findOne({ setting_key: 'platform' }).lean();
   if (settings?.orders_enabled === false) return res.status(403).json({ error: 'Canteen pre-orders are temporarily paused.' });
@@ -280,20 +280,37 @@ router.post('/orders', allow('student'), asyncRoute(async (req, res) => {
   const orderItems = menu.map((item) => ({ menu_item_id: String(item._id), name: item.name, quantity: quantities.get(String(item._id)), unit_price: item.price, line_total: money(item.price * quantities.get(String(item._id))) }));
   const amount = money(orderItems.reduce((sum, item) => sum + item.line_total, 0));
   const now = new Date().toISOString(), orderId = randomUUID(), pickupCode = randomBytes(5).toString('hex').toUpperCase();
-  const student = await User.findById(req.user.id).select('full_name email').lean();
+  const student = await User.findById(req.user.id).select('full_name email role').lean();
+  if (!student) return res.status(404).json({ error: 'Your account details could not be loaded.' });
+  const customerGroup = ['staff', 'hod'].includes(student.role) ? 'faculty' : 'student';
   const paymentStatus = paymentMethod === 'cash' ? 'awaiting_cash' : 'pending_verification';
-  const order = await modelFor('canteen_orders').create({ _id: orderId, order_number: `CN-${Date.now()}-${randomUUID().slice(0, 8).toUpperCase()}`, outlet_id: String(outlet._id), outlet_name: outlet.name, student_id: req.user.id, student_name: student.full_name, student_email: student.email, items: orderItems, total_amount: amount, payment_method: paymentMethod, payment_status: paymentStatus, order_status: 'new_order', pickup_code: pickupCode, created_at: now, updated_at: now });
+  const order = await modelFor('canteen_orders').create({ _id: orderId, order_number: `CN-${Date.now()}-${randomUUID().slice(0, 8).toUpperCase()}`, outlet_id: String(outlet._id), outlet_name: outlet.name, customer_group: customerGroup, student_id: req.user.id, student_name: student.full_name, student_email: student.email, items: orderItems, total_amount: amount, payment_method: paymentMethod, payment_status: paymentStatus, order_status: 'new_order', pickup_code: pickupCode, created_at: now, updated_at: now });
   await modelFor('canteen_payments').create({ order_id: orderId, student_id: req.user.id, method: paymentMethod, amount, status: paymentStatus, ...(paymentMethod === 'upi' ? { provider: 'manual_upi_verification' } : {}), created_at: now, updated_at: now });
-  await audit(req, 'order_created', orderId, `Student placed ${paymentMethod.toUpperCase()} order ${order.order_number}`, String(outlet._id));
+  await audit(req, 'order_created', orderId, `${customerGroup === 'faculty' ? 'Faculty member' : 'Student'} placed ${paymentMethod.toUpperCase()} order ${order.order_number}`, String(outlet._id));
   res.status(201).json({ data: clean(order) });
 }));
 
-router.get('/orders/mine', allow('student'), asyncRoute(async (req, res) => {
+router.get('/orders/mine', allow('student', 'staff', 'hod'), asyncRoute(async (req, res) => {
   const orders = await modelFor('canteen_orders').find({ student_id: req.user.id }).sort({ created_at: -1 }).limit(100).lean();
   const outletIds = [...new Set(orders.map((order) => order.outlet_id))];
   const outlets = await modelFor('canteen_outlets').find({ _id: { $in: outletIds } }).select('name').lean();
   const outletNames = new Map(outlets.map((outlet) => [String(outlet._id), outlet.name]));
   res.json({ data: orders.map((order) => ({ ...clean(order), outlet_name: order.outlet_name || outletNames.get(String(order.outlet_id)) || 'Campus outlet', pickup_code: ['approved', 'ready_for_collection', 'completed', 'confirmed', 'ready', 'collected'].includes(order.order_status) ? order.pickup_code : '' })) });
+}));
+
+router.delete('/orders/:orderId', allow('student'), asyncRoute(async (req, res) => {
+  const order = await modelFor('canteen_orders').findOneAndDelete({
+    _id: req.params.orderId,
+    student_id: req.user.id,
+    order_status: 'new_order',
+    payment_status: { $in: ['awaiting_cash', 'pending_verification'] },
+    staff_approved_at: null,
+    upi_transaction_id: { $in: [null, ''] },
+  });
+  if (!order) return res.status(409).json({ error: 'Only your unapproved order with no submitted or confirmed payment can be deleted.' });
+  await modelFor('canteen_payments').deleteOne({ order_id: String(order._id), status: { $in: ['awaiting_cash', 'pending_verification'] } });
+  await audit(req, 'order_deleted', order._id, `Student deleted unapproved order ${order.order_number}`, order.outlet_id);
+  res.json({ message: 'Order deleted.' });
 }));
 
 router.get('/orders', allow('canteen_manager', 'canteen_staff', 'campus_admin', 'super_admin'), asyncRoute(async (req, res) => {
@@ -349,7 +366,7 @@ router.patch('/orders/:orderId/ready', allow('canteen_staff', 'canteen_manager',
   res.json({ data: clean(updated) });
 }));
 
-router.post('/orders/:orderId/received', allow('student'), asyncRoute(async (req, res) => {
+router.post('/orders/:orderId/received', allow('student', 'staff', 'hod'), asyncRoute(async (req, res) => {
   const OrderModel = modelFor('canteen_orders');
   const order = await OrderModel.findOne({ _id: req.params.orderId, student_id: req.user.id });
   if (!order) return res.status(404).json({ error: 'Order not found.' });
@@ -366,7 +383,7 @@ router.post('/orders/:orderId/received', allow('student'), asyncRoute(async (req
   res.json({ data: clean(updated), message: 'Food receipt saved to your order history.' });
 }));
 
-router.post('/orders/:orderId/upi-verification', allow('student'), asyncRoute(async (req, res) => {
+router.post('/orders/:orderId/upi-verification', allow('student', 'staff', 'hod'), asyncRoute(async (req, res) => {
   const reference = text(req.body?.upi_transaction_id, 100);
   if (!reference) return res.status(400).json({ error: 'Enter the UPI transaction reference.' });
   const order = await modelFor('canteen_orders').findOne({ _id: req.params.orderId, student_id: req.user.id, payment_method: 'upi' });

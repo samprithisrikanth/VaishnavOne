@@ -39,6 +39,10 @@ async function isAssignedToDepartment(roomId, departmentId) {
   if (String(room.department_id || '') === String(departmentId)) return true;
   return Boolean(await M('classroom_allocations').exists({ classroom_id: String(roomId), department_id: String(departmentId), status: { $ne: 'cancelled' } }));
 }
+function indiaNowParts() {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit', weekday: 'long', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date());
+  return Object.fromEntries(parts.filter((part) => part.type !== 'literal').map((part) => [part.type, part.value]));
+}
 
 router.get('/workspace', async (req, res) => {
   try {
@@ -50,10 +54,11 @@ router.get('/workspace', async (req, res) => {
     let allocationFilter = {};
     if (!isAdmin) {
       ensure(dept, 'Your account is not assigned to a department.', 403);
-      allocationFilter = { department_id: String(dept), status: { $ne: 'cancelled' } };
+      allocationFilter = { department_id: String(dept), status: { $in: ['active', 'pending', 'approved'] } };
     }
     const allocations = await M('classroom_allocations').find(allocationFilter).sort({ weekday: 1, start_time: 1 }).lean();
-    const roomFilter = isAdmin ? {} : user.role === 'hod' ? { department_id: String(dept) } : { $or: [{ department_id: String(dept) }, { _id: { $in: [...new Set(allocations.map((row) => row.classroom_id))] } }] };
+    const allocatedRoomIds = [...new Set(allocations.map((row) => String(row.classroom_id)))];
+    const roomFilter = isAdmin || user.role === 'hod' ? { is_active: { $ne: false } } : { is_active: { $ne: false }, $or: [{ department_id: String(dept) }, { department_id: null }, { department_id: { $exists: false } }, { _id: { $in: allocatedRoomIds } }] };
     const [rooms, departments, changeRequests, maintenanceRequests, settings, logs] = await Promise.all([
       M('classrooms').find(roomFilter).sort({ building: 1, room_code: 1 }).lean(),
       isAdmin ? M('departments').find({ is_active: { $ne: false } }).select('_id name code').sort({ name: 1 }).lean() : user.role === 'hod' && dept ? M('departments').find({ _id: String(dept), is_active: { $ne: false } }).select('_id name code').lean() : [],
@@ -62,9 +67,23 @@ router.get('/workspace', async (req, res) => {
       admins.includes(user.role) ? M('classroom_settings').findOne({ setting_key: 'platform' }).lean() : null,
       user.role === 'super_admin' ? M('classroom_audit_logs').find({}).sort({ created_at: -1 }).limit(200).lean() : [],
     ]);
-    const activeRooms = rooms.filter((room) => room.is_active !== false);
+    const clock = indiaNowParts();
+    const today = `${clock.year}-${clock.month}-${clock.day}`;
+    const minuteNow = Number(clock.hour) * 60 + Number(clock.minute);
+    const weekday = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Kolkata', weekday: 'long' }).format(new Date());
+    const bookedAtThisMinute = new Set(allocations.filter((booking) => {
+      const start = String(booking.start_time || '').split(':').map(Number);
+      const end = String(booking.end_time || '').split(':').map(Number);
+      return ['active', 'approved'].includes(booking.status) && (!booking.booking_date || booking.booking_date === today) && booking.weekday === weekday && start.length === 2 && end.length === 2 && minuteNow >= start[0] * 60 + start[1] && minuteNow < end[0] * 60 + end[1];
+    }).map((booking) => String(booking.classroom_id)));
+    const visibleRooms = rooms.map((room) => bookedAtThisMinute.has(String(room._id)) && room.availability_status !== 'maintenance'
+      ? { ...room, availability_status: 'occupied', availability_note: 'Booked for an active classroom allocation.' }
+      : room.availability_status === 'occupied' && String(room.availability_note || '').startsWith('Booked for an active classroom allocation.')
+        ? { ...room, availability_status: 'available', availability_note: '' }
+        : room);
+    const activeRooms = visibleRooms.filter((room) => room.is_active !== false);
     const roomIds = activeRooms.map((room) => String(room._id));
-    const activeAllocations = allocations.filter((row) => row.status !== 'cancelled');
+    const activeAllocations = allocations.filter((row) => ['active', 'approved', 'pending', 'rejected'].includes(row.status));
     const usage = new Map();
     for (const item of activeAllocations) usage.set(item.classroom_id, (usage.get(item.classroom_id) || 0) + 1);
     const analytics = {
@@ -80,7 +99,7 @@ router.get('/workspace', async (req, res) => {
       analytics.allocatedClassrooms = 0; analytics.allocationCount = 0; analytics.unallocatedClassrooms = 0; analytics.departmentAllocationCounts = {}; analytics.roomUsage = {};
     }
     res.json({ data: {
-      classrooms: rooms.map(clean), allocations: activeAllocations.map(clean), departments: departments.map(clean),
+      classrooms: visibleRooms.map(clean), allocations: activeAllocations.map(clean), departments: departments.map(clean),
       changeRequests: changeRequests.map(clean), maintenanceRequests: maintenanceRequests.map(clean),
       settings: clean(settings) || { settings: { default_period_minutes: 50, conflict_policy: 'prevent' } },
       campusAdminPermissions: { ...defaultCampusAdminPermissions, ...(settings?.settings?.campus_admin_permissions || {}) },
@@ -130,10 +149,16 @@ router.post('/allocations', async (req, res) => {
     ensure(departmentId, 'Choose a department for this classroom allocation.');
     const room = await M('classrooms').findById(body.classroom_id).lean();
     ensure(room && room.is_active !== false, 'Choose an active classroom.');
-    ensure(user.role !== 'hod' || String(room.department_id || '') === departmentId, 'HODs can schedule classrooms assigned to their department. Ask Campus Admin to assign this room first.', 403);
     ensure(body.academic_year && body.section && body.weekday && body.start_time && body.end_time, 'Select the year, section, day and time range.');
     ensure(body.start_time < body.end_time, 'The end time must be later than the start time.');
-    const overlap = { weekday: String(body.weekday), status: { $ne: 'cancelled' }, start_time: { $lt: body.end_time }, end_time: { $gt: body.start_time } };
+    const bookingDate = String(body.booking_date || '');
+    if (user.role === 'hod') {
+      ensure(/^\d{4}-\d{2}-\d{2}$/.test(bookingDate), 'Choose a booking date.');
+      const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+      ensure(bookingDate >= today, 'Booking date cannot be in the past.');
+      ensure(String(body.notes || '').trim().length >= 5, 'Enter a purpose of at least 5 characters.');
+    }
+    const overlap = { booking_date: bookingDate || { $in: [null, '', undefined] }, weekday: String(body.weekday), status: { $in: ['active', 'approved'] }, start_time: { $lt: body.end_time }, end_time: { $gt: body.start_time } };
     const [roomConflict, cohortConflict] = await Promise.all([
       M('classroom_allocations').findOne({ ...overlap, classroom_id: String(room._id) }).lean(),
       M('classroom_allocations').findOne({ ...overlap, department_id: departmentId, academic_year: String(body.academic_year), section: String(body.section) }).lean(),
@@ -143,8 +168,9 @@ router.post('/allocations', async (req, res) => {
     const department = await M('departments').findById(departmentId).select('name').lean();
     ensure(department, 'Selected department was not found.');
     const now = new Date().toISOString();
-    const allocation = await M('classroom_allocations').create({ classroom_id: String(room._id), department_id: departmentId, department_name: department.name, academic_year: String(body.academic_year), section: String(body.section), weekday: String(body.weekday), day_order: Number(body.day_order) || 0, start_time: String(body.start_time), end_time: String(body.end_time), period_start: Number(body.period_start) || 0, period_end: Number(body.period_end) || 0, status: 'active', created_by: user.id, updated_by: user.id, notes: String(body.notes || '').slice(0, 400), created_at: now, updated_at: now });
-    await audit(user, 'allocation_created', 'allocation', allocation._id, `Allocated ${room.room_code} to ${department.name}, ${body.academic_year}, section ${body.section}.`);
+    const status = user.role === 'hod' ? 'pending' : 'active';
+    const allocation = await M('classroom_allocations').create({ classroom_id: String(room._id), department_id: departmentId, department_name: department.name, academic_year: String(body.academic_year), section: String(body.section), weekday: String(body.weekday), booking_date: bookingDate || null, day_order: Number(body.day_order) || 0, start_time: String(body.start_time), end_time: String(body.end_time), period_start: Number(body.period_start) || 0, period_end: Number(body.period_end) || 0, status, created_by: user.id, requested_by: user.role === 'hod' ? user.id : null, requester_name: user.role === 'hod' ? (user.name || user.full_name || user.email) : null, updated_by: user.id, notes: String(body.notes || '').slice(0, 400), created_at: now, updated_at: now });
+    await audit(user, user.role === 'hod' ? 'allocation_requested' : 'allocation_created', 'allocation', allocation._id, `${user.role === 'hod' ? 'Requested' : 'Allocated'} ${room.room_code} for ${department.name}, ${body.academic_year}, section ${body.section}.`, { purpose: String(body.notes || '').slice(0, 400) });
     res.status(201).json({ data: clean(allocation) });
   } catch (error) { res.status(error.status || 400).json({ error: error.message }); }
 });
@@ -152,9 +178,24 @@ router.post('/allocations', async (req, res) => {
 router.patch('/allocations/:id', async (req, res) => {
   try {
     const user = req.user; const dept = departmentOf(user);
-    ensure(['super_admin', 'campus_admin', 'hod'].includes(user.role), 'Only administrators and HODs can change allocations.', 403); await ensureCampusPermission(user, 'manage_allocations');
+    ensure(['super_admin', 'campus_admin', 'hod'].includes(user.role), 'Only administrators and HODs can change allocations.', 403);
     const row = await M('classroom_allocations').findById(req.params.id);
     ensure(row, 'Classroom allocation not found.', 404);
+    if (['approved', 'rejected'].includes(req.body?.status)) {
+      ensure(['campus_admin', 'super_admin'].includes(user.role), 'Only Campus Admin can review classroom booking requests.', 403);
+      ensure(row.status === 'pending' && row.requested_by, 'This request is no longer pending.', 409);
+      if (req.body.status === 'approved') {
+        const conflict = await M('classroom_allocations').findOne({ _id: { $ne: row._id }, classroom_id: row.classroom_id, booking_date: row.booking_date, status: { $in: ['active', 'approved'] }, start_time: { $lt: row.end_time }, end_time: { $gt: row.start_time } }).lean();
+        ensure(!conflict, 'This classroom has another approved booking during the requested time.', 409);
+      }
+      const previousStatus = row.status;
+      const result = await M('classroom_allocations').updateOne({ _id: row._id, status: 'pending' }, { $set: { status: req.body.status === 'approved' ? 'active' : 'rejected', updated_by: user.id, updated_at: new Date().toISOString() } });
+      ensure(result.modifiedCount === 1, 'This request was already reviewed.', 409);
+      await audit(user, `allocation_${req.body.status}`, 'allocation', row._id, `${req.body.status === 'approved' ? 'Approved' : 'Rejected'} classroom request for ${row.department_name}.`, { previous_status: previousStatus });
+      row.status = req.body.status === 'approved' ? 'active' : 'rejected'; row.updated_by = user.id;
+      return res.json({ data: clean(row) });
+    }
+    await ensureCampusPermission(user, 'manage_allocations');
     ensure(user.role !== 'hod' || String(row.department_id) === String(dept), 'You can only manage your department allocations.', 403);
     if (req.body?.status === 'cancelled') {
       row.status = 'cancelled'; row.updated_by = user.id; row.updated_at = new Date().toISOString(); await row.save();

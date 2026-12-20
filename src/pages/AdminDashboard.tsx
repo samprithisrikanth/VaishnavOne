@@ -1727,7 +1727,7 @@ function AssignModal({
       size="md"
     >
       <p className="text-sm text-slate-600 mb-4">
-        Select a department and staff member for this complaint.
+        Select a department and maintenance staff member for this complaint.
       </p>
 
       {error && (
@@ -1768,12 +1768,12 @@ function AssignModal({
 
           <div>
             <label className="block text-sm font-medium text-navy-900 mb-2">
-              Staff Member
+              Maintenance Staff
             </label>
 
             {departmentStaff.length === 0 ? (
               <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-700">
-                No staff members are registered under this department.
+                No maintenance staff accounts are registered under this department.
               </p>
             ) : (
               <div className="space-y-2">

@@ -16,6 +16,7 @@ export interface GatePassRequest {
   destination: string;
   departure_at: string;
   expected_return_at: string;
+  shift?: 'shift_1' | 'shift_2' | null;
   status: GatePassStatus;
   reviewed_by: string | null;
   reviewed_at: string | null;
@@ -33,6 +34,7 @@ export interface CreateGatePassInput {
   destination: string;
   departureAt: string;
   expectedReturnAt: string;
+  shift: 'shift_1' | 'shift_2';
 }
 
 export interface GatePassQrPayload {

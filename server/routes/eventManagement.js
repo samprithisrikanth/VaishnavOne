@@ -81,7 +81,7 @@ router.get('/workspace', async (req, res, next) => {
     const enrichedEvents = events.map((row) => {
       const reg = registrationStats.get(String(row._id)) || { registrations: 0, attendance: 0 };
       const fb = feedbackStats.get(String(row._id)) || { count: 0, ratingTotal: 0, comments: [] };
-      return { ...clean(row), department_name: deptMap.get(String(row.department_id)) || 'College-wide', venue_name: hallMap.get(String(row.venue_id)) || 'Venue unavailable', ...(canAnalytics ? { registrations: reg.registrations, attendance: reg.attendance, feedback_count: fb.count, average_rating: fb.count ? Number((fb.ratingTotal / fb.count).toFixed(2)) : 0, feedback_comments: fb.comments.slice(-5) } : {}) };
+      return { ...clean(row), department_name: row.department_scope === 'all' ? 'All departments' : (deptMap.get(String(row.department_id)) || 'College-wide'), venue_name: hallMap.get(String(row.venue_id)) || 'Venue unavailable', ...(canAnalytics ? { registrations: reg.registrations, attendance: reg.attendance, feedback_count: fb.count, average_rating: fb.count ? Number((fb.ratingTotal / fb.count).toFixed(2)) : 0, feedback_comments: fb.comments.slice(-5) } : {}) };
     });
     const published = enrichedEvents.filter((row) => row.status === 'approved');
     const campusStats = {

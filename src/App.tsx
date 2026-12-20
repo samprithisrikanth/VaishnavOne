@@ -34,11 +34,12 @@ import { AcademicPage } from '@/modules/academics/AcademicPage';
 import { LibraryPage } from '@/modules/library/LibraryPage';
 import { CanteenPage } from '@/modules/canteen/CanteenPage';
 import { StudentProfilePage } from '@/modules/student-profile/StudentProfilePage';
+import { MyProfilePage } from '@/modules/profile/MyProfilePage';
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
-  const [page, setPage] = useState<PageId>('student');
+  const [page, setPage] = useState<PageId>('my-profile');
   const [complaints, setComplaints] = useState<Complaint[]>([]);
   const [mobileNav, setMobileNav] = useState(false);
   const authRevision = useRef(0);
@@ -213,6 +214,10 @@ export default function App() {
               <SuperAdminDashboard />
             )}
 
+            {page === 'my-profile' && role && (
+              <MyProfilePage user={user} onUserUpdate={setUser} onLogout={() => void logout()} />
+            )}
+
             {/* ── Campus Admin overview ────────────────────────────────── */}
             {page === 'campus-admin' && role === 'campus_admin' && (
               <AdminHome user={user} />
@@ -256,7 +261,7 @@ export default function App() {
             {page === 'library-add-book' && ['librarian', 'campus_admin', 'super_admin'].includes(role) && (
               <LibraryPage user={user} view="add-book" onNavigate={setPage} />
             )}
-            {['canteen','canteen-cafeteria','canteen-foodies-gram'].includes(page) && role && ['student', 'campus_admin', 'super_admin', 'canteen_staff'].includes(role) && (
+            {['canteen','canteen-cafeteria','canteen-foodies-gram'].includes(page) && role && ['student', 'staff', 'hod', 'campus_admin', 'super_admin', 'canteen_staff'].includes(role) && (
               <CanteenPage key={page} user={user} initialOutlet={page==='canteen-cafeteria'?'cafeteria':page==='canteen-foodies-gram'?'foodies-gram':undefined} />
             )}
 
@@ -289,8 +294,12 @@ export default function App() {
             )}
 
             {/* ── Analytics ────────────────────────────────────────────── */}
-            {page === 'analytics' && (
-              <AnalyticsDashboard complaints={complaints} />
+            {page === 'analytics' && role && (
+              <AnalyticsDashboard
+                complaints={complaints}
+                role={role}
+                departmentId={user.department}
+              />
             )}
 
             {/* ── Hall Booking ─────────────────────────────────────────── */}
@@ -305,7 +314,7 @@ export default function App() {
 
             {/* ── Gate Pass ────────────────────────────────────────────── */}
             {page === 'gate-pass' && (
-              <GatePassPage userId={user.id} userName={user.name} role={role} />
+              <GatePassPage userId={user.id} userName={user.name} userShift={user.shift} role={role} />
             )}
 
             {/* ── Latecomer Management ─────────────────────────────────── */}
@@ -322,13 +331,16 @@ export default function App() {
               <ApolloShinePage user={user} />
             )}
             {page === 'apollo-shine' && ['campus_admin', 'super_admin'].includes(role) && (
-              <div className="space-y-4"><h1 className="text-2xl font-bold text-slate-900">Apollo Shine</h1><OfficialInformationPage user={user} /></div>
+              <div className="space-y-5"><OfficialInformationPage user={user} /><ApolloShinePage user={user} view="medicine-stocks" /></div>
             )}
             {page === 'health-care' && role === 'apollo_caretaker' && (
               <ApolloShinePage user={user} view="health-care" />
             )}
             {page === 'apollo-updates' && role === 'apollo_caretaker' && (
               <ApolloShinePage user={user} view="updates" />
+            )}
+            {page === 'apollo-medicine-stocks' && role === 'apollo_caretaker' && (
+              <ApolloShinePage user={user} view="medicine-stocks" />
             )}
 
           </div>

@@ -41,13 +41,13 @@ app.get('/api/health',(_req,res)=>res.json({status:'ok',service:'VaishnavOne API
 app.use('/api/auth',authRoutes);
 app.use('/api',authenticate);
 app.use('/api', (req, res, next) => {
-  if (req.user?.role === 'apollo_caretaker' && !req.path.startsWith('/medical') && !req.path.startsWith('/service-feedback')) {
+  if (req.user?.role === 'apollo_caretaker' && !req.path.startsWith('/medical') && !req.path.startsWith('/service-feedback') && !req.path.startsWith('/meeting-announcements') && req.path !== '/data/official_information') {
     return res.status(403).json({ error: 'Apollo Caretaker accounts can only access Apollo Shine medical services.' });
   }
-  if (req.user?.role === 'librarian' && !req.path.startsWith('/library') && !req.path.startsWith('/service-feedback') && !req.path.startsWith('/notifications') && req.path !== '/data/event_notifications' && !req.path.startsWith('/uploads')) {
+  if (req.user?.role === 'librarian' && !req.path.startsWith('/library') && !req.path.startsWith('/service-feedback') && !req.path.startsWith('/notifications') && !req.path.startsWith('/meeting-announcements') && req.path !== '/data/official_information' && req.path !== '/data/event_notifications' && !req.path.startsWith('/uploads')) {
     return res.status(403).json({ error: 'Librarian accounts can only access Library and their own notifications.' });
   }
-  if (req.user?.role === 'canteen_staff' && !req.path.startsWith('/canteen') && !req.path.startsWith('/notifications') && req.path !== '/data/event_notifications') {
+  if (req.user?.role === 'canteen_staff' && !req.path.startsWith('/canteen') && !req.path.startsWith('/notifications') && !req.path.startsWith('/meeting-announcements') && req.path !== '/data/official_information' && req.path !== '/data/event_notifications') {
     return res.status(403).json({ error: 'Canteen billing staff can only access canteen operations and notifications.' });
   }
   next();

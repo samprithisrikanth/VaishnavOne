@@ -64,6 +64,7 @@ import type {
   EventStatus,
   EventApproval,
   EventParticipant,
+  EventDepartment,
 } from './event.types';
 import type { Role } from '@/types';
 
@@ -77,7 +78,7 @@ type PageView = 'list' | 'calendar' | 'form' | 'smart-event' | 'event-detail';
 type EventSubmodule = 'builder' | 'creator' | null;
 
 const STATUS_LABELS: Record<EventStatus, string> = {
-  pending_hod: 'Pending HOD Approval',
+  pending_hod: 'Pending Campus Admin',
   pending_admin: 'Pending Campus Admin',
   approved: 'Approved',
   rejected: 'Rejected',
@@ -202,6 +203,8 @@ function createExcelWorkbook(rows: string[][]): Blob {
 export function EventsPage({ role, userName = 'Student' }: EventsPageProps) {
   const [events, setEvents] = useState<CampusEvent[]>([]);
   const [halls, setHalls] = useState<CampusHall[]>([]);
+  const [departments, setDepartments] = useState<EventDepartment[]>([]);
+  const [creatorDepartmentId, setCreatorDepartmentId] = useState('');
   const [registrations, setRegistrations] = useState<string[]>([]);
   const [registrationIds, setRegistrationIds] = useState<
     Record<string, string>
@@ -273,10 +276,9 @@ export function EventsPage({ role, userName = 'Student' }: EventsPageProps) {
     currentRole === 'hod' ||
     currentRole === 'event_coordinator';
 
-  const canScanAttendance = ['campus_admin', 'super_admin', 'staff', 'hod', 'event_coordinator'].includes(currentRole);
+  const canScanAttendance = ['campus_admin', 'super_admin', 'event_coordinator'].includes(currentRole);
 
   const isStudent = currentRole === 'student';
-  const isHod = currentRole === 'hod';
   const detailEventCompleted = Boolean(detailEvent && (
     detailEvent.status === 'completed' ||
     (detailEvent.status === 'approved' && new Date(`${detailEvent.event_date}T00:00:00`) < new Date(new Date().setHours(0, 0, 0, 0)))
@@ -287,10 +289,7 @@ export function EventsPage({ role, userName = 'Student' }: EventsPageProps) {
 
   const isCampusAdmin =
     currentRole === 'campus_admin' || currentRole === 'super_admin';
-  const detailCanReview = Boolean(detailEvent && (
-    (isHod && detailEvent.status === 'pending_hod') ||
-    (isCampusAdmin && detailEvent.status === 'pending_admin')
-  ));
+  const detailCanReview = Boolean(detailEvent && isCampusAdmin && ['pending_admin', 'pending_hod'].includes(detailEvent.status));
 
   const canViewApprovalHistory = [
     'campus_admin',
@@ -341,7 +340,20 @@ export function EventsPage({ role, userName = 'Student' }: EventsPageProps) {
 
   async function openCreateForm() {
     try {
-      const availableHalls = await getCampusHalls();
+      const [availableHalls, departmentResult, authResult] = await Promise.all([
+        getCampusHalls(),
+        api.from('departments').select('id, name').eq('is_active', true).order('name'),
+        api.auth.getUser(),
+      ]);
+      if (departmentResult.error) throw departmentResult.error;
+      const departmentRows = departmentResult.data || [];
+      setDepartments(departmentRows.map((item: { id: string; name: string }) => ({ id: item.id, name: item.name })));
+      const userId = authResult.data?.user?.id;
+      if (userId) {
+        const profileResult = await api.from('profiles').select('department_id, academic_department_id').eq('id', userId).single();
+        const profile = profileResult.data as { department_id?: string; academic_department_id?: string } | null;
+        setCreatorDepartmentId(profile?.department_id || profile?.academic_department_id || '');
+      }
       setHalls(availableHalls);
       setPageView('form');
     } catch (err) {
@@ -368,11 +380,13 @@ export function EventsPage({ role, userName = 'Student' }: EventsPageProps) {
       await createCampusEvent(input);
       setPageView('list');
       setActiveEventSubmodule(null);
-      toast('Event submitted successfully for HOD approval.', 'success');
+      toast('Event submitted successfully for Campus Admin approval.', 'success');
       await loadEvents();
     } catch (err) {
-      const message =
-        err instanceof Error ? err.message : 'Unable to create event.';
+      const rawMessage = err instanceof Error ? err.message : 'Unable to create event.';
+      const message = rawMessage.toLowerCase().includes('hall has a booking or event conflict')
+        ? 'This hall is already booked or has another event during that time. Choose a different hall or time slot.'
+        : rawMessage;
       toast(message, 'error');
       throw err;
     } finally {
@@ -705,7 +719,7 @@ export function EventsPage({ role, userName = 'Student' }: EventsPageProps) {
                   <p className="text-xs font-semibold uppercase tracking-wide text-violet-700">{detailEvent.category}</p>
                   <h2 className="mt-1 text-2xl font-bold text-navy-900">{detailEvent.title}</h2>
                 </div>
-                <StatusBadge status={detailEvent.status} />
+                {!isStudent && <StatusBadge status={detailEvent.status} />}
               </div>
               <div className="mt-4 grid gap-3 text-sm text-violet-950 sm:grid-cols-2 lg:grid-cols-4">
                 <span className="flex items-center gap-2"><CalendarDays className="h-4 w-4 text-violet-600" />{formatDate(detailEvent.event_date)}</span>
@@ -786,6 +800,8 @@ export function EventsPage({ role, userName = 'Student' }: EventsPageProps) {
 
           <EventForm
             halls={halls}
+            departments={departments}
+            creatorDepartmentId={creatorDepartmentId}
             onSubmit={handleCreateEvent}
             onCancel={() => { setPageView('list'); setActiveEventSubmodule(null); }}
             canUseAi={currentRole === 'event_coordinator'}
@@ -993,17 +1009,14 @@ export function EventsPage({ role, userName = 'Student' }: EventsPageProps) {
                   </div>
                 ) : (
                   <div className="mt-5 overflow-hidden rounded-xl border border-slate-200 bg-white">
-                    <div className={`hidden items-center gap-3 border-b border-slate-200 bg-slate-50 px-5 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500 lg:grid ${isAdminRole ? 'grid-cols-[minmax(160px,1.5fr)_minmax(120px,1fr)_minmax(140px,1.1fr)_minmax(95px,.8fr)_minmax(115px,.8fr)_minmax(100px,.8fr)_minmax(100px,.8fr)_minmax(190px,auto)]' : 'grid-cols-[minmax(210px,2fr)_minmax(150px,1.1fr)_minmax(160px,1.2fr)_minmax(175px,auto)_minmax(170px,auto)]'}`}>
-                      <span>Event</span><span>Date &amp; time</span><span>Venue &amp; capacity</span>{isAdminRole && <><span>Department</span><span>Regs / attendance</span><span>Feedback</span></>}<span>{isAdminRole ? 'Status / actions' : 'Status'}</span>{!isAdminRole && <span>Details</span>}
+                    <div className={`hidden items-center gap-3 border-b border-slate-200 bg-slate-50 px-5 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500 lg:grid ${isAdminRole ? 'grid-cols-[minmax(160px,1.5fr)_minmax(120px,1fr)_minmax(140px,1.1fr)_minmax(95px,.8fr)_minmax(115px,.8fr)_minmax(100px,.8fr)_minmax(100px,.8fr)_minmax(190px,auto)]' : isStudent ? 'grid-cols-[minmax(210px,2fr)_minmax(150px,1.1fr)_minmax(160px,1.2fr)_minmax(170px,auto)]' : 'grid-cols-[minmax(210px,2fr)_minmax(150px,1.1fr)_minmax(160px,1.2fr)_minmax(175px,auto)_minmax(170px,auto)]'}`}>
+                      <span>Event</span><span>Date &amp; time</span><span>Venue &amp; capacity</span>{isAdminRole && <><span>Department</span><span>Regs / attendance</span><span>Feedback</span><span>Status / actions</span></>}{!isAdminRole && <>{!isStudent && <span>Status</span>}<span>Details</span></>}
                     </div>
                     {filteredEvents.map((event) => {
-                      const canHodReview =
-                        isHod && event.status === 'pending_hod';
-
                       const canAdminReview =
-                        isCampusAdmin && event.status === 'pending_admin';
+                        isCampusAdmin && ['pending_admin', 'pending_hod'].includes(event.status);
 
-                      const canReview = canHodReview || canAdminReview;
+                      const canReview = canAdminReview;
                       const isRegistered = registrations.includes(event.id);
 
                       const today = new Date();
@@ -1036,7 +1049,7 @@ export function EventsPage({ role, userName = 'Student' }: EventsPageProps) {
                       if (['campus_admin', 'super_admin', 'hod', 'staff', 'student', 'security', 'maintenance', 'event_coordinator', 'apollo_caretaker', 'librarian'].includes(currentRole)) {
                         return (
                           <div key={event.id} className="border-b border-slate-100 transition last:border-b-0 hover:bg-violet-50/40">
-                            <div className={`grid grid-cols-1 gap-3 px-4 py-4 transition lg:items-center lg:gap-3 lg:px-5 ${isAdminRole ? 'lg:grid-cols-[minmax(160px,1.5fr)_minmax(120px,1fr)_minmax(140px,1.1fr)_minmax(95px,.8fr)_minmax(115px,.8fr)_minmax(100px,.8fr)_minmax(100px,.8fr)_minmax(190px,auto)]' : 'lg:grid-cols-[minmax(210px,2fr)_minmax(150px,1.1fr)_minmax(160px,1.2fr)_minmax(175px,auto)_minmax(170px,auto)]'}`}>
+                            <div className={`grid grid-cols-1 gap-3 px-4 py-4 transition lg:items-center lg:gap-3 lg:px-5 ${isAdminRole ? 'lg:grid-cols-[minmax(160px,1.5fr)_minmax(120px,1fr)_minmax(140px,1.1fr)_minmax(95px,.8fr)_minmax(115px,.8fr)_minmax(100px,.8fr)_minmax(100px,.8fr)_minmax(190px,auto)]' : isStudent ? 'lg:grid-cols-[minmax(210px,2fr)_minmax(150px,1.1fr)_minmax(160px,1.2fr)_minmax(170px,auto)]' : 'lg:grid-cols-[minmax(210px,2fr)_minmax(150px,1.1fr)_minmax(160px,1.2fr)_minmax(175px,auto)_minmax(170px,auto)]'}`}>
                               <button type="button" onClick={() => void openEventDetails(event)} className="min-w-0 text-left">
                                 <span className="text-xs font-semibold uppercase tracking-wide text-violet-700">{event.category}</span>
                                 <h3 className="mt-1 truncate font-semibold text-navy-900">{event.title}</h3>
@@ -1047,9 +1060,9 @@ export function EventsPage({ role, userName = 'Student' }: EventsPageProps) {
                               {isAdminRole && <span className="text-sm text-slate-600"><span className="text-xs font-medium text-slate-400 lg:hidden">Department: </span>{adminEvent?.department_name || 'College-wide'}</span>}
                               {isAdminRole && <span className="text-sm text-slate-600"><span className="text-xs font-medium text-slate-400 lg:hidden">Registrations / attendance: </span>{adminEvent ? `${adminEvent.registrations ?? 0} / ${adminEvent.attendance ?? 0}` : '—'}</span>}
                               {isAdminRole && <span className="text-sm text-slate-600"><span className="text-xs font-medium text-slate-400 lg:hidden">Feedback: </span>{adminEvent ? `${adminEvent.feedback_count ?? 0} responses${adminEvent.feedback_count ? ` · ${adminEvent.average_rating}★` : ''}` : '—'}</span>}
-                              <div className="flex items-center"><span className="mr-2 text-xs font-medium text-slate-400 lg:hidden">Status:</span>
+                              {!isStudent && <div className="flex items-center"><span className="mr-2 text-xs font-medium text-slate-400 lg:hidden">Status:</span>
                                 <StatusBadge status={event.status} />
-                              </div>
+                              </div>}
                               {isAdminRole ? <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold"><button type="button" onClick={() => void openEventDetails(event)} className="text-violet-700 hover:underline">View details</button>{event.status !== 'cancelled' && <><button type="button" disabled={!!actionEventId} onClick={() => void manageAdminEvent(event, 'reschedule')} className="text-violet-700 hover:underline disabled:opacity-50">Reschedule</button><button type="button" disabled={!!actionEventId} onClick={() => void manageAdminEvent(event, 'cancel')} className="text-rose-700 hover:underline disabled:opacity-50">{actionEventId === event.id ? 'Saving…' : 'Cancel'}</button></>}</div> : <button type="button" onClick={() => void openEventDetails(event)} className="whitespace-nowrap text-left text-sm font-semibold text-violet-700 hover:text-violet-900 hover:underline">View more details <span aria-hidden="true">→</span></button>}
                             </div>
                           </div>
@@ -1072,7 +1085,7 @@ export function EventsPage({ role, userName = 'Student' }: EventsPageProps) {
                               </h3>
                             </div>
 
-                            <StatusBadge status={event.status} />
+                            {!isStudent && <StatusBadge status={event.status} />}
                           </div>
 
                           <p className="mt-3 text-sm leading-6 text-slate-600">
@@ -1278,17 +1291,12 @@ export function EventsPage({ role, userName = 'Student' }: EventsPageProps) {
                           )}
 
                           {/* Status hints */}
-                          {event.status === 'pending_hod' && (
-                            <p className="mt-3 text-xs text-amber-700">
-                              Awaiting HOD approval.
-                            </p>
-                          )}
-
                           {event.status === 'pending_admin' && (
                             <p className="mt-3 text-xs text-orange-700">
-                              HOD approved. Awaiting Campus Administrator.
+                              Awaiting Campus Admin approval.
                             </p>
                           )}
+                          {event.status === 'pending_hod' && <p className="mt-3 text-xs text-orange-700">Awaiting Campus Admin approval.</p>}
 
                         </article>
                       );

@@ -49,10 +49,12 @@ export function Avatar({
   name,
   color,
   size = 'md',
+  imageUrl,
 }: {
   name: string;
   color: string;
   size?: 'sm' | 'md' | 'lg';
+  imageUrl?: string;
 }) {
   const initials = name
     .split(' ')
@@ -66,10 +68,9 @@ export function Avatar({
     lg: 'h-12 w-12 text-sm',
   };
   return (
-    <div
-      className={`${sizes[size]} rounded-full ${color} text-white font-semibold flex items-center justify-center shrink-0 ring-2 ring-white`}
-    >
+    <div className={`${sizes[size]} relative overflow-hidden rounded-full ${color} text-white font-semibold flex items-center justify-center shrink-0 ring-2 ring-white`}>
       {initials}
+      {imageUrl && <img src={imageUrl} alt={`${name} profile`} className="absolute inset-0 h-full w-full rounded-full object-cover" onError={(event) => { event.currentTarget.style.display = 'none'; }} />}
     </div>
   );
 }

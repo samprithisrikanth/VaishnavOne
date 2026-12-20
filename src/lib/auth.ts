@@ -2,7 +2,7 @@
 import { api } from './api';
 import type { User, Role } from '@/types';
 
-function appUserFromAuth(user: { id: string; email: string; full_name: string; role: Role; department_id?: string | null; academic_department_id?: string | null; canteen_outlet_id?: string | null; register_number?: string | null; academic_year?: string | null; academic_program?: string | null; section?: string | null }): User {
+function appUserFromAuth(user: { id: string; email: string; full_name: string; role: Role; department_id?: string | null; academic_department_id?: string | null; canteen_outlet_id?: string | null; register_number?: string | null; employee_id?: string | null; personal_email?: string | null; phone_number?: string | null; designation?: string | null; notification_preferences?: { in_app_enabled?: boolean }; created_at?: string | null; is_active?: boolean; academic_year?: string | null; academic_program?: string | null; section?: string | null; shift?: 'shift_1' | 'shift_2' | null }): User {
   return {
     id: user.id,
     name: user.full_name,
@@ -15,7 +15,15 @@ function appUserFromAuth(user: { id: string; email: string; full_name: string; r
     academicYear: user.academic_year ?? undefined,
     academicProgram: user.academic_program ?? undefined,
     section: user.section ?? undefined,
+    shift: user.shift ?? undefined,
     canteenOutletId: user.canteen_outlet_id ?? undefined,
+    employeeId: user.employee_id ?? undefined,
+    personalEmail: user.personal_email ?? undefined,
+    phoneNumber: user.phone_number ?? undefined,
+    designation: user.designation ?? undefined,
+    notificationPreferences: user.notification_preferences,
+    createdAt: user.created_at ?? undefined,
+    isActive: user.is_active,
   };
 }
 
@@ -86,7 +94,7 @@ export async function getCurrentProfile(): Promise<User | null> {
   const { data: profile, error } = await api
     .from('profiles')
     .select(
-      'id, full_name, role, department_id, academic_department_id, register_number, academic_year, academic_program, section'
+      'id, full_name, role, department_id, academic_department_id, register_number, employee_id, personal_email, phone_number, designation, notification_preferences, created_at, is_active, academic_year, academic_program, section, shift'
     )
     .eq('id', user.id)
     .single();
@@ -111,5 +119,13 @@ export async function getCurrentProfile(): Promise<User | null> {
     academicYear: profile.academic_year ?? undefined,
     academicProgram: profile.academic_program ?? undefined,
     section: profile.section ?? undefined,
+    shift: profile.shift ?? undefined,
+    employeeId: profile.employee_id ?? undefined,
+    personalEmail: profile.personal_email ?? undefined,
+    phoneNumber: profile.phone_number ?? undefined,
+    designation: profile.designation ?? undefined,
+    notificationPreferences: profile.notification_preferences,
+    createdAt: profile.created_at ?? undefined,
+    isActive: profile.is_active,
   } satisfies User;
 }

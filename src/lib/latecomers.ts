@@ -125,8 +125,6 @@ export async function markIdCardCollected(
       updated_at: now,
     })
     .eq('id', recordId)
-    .is('id_card_collected_at', null)
-    .is('id_card_returned_at', null)
     .select('id')
     .maybeSingle();
 
@@ -157,8 +155,6 @@ export async function markIdCardReturned(
       updated_at: now,
     })
     .eq('id', recordId)
-    .not('id_card_collected_at', 'is', null)
-    .is('id_card_returned_at', null)
     .select('id')
     .maybeSingle();
 
@@ -177,8 +173,6 @@ export async function markIdCardReceivedByHod(recordId: string): Promise<void> {
     .from('latecomer_records')
     .update({ id_card_received_by_hod_at: new Date().toISOString() })
     .eq('id', recordId)
-    .not('id_card_collected_at', 'is', null)
-    .is('id_card_received_by_hod_at', null)
     .select('id')
     .maybeSingle();
   if (error) throw error;

@@ -2,6 +2,24 @@
 
 VaishnavOne is a single-campus operations web application. The existing React + Vite + TypeScript frontend and its visual design have been retained. The former Supabase client, database access, authentication, storage and Edge Function calls have been replaced with a Node.js/Express REST API and MongoDB/Mongoose.
 
+## Current project status
+
+The repository contains the React frontend and Express/MongoDB backend for the campus operations app. Development uses the local Vite and Express servers described below. Database-backed workflows require a running MongoDB instance and correctly configured server environment variables. A feature being present in the code does not by itself confirm that a remote database, mail service, upload store, or device camera is configured for production.
+
+Current areas in the application include:
+
+- **My Profile:** available to all 11 roles and used as the post-login landing page. Users can update their name, personal email, contact number, designation, in-app notification preference, and password. College email, role, department, account status, and student/employee identifier remain account-managed. Role-specific default avatars are stored under `public/`.
+- **Campus operations:** complaints, Campus Pulse analytics, events and approvals, hall bookings, classroom directory/schedules and HOD booking requests, gate passes and security verification, and latecomer/ID-card workflows.
+- **Academics:** class lists, attendance, timetables, and assignment updates for the configured academic roles.
+- **Canteen:** outlet menus and availability, student and faculty ordering, payments, order status and collection, feedback, and campus-level reporting. Outlet access is role-scoped.
+- **Library:** catalogue, student and faculty lending, monitoring, feedback, fines, and announcements.
+- **Apollo Shine:** medical requests and caretaker outcomes, with medicine stock and restocking workflows.
+- **Announcements and support:** college and department announcements, faculty meeting announcements, and a role-aware AI help assistant.
+
+The application defines these roles: `super_admin`, `campus_admin`, `hod`, `staff`, `student`, `security`, `maintenance`, `event_coordinator`, `apollo_caretaker`, `librarian`, and `canteen_staff`. Navigation and API permissions differ by role; for example, Campus Pulse is available to administrators, HODs, and Staff, while students and other service roles do not have that analytics page.
+
+This status describes the features present in the repository; it is not a claim that every account or workflow has been exercised against a live database. Run the checks listed under local setup before release, then verify configured integrations and role workflows in the target environment.
+
 ## Deploy frontend and API to Render
 
 This repository includes a `render.yaml` Blueprint for two Render services:
@@ -34,27 +52,39 @@ For first-user setup, set the API's `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PA
 - Uploads: Express/Multer local storage (can be replaced by S3/Cloudinary for production)
 - AI: OpenRouter primary with xAI Grok automatic fallback
 
-## Modules retained
+## Modules
 
-1. Latecomer management, repeat-latecomer monitoring and ID-card collection/return
-2. Classroom and laboratory information and availability
-3. Hall booking requests, approvals and overlapping-booking checks
-4. Gate passes, approval, QR token issue, campus exit/return tracking and optional GPS geofencing
-5. College events, HOD/campus approval workflow, registration, teams, feedback, attendance and notifications
-6. Complaint submission, review, assignment, resolution verification, evidence uploads and reports
+The main modules currently present in the application are:
+
+1. Shared My Profile, account updates, password change, notification preference, and logout
+2. Complaints, complaint assignment/resolution, and resolution verification
+3. Campus Pulse complaint analytics for Super Admin, Campus Admin, HOD, and Staff
+4. Academic class lists, attendance, timetables, and assignments
+5. Classroom information, allocation/schedule views, HOD booking requests, and Campus Admin review
+6. Hall booking requests, reviews, and overlap checks
+7. Gate passes, QR verification, and exit/return tracking
+8. Events, registration, attendance, feedback, and role-based approval/management
+9. Latecomer records, recurring-arrival follow-up, and ID-card handover tracking
+10. College canteen outlets, menu management, student/faculty orders, payments, and collection
+11. Library catalogue, student/faculty lending, monitoring, fines, and feedback
+12. Apollo Shine medical requests, caretaker outcomes, and medicine stock/restocking
+13. College/department announcements, faculty meetings, and AI campus assistance
 
 ## Roles and access
 
-The application uses the eight roles in the requirements document:
+The application uses these roles:
 
 - `super_admin` — global user and application administration
 - `campus_admin` — campus-wide operations and approvals
 - `hod` — department-level review and monitoring
 - `staff` — faculty/staff requests and operational tasks
-- `student` — own complaints, gate passes, bookings and event registrations
+- `student` — own complaints, gate passes, bookings, event registrations, canteen orders, and library requests
 - `security` — latecomer recording and gate-pass verification
 - `maintenance` — assigned complaint resolution
 - `event_coordinator` — event operations, registrations and attendance
+- `apollo_caretaker` — Apollo Shine visits and medicine stocks
+- `librarian` — library catalogue, lending and monitoring
+- `canteen_staff` — outlet menu, payment, and order handling
 
 The frontend permission map is retained, and the API independently checks authentication, role permissions, ownership and department scope. Important transitions (event review, gate-pass review/verification, complaint review/assignment and hall-booking review) are handled by backend operations rather than trusting browser-supplied status changes.
 
@@ -105,7 +135,7 @@ The bootstrap command creates only the initial `super_admin` account. It leaves 
 
 ### Seed a local demo campus
 
-The repeatable demo seeder creates two departments, accounts for all eight roles, and linked examples for complaints, resolutions, late arrivals, gate passes, hall bookings, classrooms, event approvals, registrations, attendance, and feedback. It updates only records with stable `demo-*` IDs and refuses to run when `NODE_ENV=production`.
+The repeatable demo seeder creates sample CS and BCom departments, several administrator/faculty/student/service-role accounts, and linked examples for complaints, resolutions, late arrivals, gate passes, hall bookings, classrooms, event approvals, registrations, attendance, and feedback. It does not seed every role in the current app. It updates only records with stable `demo-*` IDs and refuses to run when `NODE_ENV=production`.
 
 Check all sample documents against the strict Mongoose schemas without connecting to MongoDB:
 
@@ -122,7 +152,7 @@ npm run seed:demo
 
 All demo accounts use that password. Example logins include `student.cse@demo.vaishnavone.test`, `hod.cse@demo.vaishnavone.test`, `security@demo.vaishnavone.test`, and `events.cse@demo.vaishnavone.test`. The seeder also creates a demo Super Admin account. Do not use the demo password in a production database.
 
-In Vite development, the welcome page shows a compact role picker for the eight demo roles. Selecting a card fills only the email; enter the same `DEMO_PASSWORD` to sign in through the normal authentication flow. The picker appears only before login. For an intentional public demo build, set `VITE_SHOW_DEMO_ACCESS=true`; this exposes demo account emails but does not bypass authentication.
+In Vite development, the welcome page shows a role picker for the demo emails configured in `src/components/LoginScreen.tsx`. Selecting a card fills only the email; enter the same `DEMO_PASSWORD` used to seed an account to sign in through the normal authentication flow. The picker appears only before login. Some optional role accounts are provisioned separately and are not created by `seed-demo`; confirm the matching account exists before using its demo picker entry. For an intentional public demo build, set `VITE_SHOW_DEMO_ACCESS=true`; this exposes demo account emails but does not bypass authentication.
 
 To provision the supplied CS Cognitive Systems first- and third-year rosters as individual student accounts, configure `STUDENT_INITIAL_PASSWORD` in `server/.env` (or leave it unset to reuse the server-side `DEMO_PASSWORD`) and run `npm run provision:cs-students` from `server/`. New accounts receive a bcrypt password hash. Existing student accounts keep their current password while their cohort profile is refreshed. The script only provisions these rosters and does not run automatically at server startup.
 
@@ -220,7 +250,7 @@ The API keys stay on the server and are never sent to the browser. AI features:
 - Complaint Intelligence: category, priority, summary, department suggestion and similar-category counts. AI suggestions do not automatically approve or assign complaints.
 - Campus Assistant: role-filtered, small live context for the current app question; last four chat messages only; no stored chat transcript.
 - Campus Insights: aggregate-only summaries for Super Admin, Campus Admin and HOD.
-- Smart Event Creator: drafts an event, returns available halls for the chosen time and capacity, submits an event into the HOD/Campus Admin approval workflow, and can export a poster as SVG. The event is not published until final approval.
+- Smart Event Creator: drafts an event, returns available halls for the chosen time and capacity, submits an event for review, and can export a poster as SVG. The event is not published until final approval. The standard event workflow routes proposals to Campus Admin; the AI create endpoint currently sends Staff and Event Coordinator proposals through HOD review first.
 
 Token controls: user message max 1,200 characters, compact history max four messages, bounded task-specific output budgets, and capped role-filtered server context. If both providers fail, the AI endpoints return an availability error; complaint records can still be created with manually entered category and priority.
 
@@ -271,9 +301,9 @@ For a clean operational database, use `npm run bootstrap:admin` and create campu
 ## Approval workflow routing
 
 - **Complaints:** Student/Staff submits in their assigned department → that department's HOD receives the request → HOD assigns an active same-department Staff/Maintenance user → assignee moves it from Assigned to In Progress and then Pending Verification with a resolution note → HOD/Campus Admin verifies or returns it → requester and assignee receive notifications.
-- **Events:** Event Coordinator/Staff submits a proposal → HOD of its department approves or rejects → Campus Admin performs final approval or rejection → only final-approved events are published and exposed to students for registration. HOD-created events enter the Campus Admin stage directly.
+- **Events:** Proposals in the standard event workflow go to Campus Admin for approval. HODs are notified about department events; approval publishes the event to its configured student audience. The AI event-create endpoint currently places Staff and Event Coordinator proposals into HOD review first, then Campus Admin review; HOD-created AI proposals go to Campus Admin directly.
 - **Gate passes:** Student submits with a reason, destination, departure and expected-return timestamps → own-department HOD or Campus Admin reviews → approved request can issue a short-lived QR → Security verifies movement → campus exit and return are tracked separately.
 - **Hall bookings:** User submits a request with date/time and participant count → server checks hall capacity and overlapping requests/events → HOD/Campus Admin approves or rejects → requester is notified. The approval endpoint rechecks conflicts before confirming.
-- **Latecomers:** Security/authorized staff records the student's arrival and ID-card state → the record is scoped to the student's department and can be monitored by authorized department/campus roles.
+- **Latecomers:** Security records the student's arrival and ID-card handover state → the record is scoped to the student's department → authorized staff/HODs can acknowledge returned cards, and recurring weekly arrivals appear for HOD follow-up and campus monitoring.
 
 A user account that needs department-level routing must have an active `department_id`. Set this when Super Admin creates the account.

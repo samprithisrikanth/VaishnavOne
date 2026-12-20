@@ -33,6 +33,7 @@ const clean = (doc) => {
 };
 const MedicalRequest = () => modelFor('medical_requests');
 const Announcement = () => modelFor('medical_announcements');
+const MedicineStock = () => modelFor('medical_medicine_stocks');
 const Notification = () => modelFor('event_notifications');
 const now = () => new Date().toISOString();
 const departmentOf = (user) => user.department_id || user.academic_department_id || null;
@@ -52,6 +53,18 @@ function allowCaretakerCodeCheck(userId) {
 const validAnnouncementDate = (date) => /^\d{4}-\d{2}-\d{2}$/.test(String(date || '')) && new Date(`${date}T12:00:00Z`).toISOString().slice(0, 10) === date;
 const validEventTime = (time) => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(String(time || ''));
 const isFriday = (date) => validAnnouncementDate(date) && new Date(`${date}T12:00:00Z`).getUTCDay() === 5;
+const medicineNames = ['Paracetamol', 'Cetirizine', 'ORS', 'Antacid', 'Antiseptic solution', 'Bandages', 'Cotton', 'Povidone-iodine', 'Pain relief balm', 'Disposable gloves'];
+
+async function ensureMedicineStocks() {
+  const timestamp = now();
+  await MedicineStock().bulkWrite(medicineNames.map((name) => ({
+    updateOne: {
+      filter: { medicine_key: name.toLowerCase().replace(/[^a-z0-9]+/g, '-') },
+      update: { $setOnInsert: { medicine_key: name.toLowerCase().replace(/[^a-z0-9]+/g, '-'), name, stock_status: 'in_stock', quantity: null, expiry_date: null, created_at: timestamp, updated_at: timestamp } },
+      upsert: true,
+    },
+  })));
+}
 
 async function notifyUser(userId, title, message) {
   await Notification().create({ user_id: userId, title, message, is_read: false, created_at: now(), updated_at: now() });
@@ -235,17 +248,88 @@ router.post('/requests/:id/check-out', role('apollo_caretaker'), async (req, res
   if (!['sent_home', 'resting_at_apollo_shine', 'emergency_transfer'].includes(disposition)) return res.status(400).json({ error: 'Choose whether the student is resting, sent home, or transferred for emergency care.' });
   const note = String(req.body?.note || '').trim().slice(0, 500);
   if (disposition === 'emergency_transfer' && !note) return res.status(400).json({ error: 'Enter the destination or emergency transfer details.' });
+  const currentVisit = await MedicalRequest().findById(req.params.id).select('status checked_in_at visit_disposition').lean();
+  if (!currentVisit || currentVisit.status !== 'CHECKED_IN' || currentVisit.visit_disposition) return res.status(409).json({ error: 'A care outcome has already been recorded for this visit, or the student is no longer checked in.' });
   const timestamp = now();
+  const exitAt = new Date(timestamp);
   const staying = disposition === 'resting_at_apollo_shine';
   const labels = { sent_home: 'Student sent home', resting_at_apollo_shine: 'Student resting in Apollo Shine bed', emergency_transfer: 'Student transferred for emergency care' };
   const record = await MedicalRequest().findOneAndUpdate(
-    { _id: req.params.id, status: 'CHECKED_IN', checked_in_at: { $ne: null }, checked_out_at: null },
-    { $set: { ...(staying ? {} : { status: 'COMPLETED', checked_out_at: timestamp }), visit_disposition: disposition, visit_disposition_note: note, visit_disposition_by: req.user.id, visit_disposition_by_name: req.user.name, visit_disposition_at: timestamp, updated_at: timestamp }, $push: { approval_history: { action: labels[disposition], actor_id: req.user.id, actor_name: req.user.name, status: staying ? 'CHECKED_IN' : 'COMPLETED', remarks: note, at: timestamp } } },
+    { _id: req.params.id, status: 'CHECKED_IN', checked_in_at: { $ne: null }, $or: [{ visit_disposition: { $exists: false } }, { visit_disposition: null }] },
+    { $set: { ...(staying ? {} : { status: 'COMPLETED', checked_out_at: exitAt.toISOString(), visit_exit_at: exitAt.toISOString() }), visit_disposition: disposition, visit_disposition_note: note, visit_disposition_by: req.user.id, visit_disposition_by_name: req.user.name, visit_disposition_at: timestamp, updated_at: timestamp }, ...(staying ? { $unset: { visit_exit_at: 1, checked_out_at: 1 } } : {}), $push: { approval_history: { action: labels[disposition], actor_id: req.user.id, actor_name: req.user.name, status: staying ? 'CHECKED_IN' : 'COMPLETED', remarks: note, at: timestamp } } },
     { new: true },
   );
-  if (!record) return res.status(409).json({ error: 'Only a student currently checked in can be checked out.' });
+  if (!record) return res.status(409).json({ error: 'A care outcome has already been recorded for this visit, or the student is no longer checked in.' });
   await notifyUser(record.student_id, staying ? 'Apollo Shine rest recorded' : 'Apollo Shine visit updated', staying ? `Your caretaker recorded that you are resting in an Apollo Shine bed. You remain checked in.` : `${labels[disposition]}.${note ? ` ${note}` : ''}`);
   res.json({ data: clean(record) });
+});
+
+router.get('/medicine-stocks', role('apollo_caretaker', 'campus_admin', 'super_admin'), async (_req, res) => {
+  await ensureMedicineStocks();
+  const stocks = await MedicineStock().find({}).sort({ name: 1 }).lean();
+  const today = new Date(); today.setUTCHours(0, 0, 0, 0);
+  const soon = new Date(today); soon.setUTCDate(soon.getUTCDate() + 30);
+  const dated = stocks.filter((item) => item.expiry_date).map((item) => ({ ...item, expiry: new Date(`${item.expiry_date}T00:00:00Z`) }));
+  const analytics = {
+    in_stock: stocks.filter((item) => item.stock_status === 'in_stock').length,
+    out_of_stock: stocks.filter((item) => item.stock_status === 'out_of_stock').length,
+    awaiting_restocking: stocks.filter((item) => item.stock_status === 'out_of_stock').length,
+    awaiting_confirmation: stocks.filter((item) => item.stock_status === 'awaiting_caretaker_confirmation').length,
+    nearing_expiry: dated.filter((item) => item.expiry >= today && item.expiry <= soon).length,
+    expired: dated.filter((item) => item.expiry < today).length,
+  };
+  res.json({ data: { items: stocks.map(clean), analytics } });
+});
+
+router.patch('/medicine-stocks/:id/caretaker-update', role('apollo_caretaker'), async (req, res) => {
+  const stock = await MedicineStock().findById(req.params.id);
+  if (!stock) return res.status(404).json({ error: 'Medicine record not found.' });
+  const nextStatus = String(req.body?.stock_status || stock.stock_status);
+  if (!['in_stock', 'out_of_stock'].includes(nextStatus)) return res.status(400).json({ error: 'Choose In Stock or Out of Stock.' });
+  if (nextStatus === 'in_stock' && stock.stock_status !== 'in_stock') return res.status(409).json({ error: 'Campus Admin must record the restock first. Confirm it after physically checking the medicine.' });
+  const expiry = req.body?.expiry_date === '' ? null : req.body?.expiry_date;
+  if (expiry !== null && !validAnnouncementDate(expiry)) return res.status(400).json({ error: 'Enter a valid expiry date.' });
+  const wasOut = stock.stock_status === 'out_of_stock';
+  const updated = await MedicineStock().findOneAndUpdate(
+    { _id: req.params.id, stock_status: stock.stock_status },
+    { $set: { stock_status: nextStatus, expiry_date: expiry, updated_by: req.user.id, updated_by_name: req.user.name, updated_at: now(), ...(nextStatus === 'out_of_stock' && !wasOut ? { out_of_stock_reported_at: now() } : {}) } },
+    { new: true },
+  );
+  if (!updated) return res.status(409).json({ error: 'Medicine stock changed while saving. Refresh and try again.' });
+  if (nextStatus === 'out_of_stock' && !wasOut) {
+    const admins = await User.find({ role: 'campus_admin', is_active: { $ne: false } }).select('_id').lean();
+    if (admins.length) await Notification().insertMany(admins.map((admin) => ({ user_id: String(admin._id), title: 'Apollo Shine medicine out of stock', message: `${updated.name} was reported out of stock by the caretaker.`, is_read: false, created_at: now(), updated_at: now() })));
+  }
+  res.json({ data: clean(updated) });
+});
+
+router.post('/medicine-stocks/:id/restock', role('campus_admin'), async (req, res) => {
+  const quantity = Number(req.body?.quantity);
+  const restockedAt = String(req.body?.restocked_at || '');
+  if (!Number.isInteger(quantity) || quantity <= 0 || !validAnnouncementDate(restockedAt)) return res.status(400).json({ error: 'Enter a positive whole quantity and valid restock date.' });
+  const stock = await MedicineStock().findOneAndUpdate(
+    { _id: req.params.id, stock_status: 'out_of_stock' },
+    { $set: { stock_status: 'awaiting_caretaker_confirmation', restocked_quantity: quantity, restocked_at: `${restockedAt}T00:00:00.000Z`, restocked_by: req.user.id, restocked_by_name: req.user.name, updated_by: req.user.id, updated_by_name: req.user.name, updated_at: now() } },
+    { new: true },
+  );
+  if (!stock) return res.status(409).json({ error: 'This medicine is not awaiting restocking. Refresh the list before recording a restock.' });
+  const caretakers = await User.find({ role: 'apollo_caretaker', is_active: { $ne: false } }).select('_id').lean();
+  if (caretakers.length) await Notification().insertMany(caretakers.map((caretaker) => ({ user_id: String(caretaker._id), title: 'Medicine restock needs confirmation', message: `${stock.name} (${quantity}) was recorded as restocked. Physically verify it and confirm the stock in Apollo Shine.`, is_read: false, created_at: now(), updated_at: now() })));
+  res.json({ data: clean(stock) });
+});
+
+router.post('/medicine-stocks/:id/confirm-restock', role('apollo_caretaker'), async (req, res) => {
+  if (req.body?.physically_verified !== true) return res.status(400).json({ error: 'Confirm only after physically verifying the medicine restock.' });
+  const timestamp = now();
+  const stock = await MedicineStock().findOneAndUpdate(
+    { _id: req.params.id, stock_status: 'awaiting_caretaker_confirmation', restocked_quantity: { $gt: 0 }, restocked_at: { $exists: true, $ne: null } },
+    [{ $set: { stock_status: 'in_stock', quantity: '$restocked_quantity', confirmed_at: timestamp, confirmed_by: req.user.id, confirmed_by_name: req.user.name, updated_by: req.user.id, updated_by_name: req.user.name, updated_at: timestamp } }],
+    { new: true },
+  );
+  if (!stock) return res.status(409).json({ error: 'No pending restock was found to confirm.' });
+  const admins = await User.find({ role: 'campus_admin', is_active: { $ne: false } }).select('_id').lean();
+  if (admins.length) await Notification().insertMany(admins.map((admin) => ({ user_id: String(admin._id), title: 'Apollo Shine restock confirmed', message: `${stock.name} was physically verified and is now marked in stock.`, is_read: false, created_at: timestamp, updated_at: timestamp })));
+  res.json({ data: clean(stock) });
 });
 
 router.get('/announcements', async (req, res) => {

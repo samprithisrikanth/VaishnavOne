@@ -43,6 +43,7 @@ interface LatecomerPageProps {
 interface StudentOption {
   id: string;
   full_name: string;
+  register_number?: string | null;
   email?: string;
 }
 
@@ -56,6 +57,7 @@ interface WeeklyLatecomerClassification {
   rationale: string;
   parentContactProposal: string | null;
 }
+interface ParentFollowup { id: string; student_id: string; student_name: string; department_name?: string; message: string; contacted_at: string; contacted_by_name?: string; late_arrivals?: number; meeting_completed_at?: string; meeting_completed_by_name?: string }
 
 const EMPTY_SUMMARY: LatecomerSummary = {
   totalRecords: 0,
@@ -112,6 +114,19 @@ function exportToCSV(records: LatecomerRecord[]) {
   URL.revokeObjectURL(url);
 }
 
+function exportToExcel(records: LatecomerRecord[], date: string) {
+  const escape = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character] || character);
+  const rows = records.map((record) => `<tr><td>${escape(record.student?.full_name || 'Student')}</td><td>${escape(record.student?.register_number || '—')}</td><td>${escape(record.department?.name || '—')}</td><td>${escape(formatDate(record.arrival_at))}</td><td>${record.id_card_received_by_hod_at ? 'Received by department' : record.id_card_returned_at ? 'Handed to department' : record.id_card_collected_at ? 'Collected by Security' : 'Not collected'}</td></tr>`).join('');
+  const html = `<html><head><meta charset="utf-8"></head><body><table border="1"><thead><tr><th>Student name</th><th>Roll number</th><th>Department</th><th>Entry date and time</th><th>ID card status</th></tr></thead><tbody>${rows}</tbody></table></body></html>`;
+  const blob = new Blob([html], { type: 'application/vnd.ms-excel;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = `latecomers-${date || new Date().toISOString().slice(0, 10)}.xls`;
+  anchor.click();
+  URL.revokeObjectURL(url);
+}
+
 // ─── Stat Card ─────────────────────────────────────────────────────────────────
 
 function StatCard({
@@ -150,6 +165,8 @@ function StatCard({
 export function LatecomerPage({ userId, role }: LatecomerPageProps) {
   const [adminSection, setAdminSection] = useState<'reports' | 'records' | 'recurring'>('reports');
   const canManage = role === 'staff' || role === 'security';
+  const canManageCards = role === 'security';
+  const canConfirmIdCards = role === 'hod' || role === 'staff';
   const isAdminReview = role === 'campus_admin' || role === 'super_admin';
   const isHodReview = role === 'hod';
   const isWeeklyReview = isAdminReview || isHodReview;
@@ -161,16 +178,18 @@ export function LatecomerPage({ userId, role }: LatecomerPageProps) {
   const [departments, setDepartments] = useState<DepartmentOption[]>([]);
   const [summary, setSummary] = useState<LatecomerSummary>(EMPTY_SUMMARY);
   const [repeatStudents, setRepeatStudents] = useState<RepeatLatecomer[]>([]);
+  const [parentFollowups, setParentFollowups] = useState<Record<string, ParentFollowup>>({});
   const [weeklyClassifications, setWeeklyClassifications] = useState<Record<string, WeeklyLatecomerClassification>>({});
   const [classifyingWeekly, setClassifyingWeekly] = useState(false);
   const [classificationProvider, setClassificationProvider] = useState('');
   const [hodSubmodule, setHodSubmodule] = useState<'id-card-handover' | 'repeat-latecomers'>('id-card-handover');
   const [selectedParentStudent, setSelectedParentStudent] = useState<RepeatLatecomer | null>(null);
   const [parentMessageDraft, setParentMessageDraft] = useState('');
-  const [threshold,setThreshold]=useState(3);
+  const [threshold,setThreshold]=useState(4);
   const [reportPeriod,setReportPeriod]=useState<'week'|'month'>('week');
   const [savingThreshold,setSavingThreshold]=useState(false);
   const [notifyingHods,setNotifyingHods]=useState(false);
+  const [savingParentFollowup,setSavingParentFollowup]=useState(false);
 
   // Form state
   const [selectedStudent, setSelectedStudent] = useState('');
@@ -182,8 +201,9 @@ export function LatecomerPage({ userId, role }: LatecomerPageProps) {
   // Filter state
   const [search, setSearch] = useState('');
   const [deptFilter, setDeptFilter] = useState('all');
-  const [fromDate, setFromDate] = useState('');
-  const [toDate, setToDate] = useState('');
+  const [selectedEntryDate, setSelectedEntryDate] = useState(() => { const date = new Date(); date.setMinutes(date.getMinutes() - date.getTimezoneOffset()); return date.toISOString().slice(0, 10); });
+  const [fromDate, setFromDate] = useState(() => role === 'security' ? selectedEntryDate : '');
+  const [toDate, setToDate] = useState(() => role === 'security' ? selectedEntryDate : '');
   const [idCardFilter, setIdCardFilter] = useState('all');
   const [showFilters, setShowFilters] = useState(false);
 
@@ -226,9 +246,16 @@ export function LatecomerPage({ userId, role }: LatecomerPageProps) {
 
       setRecords(recordData);
       setSummary(summaryData);
-      setRepeatStudents(repeatData);
 
-      if(role==='campus_admin'){
+      if (isHodReview) {
+        const { data: followups, error: followupError } = await api.functions.invoke('latecomer-parent-followups', { body: { action: 'list' } });
+        if (followupError) throw followupError;
+        const followupMap = Object.fromEntries(((followups || []) as ParentFollowup[]).map((item) => [item.student_id, item]));
+        setParentFollowups(followupMap);
+        setRepeatStudents(repeatData.filter((student) => !followupMap[student.studentId]));
+      } else { setParentFollowups({}); setRepeatStudents(repeatData); }
+
+      if(role==='campus_admin'||role==='hod'){
         const {data,error}=await api.functions.invoke('latecomer-admin-settings',{body:{action:'get'}});
         if(error)throw error;
         if(data?.weekly_threshold)setThreshold(data.weekly_threshold);
@@ -238,7 +265,7 @@ export function LatecomerPage({ userId, role }: LatecomerPageProps) {
         const [studentsRes, deptsRes] = await Promise.all([
           api
             .from('profiles')
-            .select('id, full_name, email')
+            .select('id, full_name, email, register_number')
             .eq('role', 'student')
             .eq('is_active', true)
             .order('full_name'),
@@ -357,6 +384,12 @@ export function LatecomerPage({ userId, role }: LatecomerPageProps) {
 
   const handleGenerateParentMessage = async (student: RepeatLatecomer) => {
     setSelectedParentStudent(student);
+    setParentMessageDraft(parentFollowups[student.studentId]?.message || '');
+    if (parentFollowups[student.studentId]) {
+      setClassificationProvider('Saved parent follow-up');
+      setWeeklyClassifications((current) => ({ ...current, [student.studentId]: { classification: 'parent_concern', rationale: 'Parent contact has already been recorded for this week.', parentContactProposal: parentFollowups[student.studentId].message } }));
+      return;
+    }
     setParentMessageDraft('');
     setClassificationProvider('');
     setClassifyingWeekly(true);
@@ -368,7 +401,7 @@ export function LatecomerPage({ userId, role }: LatecomerPageProps) {
       const result = data.classifications?.[0];
       const message = typeof result?.parentContactMessage === 'string' && result.parentContactMessage.trim()
         ? result.parentContactMessage.trim()
-        : `Dear Parent/Guardian of ${student.studentName},\n\nI hope you are well. Our attendance records show that ${student.studentName} has arrived late to college ${student.count} times this week. We would like to discuss this concern with you and understand how we can support ${student.studentName}.\n\nYour attendance at an in-person meeting with the Head of Department is required. The HOD will contact you to arrange a suitable meeting time. Thank you for your cooperation and partnership.\n\nRespectfully,\nHead of Department, ${student.departmentName}`;
+        : `Dear Parent/Guardian of ${student.studentName},\n\nI hope you are well. Our attendance records show that ${student.studentName} has arrived late to college ${student.count} times this week. We would like to discuss this concern with you and understand how we can support ${student.studentName}.\n\nYour attendance at an in-person meeting with the Head of Department is required. The HOD will contact you to arrange a suitable meeting time. Thank you for your cooperation and partnership.\n\nBest regards,\n${student.studentName}`;
       setWeeklyClassifications((current) => ({
         ...current,
         [student.studentId]: {
@@ -381,7 +414,7 @@ export function LatecomerPage({ userId, role }: LatecomerPageProps) {
       setClassificationProvider(data.provider || 'AI');
     } catch (error) {
       console.warn('Parent message generation unavailable:', error);
-      const fallback = `Dear Parent/Guardian of ${student.studentName},\n\nI hope you are well. Our attendance records show that ${student.studentName} has arrived late to college ${student.count} times this week. We would like to discuss this concern with you and understand how we can support ${student.studentName}.\n\nYour attendance at an in-person meeting with the Head of Department is required. The HOD will contact you to arrange a suitable meeting time. Thank you for your cooperation and partnership.\n\nRespectfully,\nHead of Department, ${student.departmentName}`;
+      const fallback = `Dear Parent/Guardian of ${student.studentName},\n\nI hope you are well. Our attendance records show that ${student.studentName} has arrived late to college ${student.count} times this week. We would like to discuss this concern with you and understand how we can support ${student.studentName}.\n\nYour attendance at an in-person meeting with the Head of Department is required. The HOD will contact you to arrange a suitable meeting time. Thank you for your cooperation and partnership.\n\nBest regards,\n${student.studentName}`;
       setParentMessageDraft(fallback);
       setWeeklyClassifications((current) => ({
         ...current,
@@ -397,6 +430,34 @@ export function LatecomerPage({ userId, role }: LatecomerPageProps) {
     }
   };
 
+  const markParentMessageSent = async () => {
+    if (!selectedParentStudent || !parentMessageDraft.trim()) return;
+    setSavingParentFollowup(true);
+    try {
+      const { data, error } = await api.functions.invoke('latecomer-parent-followups', { body: { action: 'mark_sent', student_id: selectedParentStudent.studentId, message: parentMessageDraft.trim() } });
+      if (error) throw error;
+      const saved = data as ParentFollowup;
+      setParentFollowups((current) => ({ ...current, [saved.student_id]: saved }));
+      toast('Parent contact recorded for this student this week.', 'success');
+      setSelectedParentStudent(null);
+      await loadData();
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Unable to record parent contact.', 'error');
+    } finally { setSavingParentFollowup(false); }
+  };
+
+  const markParentMeetingDone = async (followup: ParentFollowup) => {
+    try {
+      const { data, error } = await api.functions.invoke('latecomer-parent-followups', { body: { action: 'mark_meeting_done', followup_id: followup.id } });
+      if (error) throw error;
+      const saved = data as ParentFollowup;
+      setParentFollowups((current) => ({ ...current, [saved.student_id]: saved }));
+      toast('Parent meeting completion saved. Campus Admin has been notified.', 'success');
+    } catch (error) {
+      toast(error instanceof Error ? error.message : 'Unable to save parent meeting completion.', 'error');
+    }
+  };
+
   const clearFilters = () => {
     setSearch('');
     setDeptFilter('all');
@@ -409,7 +470,7 @@ export function LatecomerPage({ userId, role }: LatecomerPageProps) {
     search || deptFilter !== 'all' || fromDate || toDate || idCardFilter !== 'all';
 
   const pendingHodCards = records.filter(
-    (record) => record.id_card_collected_at && !record.id_card_received_by_hod_at
+    (record) => record.id_card_returned_at && !record.id_card_received_by_hod_at
   );
 
   if (loading) {
@@ -450,7 +511,8 @@ export function LatecomerPage({ userId, role }: LatecomerPageProps) {
 
           <div className="mt-5 rounded-xl border border-violet-100 bg-white p-4 sm:p-5">
             <label htmlFor="parent-message-draft" className="block text-sm font-semibold text-slate-800">Review and edit the message</label>
-            <p className="mt-1 text-xs leading-5 text-slate-500">The in-person meeting is stated as required. Personalize the wording before copying it to your parent communication channel.</p>
+            <p className="mt-1 text-xs leading-5 text-slate-500">Copy the prepared message and contact the parent through your usual channel. Then mark it sent once; the follow-up is saved for this student and week to avoid repeat prompts.</p>
+            {parentFollowups[selectedParentStudent.studentId] && <p className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800">Parent contact already recorded on {formatDate(parentFollowups[selectedParentStudent.studentId].contacted_at)}. This student will not be prompted again this week.</p>}
             {classifyingWeekly && !parentMessageDraft ? (
               <div className="mt-4 flex items-center gap-2 py-5 text-sm text-violet-700">
                 <RefreshCw className="h-4 w-4 animate-spin" /> Generating a respectful message…
@@ -467,14 +529,14 @@ export function LatecomerPage({ userId, role }: LatecomerPageProps) {
             )}
           </div>
           <div className="mt-4 flex flex-wrap justify-end gap-2">
-            <button
+            {!parentFollowups[selectedParentStudent.studentId] && <button
               type="button"
               onClick={() => void handleGenerateParentMessage(selectedParentStudent)}
               disabled={classifyingWeekly}
               className="rounded-lg border border-violet-200 bg-white px-4 py-2 text-sm font-semibold text-violet-800 transition hover:bg-violet-50 disabled:opacity-50"
             >
               Regenerate message
-            </button>
+            </button>}
             <button
               type="button"
               disabled={!parentMessageDraft.trim() || classifyingWeekly}
@@ -491,7 +553,7 @@ export function LatecomerPage({ userId, role }: LatecomerPageProps) {
               <Copy className="h-4 w-4" /> Copy message
             </button>
           </div>
-          <p className="mt-3 text-right text-xs text-slate-500">The HOD reviews and shares this message through the usual parent communication channel. The meeting itself is mandatory and will be held in person.</p>
+          {!parentFollowups[selectedParentStudent.studentId] ? <div className="mt-3 flex flex-wrap items-center justify-between gap-3"><p className="text-xs text-slate-500">After contacting the parent, record the follow-up once for this week.</p><button type="button" disabled={savingParentFollowup || !parentMessageDraft.trim()} onClick={() => void markParentMessageSent()} className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50">{savingParentFollowup ? 'Saving…' : 'Mark parent message sent'}</button></div> : <p className="mt-3 text-right text-xs text-slate-500">Saved by {parentFollowups[selectedParentStudent.studentId].contacted_by_name || 'HOD'}; this weekly follow-up is complete.</p>}
         </section>
       </div>
     );
@@ -518,11 +580,11 @@ export function LatecomerPage({ userId, role }: LatecomerPageProps) {
           {!isStudent && filteredRecords.length > 0 && (
             <button
               type="button"
-              onClick={() => exportToCSV(filteredRecords)}
+              onClick={() => role === 'security' ? exportToExcel(filteredRecords, selectedEntryDate) : exportToCSV(filteredRecords)}
               className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
             >
               <Download className="h-4 w-4" />
-              Export CSV
+              {role === 'security' ? 'Download Excel' : 'Export CSV'}
             </button>
           )}
           <button
@@ -556,7 +618,7 @@ export function LatecomerPage({ userId, role }: LatecomerPageProps) {
 
       {isHodReview && (
         <nav aria-label="Late arrival submodules" className="grid gap-3 sm:grid-cols-2">
-          <button
+          {isHodReview && <button
             type="button"
             onClick={() => setHodSubmodule('id-card-handover')}
             aria-current={hodSubmodule === 'id-card-handover' ? 'page' : undefined}
@@ -567,7 +629,7 @@ export function LatecomerPage({ userId, role }: LatecomerPageProps) {
               <span className="rounded-full bg-violet-700 px-2.5 py-1 text-xs font-semibold text-white">{pendingHodCards.length} waiting</span>
             </span>
             <span className="mt-1 block text-sm text-slate-500">Confirm ID cards received from Security.</span>
-          </button>
+          </button>}
           <button
             type="button"
             onClick={() => setHodSubmodule('repeat-latecomers')}
@@ -578,7 +640,7 @@ export function LatecomerPage({ userId, role }: LatecomerPageProps) {
               <span className="font-semibold text-slate-900">Repeated Late Arrivals</span>
               <span className="rounded-full bg-violet-700 px-2.5 py-1 text-xs font-semibold text-white">{repeatStudents.length} students</span>
             </span>
-            <span className="mt-1 block text-sm text-slate-500">Review four or more late-to-college arrivals this week.</span>
+            <span className="mt-1 block text-sm text-slate-500">Review more than three late-to-college arrivals this week.</span>
           </button>
         </nav>
       )}
@@ -613,21 +675,21 @@ export function LatecomerPage({ userId, role }: LatecomerPageProps) {
         </div>
       )}
 
-      {isHodReview && hodSubmodule === 'id-card-handover' && (
+      {canConfirmIdCards && (!isHodReview || hodSubmodule === 'id-card-handover') && (
         <section className="overflow-hidden rounded-xl border border-violet-200 bg-violet-50/50">
           <div className="border-b border-violet-100 px-5 py-4">
             <h2 className="font-semibold text-violet-950">ID Cards Received from Security</h2>
             <p className="mt-1 text-sm text-slate-600">Confirm receipt when Security hands over a collected student ID card.</p>
           </div>
-          {records.filter((record) => record.id_card_collected_at).length === 0 ? (
+          {records.filter((record) => record.id_card_returned_at).length === 0 ? (
             <p className="px-5 py-8 text-center text-sm text-slate-500">No ID cards are waiting for handover.</p>
           ) : (
             <div className="divide-y divide-violet-100">
-              {records.filter((record) => record.id_card_collected_at).map((record) => (
+              {records.filter((record) => record.id_card_returned_at).map((record) => (
                 <div key={record.id} className="flex flex-wrap items-center justify-between gap-3 bg-white/70 px-5 py-4">
                   <div>
                     <p className="font-medium text-slate-900">{record.student?.full_name ?? 'Student'}</p>
-                    <p className="mt-0.5 text-sm text-slate-500">Collected {formatDate(record.id_card_collected_at!)}{record.id_card_received_by_hod_at ? ` · Received ${formatDate(record.id_card_received_by_hod_at)}` : ''}</p>
+                    <p className="mt-0.5 text-sm text-slate-500">Handed over {formatDate(record.id_card_returned_at!)}{record.id_card_received_by_hod_at ? ` · Received ${formatDate(record.id_card_received_by_hod_at)}` : ''}</p>
                   </div>
                   {record.id_card_received_by_hod_at ? (
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700"><CheckCircle2 className="h-3.5 w-3.5" /> Received</span>
@@ -653,10 +715,11 @@ export function LatecomerPage({ userId, role }: LatecomerPageProps) {
             Record a late arrival
           </h2>
           <p className="mt-1 text-sm text-slate-500">
-            Select the student and optionally record the reason.
+            {role === 'security' ? 'Select the student. The current date and entry time are recorded automatically.' : 'Select the student and optionally record the reason.'}
           </p>
 
           <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+            {role === 'security' && <label className="text-sm font-medium text-slate-700">Calendar date<input type="date" value={selectedEntryDate} onChange={(event) => { setSelectedEntryDate(event.target.value); setFromDate(event.target.value); setToDate(event.target.value); }} className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 font-normal outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100" /></label>}
             <div className="relative text-sm font-medium text-slate-700">
               <label htmlFor="latecomer-student-search">Student</label>
               <div className="relative mt-1.5">
@@ -701,7 +764,7 @@ export function LatecomerPage({ userId, role }: LatecomerPageProps) {
                         className="flex w-full flex-col px-3 py-2 text-left font-normal hover:bg-brand-50 focus:bg-brand-50 focus:outline-none"
                       >
                         <span className="text-slate-800">{student.full_name}</span>
-                        {student.email && <span className="text-xs text-slate-500">{student.email}</span>}
+                        <span className="text-xs text-slate-500">{student.register_number || 'Roll number unavailable'}{student.email ? ` · ${student.email}` : ''}</span>
                       </button>
                     )) : (
                       <p className="px-3 py-2 font-normal text-slate-500">
@@ -713,7 +776,7 @@ export function LatecomerPage({ userId, role }: LatecomerPageProps) {
               </div>
             </div>
 
-            <label className="text-sm font-medium text-slate-700">
+            {role !== 'security' && <label className="text-sm font-medium text-slate-700">
               Reason
               <input
                 value={reason}
@@ -721,9 +784,9 @@ export function LatecomerPage({ userId, role }: LatecomerPageProps) {
                 placeholder="Reason for late arrival"
                 className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2.5 font-normal outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
               />
-            </label>
+            </label>}
 
-            <label className="text-sm font-medium text-slate-700 md:col-span-2">
+            {role !== 'security' && <label className="text-sm font-medium text-slate-700 md:col-span-2">
               Notes (optional)
               <textarea
                 value={notes}
@@ -732,7 +795,7 @@ export function LatecomerPage({ userId, role }: LatecomerPageProps) {
                 placeholder="Additional notes"
                 className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2.5 font-normal outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
               />
-            </label>
+            </label>}
           </div>
 
           <button
@@ -889,12 +952,12 @@ export function LatecomerPage({ userId, role }: LatecomerPageProps) {
             <table className="w-full min-w-[760px] text-left text-sm">
               <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                 <tr>
-                  <th className="px-5 py-3 font-medium">Student</th>
+                  <th className="px-5 py-3 font-medium">Student / Roll number</th>
                   <th className="px-5 py-3 font-medium">Department</th>
                   <th className="px-5 py-3 font-medium">Arrival</th>
-                  <th className="px-5 py-3 font-medium">Reason</th>
+                  {role !== 'security' && <th className="px-5 py-3 font-medium">Reason</th>}
                   <th className="px-5 py-3 font-medium">ID Card</th>
-                  {canManage && (
+                  {canManageCards && (
                     <th className="px-5 py-3 font-medium">Action</th>
                   )}
                 </tr>
@@ -907,7 +970,8 @@ export function LatecomerPage({ userId, role }: LatecomerPageProps) {
                   return (
                     <tr key={record.id} className="hover:bg-slate-50">
                       <td className="px-5 py-4 font-medium text-slate-900">
-                        {record.student?.full_name ?? 'Student'}
+                        <span className="block">{record.student?.full_name ?? 'Student'}</span>
+                        {record.student?.register_number && <span className="mt-1 block text-xs font-normal text-slate-500">{record.student.register_number}</span>}
                       </td>
                       <td className="px-5 py-4 text-slate-600">
                         {record.department?.name ?? '—'}
@@ -915,14 +979,12 @@ export function LatecomerPage({ userId, role }: LatecomerPageProps) {
                       <td className="px-5 py-4 text-slate-600 whitespace-nowrap">
                         {formatDate(record.arrival_at)}
                       </td>
-                      <td className="max-w-xs px-5 py-4 text-slate-600">
-                        {record.reason || '—'}
-                      </td>
+                      {role !== 'security' && <td className="max-w-xs px-5 py-4 text-slate-600">{record.reason || '—'}</td>}
                       <td className="px-5 py-4">
                         {returned ? (
                           <div>
-                            <span className="rounded-full bg-green-50 px-2.5 py-1 text-xs font-medium text-green-700">
-                              Returned
+                            <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${record.id_card_received_by_hod_at ? 'bg-green-50 text-green-700' : 'bg-sky-50 text-sky-700'}`}>
+                              {record.id_card_received_by_hod_at ? 'Received by department' : 'Handed to department'}
                             </span>
                             <p className="mt-1 text-xs text-slate-400">
                               {formatDateShort(record.id_card_returned_at!)}
@@ -943,7 +1005,7 @@ export function LatecomerPage({ userId, role }: LatecomerPageProps) {
                           </span>
                         )}
                       </td>
-                      {canManage && (
+                      {canManageCards && (
                         <td className="px-5 py-4">
                           {!collected ? (
                             <button
@@ -965,7 +1027,7 @@ export function LatecomerPage({ userId, role }: LatecomerPageProps) {
                               }
                               className="text-xs font-medium text-green-700 hover:underline disabled:opacity-50"
                             >
-                              Mark returned
+                              Mark handed to department
                             </button>
                           ) : (
                             <span className="text-xs text-slate-400">
@@ -990,7 +1052,7 @@ export function LatecomerPage({ userId, role }: LatecomerPageProps) {
             <div>
               <h2 className="font-semibold text-slate-900">Recurring late arrivals this week</h2>
               <p className="mt-1 text-sm text-slate-500">
-                Four or more recorded arrivals since Monday. Parent contact is a proposal for HOD review.
+                More than three recorded arrivals since Monday. The HOD can review and follow up with the parent or guardian.
               </p>
             </div>
             {isHodReview && (
@@ -1073,9 +1135,9 @@ export function LatecomerPage({ userId, role }: LatecomerPageProps) {
                           <button
                             type="button"
                             onClick={() => void handleGenerateParentMessage(student)}
-                            className="inline-flex items-center gap-1.5 rounded-lg bg-violet-700 px-3 py-2 text-xs font-semibold text-white transition hover:bg-violet-800"
+                            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold text-white transition ${parentFollowups[student.studentId] ? 'bg-emerald-700 hover:bg-emerald-800' : 'bg-violet-700 hover:bg-violet-800'}`}
                           >
-                            <Sparkles className="h-3.5 w-3.5" /> Generate parent message
+                            {parentFollowups[student.studentId] ? <CheckCircle2 className="h-3.5 w-3.5" /> : <Sparkles className="h-3.5 w-3.5" />}{parentFollowups[student.studentId] ? 'View sent message' : 'Prepare parent message'}
                           </button>
                         </td>
                       )}
@@ -1087,6 +1149,11 @@ export function LatecomerPage({ userId, role }: LatecomerPageProps) {
           )}
         </section>
       )}
+
+      {isHodReview && hodSubmodule === 'repeat-latecomers' && Object.keys(parentFollowups).length > 0 && <section className="overflow-hidden rounded-xl border border-emerald-200 bg-white">
+        <div className="border-b border-emerald-100 bg-emerald-50/70 px-5 py-4"><h2 className="font-semibold text-emerald-950">Parent contact follow-ups this week</h2><p className="mt-1 text-sm text-slate-600">Sent messages are removed from the active recurring list. Mark the parent meeting complete after it has taken place; Campus Admin will be notified.</p></div>
+        <div className="divide-y divide-emerald-100">{Object.values(parentFollowups).sort((a, b) => b.contacted_at.localeCompare(a.contacted_at)).map((followup) => <article key={followup.id} className="flex flex-wrap items-center justify-between gap-4 p-4 sm:p-5"><div className="min-w-0"><h3 className="font-semibold text-slate-900">{followup.student_name}</h3><p className="mt-1 text-sm text-slate-600">{followup.department_name || 'Your department'} · {followup.late_arrivals || '—'} late arrivals · Parent contacted {formatDate(followup.contacted_at)}</p>{followup.meeting_completed_at && <p className="mt-1 text-xs font-medium text-emerald-700">Parent meeting completed {formatDate(followup.meeting_completed_at)} · Campus Admin notified</p>}</div><div className="flex flex-wrap items-center gap-2"><button type="button" onClick={() => { setSelectedParentStudent({ studentId: followup.student_id, studentName: followup.student_name, departmentName: followup.department_name || 'Your department', count: followup.late_arrivals || 0 }); setParentMessageDraft(followup.message); setClassificationProvider('Saved parent follow-up'); }} className="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50">View sent message</button>{followup.meeting_completed_at ? <span className="rounded-full bg-emerald-100 px-3 py-2 text-xs font-semibold text-emerald-800">Meeting completed</span> : <button type="button" onClick={() => void markParentMeetingDone(followup)} className="rounded-lg bg-emerald-700 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-800">Parent meeting held and done</button>}</div></article>)}</div>
+      </section>}
     </div>
   );
 }

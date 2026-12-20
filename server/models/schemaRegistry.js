@@ -47,7 +47,7 @@ export const collectionDefinitions = {
     indexes: [{ fields: { room_code: 1 }, options: { unique: true, sparse: true } }],
   },
   classroom_allocations: {
-    fields: fields({ text: ['classroom_id', 'department_id', 'department_name', 'academic_year', 'section', 'weekday', 'start_time', 'end_time', 'status', 'created_by', 'updated_by', 'notes'], number: ['day_order', 'period_start', 'period_end'] }),
+    fields: fields({ text: ['classroom_id', 'department_id', 'department_name', 'academic_year', 'section', 'weekday', 'booking_date', 'start_time', 'end_time', 'status', 'created_by', 'requested_by', 'requester_name', 'updated_by', 'notes'], number: ['day_order', 'period_start', 'period_end'] }),
     indexes: [{ fields: { classroom_id: 1, weekday: 1, start_time: 1, end_time: 1, status: 1 } }, { fields: { department_id: 1, academic_year: 1, section: 1 } }],
   },
   classroom_change_requests: {
@@ -107,8 +107,12 @@ export const collectionDefinitions = {
     fields: fields({ text: ['setting_key', 'updated_by'], number: ['weekly_threshold'] }),
     indexes: [{ fields: { setting_key: 1 }, options: { unique: true } }],
   },
+  latecomer_parent_followups: {
+    fields: fields({ text: ['student_id', 'department_id', 'department_name', 'week_start', 'student_name', 'message', 'contacted_by', 'contacted_by_name', 'contacted_at', 'meeting_completed_by', 'meeting_completed_by_name', 'meeting_completed_at'], number: ['late_arrivals'] }),
+    indexes: [{ fields: { student_id: 1, week_start: 1 }, options: { unique: true } }, { fields: { department_id: 1, week_start: 1 } }],
+  },
   gate_pass_requests: {
-    fields: fields({ text: ['student_id', 'department_id', 'reason', 'destination', 'departure_at', 'expected_return_at', 'status', 'reviewed_by', 'reviewed_at', 'review_comment', 'entry_verified_at', 'exit_verified_at', 'return_verified_at', 'qr_token_hash', 'qr_token_expires_at'] }),
+    fields: fields({ text: ['student_id', 'department_id', 'reason', 'destination', 'departure_at', 'expected_return_at', 'shift', 'status', 'reviewed_by', 'reviewed_at', 'review_comment', 'entry_verified_at', 'exit_verified_at', 'return_verified_at', 'qr_token_hash', 'qr_token_expires_at'] }),
     indexes: [{ fields: { student_id: 1, created_at: -1 } }, { fields: { department_id: 1, status: 1 } }, { fields: { qr_token_hash: 1 }, options: { sparse: true } }],
   },
   gate_pass_verifications: {
@@ -129,7 +133,7 @@ export const collectionDefinitions = {
   },
   events: {
     fields: fields({
-      text: ['title', 'category', 'description', 'chief_guest', 'event_date', 'start_time', 'end_time', 'venue_id', 'created_by', 'department_id', 'status', 'approval_status', 'hod_approval_status', 'campus_approval_status', 'published_at', 'registration_type', 'announcement', 'cancellation_reason', 'cancelled_by', 'cancelled_at'],
+      text: ['title', 'category', 'description', 'chief_guest', 'event_date', 'start_time', 'end_time', 'venue_id', 'created_by', 'department_id', 'department_scope', 'status', 'approval_status', 'hod_approval_status', 'campus_approval_status', 'published_at', 'registration_type', 'announcement', 'cancellation_reason', 'cancelled_by', 'cancelled_at'],
       number: ['capacity', 'min_team_size', 'max_team_size'], flag: ['published'], array: ['objectives', 'resource_requirements'],
     }),
     indexes: [{ fields: { status: 1, event_date: 1 } }, { fields: { department_id: 1, status: 1 } }],
@@ -187,7 +191,7 @@ export const collectionDefinitions = {
     indexes: [{ fields: { title: 'text', author: 'text', isbn: 'text', category: 'text' } }, { fields: { isbn: 1 }, options: { unique: true, sparse: true } }],
   },
   library_loans: {
-    fields: fields({ text: ['book_id', 'book_title', 'borrower_id', 'borrower_name', 'register_number', 'department_id', 'status', 'requested_at', 'issued_at', 'due_at', 'returned_at', 'issued_by', 'issued_by_name', 'return_recorded_by', 'return_recorded_by_name', 'last_reminder_date', 'decision_note'] }),
+    fields: fields({ text: ['book_id', 'book_title', 'borrower_id', 'borrower_name', 'borrower_role', 'register_number', 'department_id', 'status', 'requested_at', 'issued_at', 'due_at', 'returned_at', 'issued_by', 'issued_by_name', 'return_recorded_by', 'return_recorded_by_name', 'last_reminder_date', 'decision_note'] }),
     indexes: [{ fields: { borrower_id: 1, created_at: -1 } }, { fields: { department_id: 1, status: 1, created_at: -1 } }, { fields: { status: 1, due_at: 1 } }],
   },
   library_donations: {
@@ -199,7 +203,7 @@ export const collectionDefinitions = {
     indexes: [{ fields: { status: 1, created_at: -1 } }],
   },
   library_fines: {
-    fields: fields({ text: ['loan_id', 'book_id', 'book_title', 'student_id', 'student_name', 'reason', 'status', 'recorded_by', 'recorded_by_name', 'paid_at', 'paid_by', 'payment_method', 'payment_reference'], number: ['amount'] }),
+    fields: fields({ text: ['loan_id', 'book_id', 'book_title', 'student_id', 'student_name', 'department_id', 'reason', 'status', 'recorded_by', 'recorded_by_name', 'paid_at', 'paid_by', 'payment_method', 'payment_reference'], number: ['amount'] }),
     indexes: [{ fields: { student_id: 1, created_at: -1 } }, { fields: { status: 1, created_at: -1 } }],
   },
   library_settings: {
@@ -219,7 +223,7 @@ export const collectionDefinitions = {
     indexes: [{ fields: { outlet_id: 1, status: 1, is_available: 1 } }, { fields: { outlet_id: 1, name: 1 } }],
   },
   canteen_orders: {
-    fields: fields({ text: ['order_number', 'outlet_id', 'outlet_name', 'student_id', 'student_name', 'student_email', 'payment_method', 'payment_status', 'order_status', 'pickup_code', 'confirmed_at', 'staff_approved_at', 'staff_approved_by', 'staff_rejected_at', 'staff_rejected_by', 'rejection_reason', 'ready_at', 'ready_by', 'completed_at', 'completed_by', 'collected_at', 'collected_by', 'student_received_at', 'student_received_by', 'upi_transaction_id'], number: ['total_amount'], object: ['items'] }),
+    fields: fields({ text: ['order_number', 'outlet_id', 'outlet_name', 'customer_group', 'student_id', 'student_name', 'student_email', 'payment_method', 'payment_status', 'order_status', 'pickup_code', 'confirmed_at', 'staff_approved_at', 'staff_approved_by', 'staff_rejected_at', 'staff_rejected_by', 'rejection_reason', 'ready_at', 'ready_by', 'completed_at', 'completed_by', 'collected_at', 'collected_by', 'student_received_at', 'student_received_by', 'upi_transaction_id'], number: ['total_amount'], object: ['items'] }),
     indexes: [{ fields: { order_number: 1 }, options: { unique: true } }, { fields: { outlet_id: 1, order_status: 1, created_at: -1 } }, { fields: { student_id: 1, created_at: -1 } }, { fields: { pickup_code: 1 }, options: { unique: true } }],
   },
   canteen_payments: {
@@ -235,12 +239,12 @@ export const collectionDefinitions = {
     indexes: [{ fields: { setting_key: 1 }, options: { unique: true } }],
   },
   service_feedback: {
-    fields: fields({ text: ['service', 'feedback_type', 'student_id', 'student_name', 'department_id', 'outlet_id', 'outlet_name', 'title', 'message', 'status', 'reviewed_by', 'reviewed_by_name', 'reviewed_at', 'staff_response'] }),
+    fields: fields({ text: ['service', 'feedback_type', 'student_id', 'student_name', 'submitter_role', 'department_id', 'outlet_id', 'outlet_name', 'title', 'message', 'status', 'reviewed_by', 'reviewed_by_name', 'reviewed_at', 'staff_response'] }),
     indexes: [{ fields: { service: 1, created_at: -1 } }, { fields: { student_id: 1, service: 1, created_at: -1 } }, { fields: { status: 1, service: 1 } }],
   },
   medical_requests: {
     fields: fields({
-      text: ['request_code', 'student_id', 'student_name', 'register_number', 'department_id', 'department_name', 'academic_year', 'section', 'reason', 'description', 'status', 'requested_at', 'staff_reviewed_by', 'staff_reviewer_name', 'staff_reviewed_at', 'staff_remarks', 'caretaker_reviewed_by', 'caretaker_reviewer_name', 'caretaker_reviewed_at', 'caretaker_remarks', 'entry_pass_issued_at', 'entry_pass_code_hash', 'entry_pass_code_expires_at', 'checked_in_at', 'checked_out_at', 'visit_disposition', 'visit_disposition_note', 'visit_disposition_by', 'visit_disposition_by_name', 'visit_disposition_at'],
+      text: ['request_code', 'student_id', 'student_name', 'register_number', 'department_id', 'department_name', 'academic_year', 'section', 'reason', 'description', 'status', 'requested_at', 'staff_reviewed_by', 'staff_reviewer_name', 'staff_reviewed_at', 'staff_remarks', 'caretaker_reviewed_by', 'caretaker_reviewer_name', 'caretaker_reviewed_at', 'caretaker_remarks', 'entry_pass_issued_at', 'entry_pass_code_hash', 'entry_pass_code_expires_at', 'checked_in_at', 'checked_out_at', 'visit_exit_at', 'visit_disposition', 'visit_disposition_note', 'visit_disposition_by', 'visit_disposition_by_name', 'visit_disposition_at'],
       number: ['entry_pass_code_attempts'],
       custom: { approval_history: mixedArray },
     }),
@@ -258,6 +262,10 @@ export const collectionDefinitions = {
       array: ['department_ids'],
     }),
     indexes: [{ fields: { status: 1, event_date: 1 } }, { fields: { department_ids: 1, status: 1, event_date: 1 } }],
+  },
+  medical_medicine_stocks: {
+    fields: fields({ text: ['medicine_key', 'name', 'stock_status', 'expiry_date', 'updated_by', 'updated_by_name', 'out_of_stock_reported_at', 'restocked_at', 'restocked_by', 'restocked_by_name', 'confirmed_at', 'confirmed_by', 'confirmed_by_name'], number: ['quantity', 'restocked_quantity'] }),
+    indexes: [{ fields: { medicine_key: 1 }, options: { unique: true } }, { fields: { stock_status: 1, expiry_date: 1 } }],
   },
   agent_runs: {
     fields: fields({ text: ['agent_name', 'task', 'status', 'triggered_by', 'input_summary', 'result_summary', 'started_at', 'completed_at', 'error'] }),

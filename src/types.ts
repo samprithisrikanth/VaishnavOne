@@ -63,7 +63,15 @@ export interface User {
   academicYear?: string;
   academicProgram?: string;
   section?: string;
+  shift?: 'shift_1' | 'shift_2';
   canteenOutletId?: string;
+  employeeId?: string;
+  personalEmail?: string;
+  phoneNumber?: string;
+  designation?: string;
+  createdAt?: string;
+  isActive?: boolean;
+  notificationPreferences?: { in_app_enabled?: boolean };
 }
 
 export interface ComplaintHistoryEntry {

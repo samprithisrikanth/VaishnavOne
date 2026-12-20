@@ -23,10 +23,10 @@ export function Sidebar({
   mobileOpen: boolean;
   setMobileOpen: (v: boolean) => void;
 }) {
-  const studentOrder = ['student-profile', 'official-information', 'library', 'canteen', 'events', 'gate-pass', 'latecomers', 'apollo-shine', 'student'];
+  const studentOrder = ['my-profile', 'student-profile', 'official-information', 'library', 'canteen', 'events', 'gate-pass', 'latecomers', 'apollo-shine', 'student'];
   const adminOrder: PageId[] = user.role === 'campus_admin'
-    ? ['campus-admin', 'analytics', 'admin-complaints', 'events', 'hall-booking', 'classrooms', 'canteen', 'apollo-shine', 'library', 'latecomers']
-    : ['super-admin', 'analytics', 'admin-complaints', 'events', 'hall-booking', 'classrooms', 'canteen', 'apollo-shine', 'library'];
+    ? ['my-profile', 'campus-admin', 'analytics', 'admin-complaints', 'events', 'hall-booking', 'classrooms', 'canteen', 'apollo-shine', 'library', 'latecomers']
+    : ['my-profile', 'super-admin', 'analytics', 'admin-complaints', 'events', 'hall-booking', 'classrooms', 'canteen', 'apollo-shine', 'library'];
   const isAdmin = user.role === 'campus_admin' || user.role === 'super_admin';
   const items = isAdmin
     ? adminOrder.flatMap(id => {
@@ -127,7 +127,7 @@ export function Sidebar({
         {/* User card */}
         <div className="p-3 border-t border-white/10 shrink-0">
           <div className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-white/6 hover:bg-white/10 transition cursor-default">
-            <Avatar name={user.name} color={user.avatarColor} size="sm" />
+            <Avatar name={user.name} color={user.avatarColor} size="sm" imageUrl={user.role === 'student' ? '/student-default-profile.png' : user.role === 'staff' ? '/staff-default-profile.png' : user.role === 'hod' ? '/hod-default-profile.png' : user.role === 'canteen_staff' ? '/canteen-staff-default-profile.png' : user.role === 'apollo_caretaker' ? '/apollo-caretaker-default-profile.png' : user.role === 'security' ? '/security-default-profile.png' : user.role === 'maintenance' ? '/maintenance-default-profile.png' : user.role === 'librarian' ? '/librarian-default-profile.png' : user.role === 'campus_admin' ? '/campus-admin-default-profile.png' : user.role === 'super_admin' ? '/super-admin-default-profile.png' : user.role === 'event_coordinator' ? '/event-coordinator-default-profile.png' : undefined} />
             <div className="flex-1 min-w-0">
               <p className="text-sm font-semibold text-white truncate leading-tight">
                 {user.name}
@@ -171,7 +171,10 @@ export function Topbar({
   const [notifLoading, setNotifLoading] = useState(false);
   const unreadCount = notifications.filter((n) => !n.is_read).length;
   useEffect(() => {
-    if (user.role === 'apollo_caretaker') return;
+    if (user.role === 'apollo_caretaker' || user.notificationPreferences?.in_app_enabled === false) {
+      setNotifications([]);
+      return;
+    }
     let active = true;
     const streamController = new AbortController();
     const load = async () => {
@@ -189,7 +192,7 @@ export function Topbar({
     void load();
     const timer = window.setInterval(() => { void load(); }, 30000);
     return () => { active = false; streamController.abort(); window.clearInterval(timer); };
-  }, [user.id]);
+  }, [user.id, user.role, user.notificationPreferences?.in_app_enabled]);
   async function markNotificationRead(item: CampusNotification) {
     if (item.is_read) return;
     await api.from('event_notifications').update({ is_read: true }).eq('id', item.id);
@@ -229,7 +232,7 @@ export function Topbar({
       {/* Right */}
       <div className="flex items-center gap-1">
         {/* Notification bell */}
-        {user.role !== 'apollo_caretaker' && <div className="relative">
+        {user.role !== 'apollo_caretaker' && user.notificationPreferences?.in_app_enabled !== false && <div className="relative">
           <button
             className="relative p-2 rounded-xl text-slate-500 hover:bg-brand-50 hover:text-brand-600 transition"
             onClick={() => setNotifOpen((v) => !v)}
@@ -263,7 +266,7 @@ export function Topbar({
 
         {/* User chip */}
         <div className="hidden sm:flex items-center gap-2.5 px-2 py-1.5 rounded-xl hover:bg-slate-50 transition cursor-default">
-          <Avatar name={user.name} color={user.avatarColor} size="sm" />
+          <Avatar name={user.name} color={user.avatarColor} size="sm" imageUrl={user.role === 'student' ? '/student-default-profile.png' : user.role === 'staff' ? '/staff-default-profile.png' : user.role === 'hod' ? '/hod-default-profile.png' : user.role === 'canteen_staff' ? '/canteen-staff-default-profile.png' : user.role === 'apollo_caretaker' ? '/apollo-caretaker-default-profile.png' : user.role === 'security' ? '/security-default-profile.png' : user.role === 'maintenance' ? '/maintenance-default-profile.png' : user.role === 'librarian' ? '/librarian-default-profile.png' : user.role === 'campus_admin' ? '/campus-admin-default-profile.png' : user.role === 'super_admin' ? '/super-admin-default-profile.png' : user.role === 'event_coordinator' ? '/event-coordinator-default-profile.png' : undefined} />
           <div className="hidden md:block leading-tight">
             <p className="text-sm font-semibold text-slate-900">{user.name}</p>
             <p className="text-xs text-slate-400">

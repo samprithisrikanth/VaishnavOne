@@ -8,6 +8,7 @@ import type {
 
 export interface ClassroomWorkspace {
   classrooms: Classroom[];
+  campusClassrooms?: Classroom[];
   allocations: any[];
   departments: { id: string; name: string; code?: string }[];
   changeRequests: any[];

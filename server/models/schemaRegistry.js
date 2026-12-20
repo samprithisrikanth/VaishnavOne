@@ -43,7 +43,7 @@ export const collectionDefinitions = {
     indexes: [{ fields: { code: 1 }, options: { unique: true, sparse: true } }],
   },
   classrooms: {
-    fields: fields({ text: ['room_code', 'name', 'room_type', 'building', 'department_id', 'availability_status', 'availability_note', 'description', 'remarks', 'location'], number: ['capacity', 'floor'], flag: ['is_active'], array: ['facilities'] }),
+    fields: fields({ text: ['room_code', 'name', 'room_type', 'building', 'department_id', 'availability_status', 'availability_note', 'description', 'remarks', 'location'], number: ['capacity', 'floor'], flag: ['is_active', 'isBookable'], array: ['facilities'] }),
     indexes: [{ fields: { room_code: 1 }, options: { unique: true, sparse: true } }],
   },
   classroom_allocations: {

@@ -58,7 +58,8 @@ router.get('/workspace', async (req, res) => {
     }
     const allocations = await M('classroom_allocations').find(allocationFilter).sort({ weekday: 1, start_time: 1 }).lean();
     const allocatedRoomIds = [...new Set(allocations.map((row) => String(row.classroom_id)))];
-    const roomFilter = isAdmin || user.role === 'hod' ? { is_active: { $ne: false } } : { is_active: { $ne: false }, $or: [{ department_id: String(dept) }, { department_id: null }, { department_id: { $exists: false } }, { _id: { $in: allocatedRoomIds } }] };
+    const roomFilter = isAdmin ? {} : { is_active: { $ne: false }, isBookable: true };
+    const campusInventory = isAdmin ? null : await M('classrooms').find({}).sort({ building: 1, room_code: 1 }).lean();
     const [rooms, departments, changeRequests, maintenanceRequests, settings, logs] = await Promise.all([
       M('classrooms').find(roomFilter).sort({ building: 1, room_code: 1 }).lean(),
       isAdmin ? M('departments').find({ is_active: { $ne: false } }).select('_id name code').sort({ name: 1 }).lean() : user.role === 'hod' && dept ? M('departments').find({ _id: String(dept), is_active: { $ne: false } }).select('_id name code').lean() : [],
@@ -99,7 +100,7 @@ router.get('/workspace', async (req, res) => {
       analytics.allocatedClassrooms = 0; analytics.allocationCount = 0; analytics.unallocatedClassrooms = 0; analytics.departmentAllocationCounts = {}; analytics.roomUsage = {};
     }
     res.json({ data: {
-      classrooms: visibleRooms.map(clean), allocations: activeAllocations.map(clean), departments: departments.map(clean),
+      classrooms: visibleRooms.map(clean), campusClassrooms: (campusInventory || visibleRooms).map(clean), allocations: activeAllocations.map(clean), departments: departments.map(clean),
       changeRequests: changeRequests.map(clean), maintenanceRequests: maintenanceRequests.map(clean),
       settings: clean(settings) || { settings: { default_period_minutes: 50, conflict_policy: 'prevent' } },
       campusAdminPermissions: { ...defaultCampusAdminPermissions, ...(settings?.settings?.campus_admin_permissions || {}) },
@@ -118,7 +119,7 @@ router.post('/rooms', async (req, res) => {
     ensure(!await M('classrooms').exists({ room_code: roomCode }), 'A classroom with this room code already exists.', 409);
     if (body.department_id) ensure(await M('departments').exists({ _id: String(body.department_id), is_active: { $ne: false } }), 'Selected department was not found.');
     const now = new Date().toISOString();
-    const room = await M('classrooms').create({ room_code: roomCode, name: String(body.name).trim(), room_type: String(body.room_type || 'classroom'), building: String(body.building).trim(), floor: Number(body.floor), capacity: Number(body.capacity), department_id: body.department_id ? String(body.department_id) : null, facilities: Array.isArray(body.facilities) ? body.facilities.map(String).slice(0, 30) : [], description: String(body.description || '').slice(0, 1000), is_active: body.is_active !== false, availability_status: ['available', 'occupied', 'maintenance'].includes(body.availability_status) ? body.availability_status : 'available', availability_note: String(body.availability_note || '').slice(0, 400), created_at: now, updated_at: now });
+    const room = await M('classrooms').create({ room_code: roomCode, name: String(body.name).trim(), room_type: String(body.room_type || 'classroom'), building: String(body.building).trim(), floor: Number(body.floor), capacity: Number(body.capacity), department_id: body.department_id ? String(body.department_id) : null, facilities: Array.isArray(body.facilities) ? body.facilities.map(String).slice(0, 30) : [], description: String(body.description || '').slice(0, 1000), is_active: body.is_active !== false, isBookable: body.isBookable === true, availability_status: ['available', 'occupied', 'maintenance'].includes(body.availability_status) ? body.availability_status : 'available', availability_note: String(body.availability_note || '').slice(0, 400), created_at: now, updated_at: now });
     await audit(user, 'room_created', 'classroom', room._id, `Created classroom ${room.room_code}.`);
     res.status(201).json({ data: clean(room) });
   } catch (error) { res.status(error.status || 400).json({ error: error.message }); }
@@ -129,7 +130,7 @@ router.patch('/rooms/:id', async (req, res) => {
     const user = req.user; const body = req.body || {};
     ensure(admins.includes(user.role), 'Only Campus Admin and Super Admin can manage classroom records.', 403); await ensureCampusPermission(user, 'manage_inventory');
     const room = await M('classrooms').findById(req.params.id); ensure(room, 'Classroom not found.', 404);
-    const allowed = ['room_code', 'name', 'room_type', 'building', 'department_id', 'floor', 'capacity', 'facilities', 'description', 'is_active', 'availability_status', 'availability_note'];
+    const allowed = ['room_code', 'name', 'room_type', 'building', 'department_id', 'floor', 'capacity', 'facilities', 'description', 'is_active', 'isBookable', 'availability_status', 'availability_note'];
     for (const key of allowed) if (body[key] !== undefined) room[key] = body[key];
     if (body.room_code !== undefined) room.room_code = String(body.room_code).trim().toUpperCase();
     if (body.department_id) ensure(await M('departments').exists({ _id: String(body.department_id), is_active: { $ne: false } }), 'Selected department was not found.');

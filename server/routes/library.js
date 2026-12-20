@@ -222,7 +222,7 @@ router.post('/donations', allow('librarian'), asyncRoute(async (req, res) => {
     notes: text(body.notes, 1000), status: 'pending', submitted_by: req.user.id,
     submitted_by_name: req.user.name, created_at: now, updated_at: now,
   });
-  const admins = await User.find({ role: 'super_admin', is_active: { $ne: false } }).select('_id').lean();
+  const admins = await User.find({ role: 'campus_admin', is_active: { $ne: false } }).select('_id').lean();
   await notifyUsers(admins.map((admin) => admin._id), 'Library donation awaiting approval', `${title} (${quantity} ${quantity === 1 ? 'copy' : 'copies'}) was submitted by ${req.user.name} for review.`);
   res.status(201).json({ data: clean(donation) });
 }));
@@ -286,7 +286,7 @@ router.post('/announcements', allow('librarian'), asyncRoute(async (req, res) =>
   res.status(201).json({ data: clean(announcement) });
 }));
 
-router.patch('/announcements/:id', allow('super_admin'), asyncRoute(async (req, res) => {
+router.patch('/announcements/:id', allow('campus_admin'), asyncRoute(async (req, res) => {
   const action = text(req.body?.action, 20);
   if (!['approve', 'reject'].includes(action)) return res.status(400).json({ error: 'Choose approve or reject.' });
   const Announcement = modelFor('library_announcements');
@@ -297,8 +297,8 @@ router.patch('/announcements/:id', allow('super_admin'), asyncRoute(async (req, 
   );
   if (!announcement) return res.status(409).json({ error: 'This announcement has already been reviewed or no longer exists.' });
   if (action === 'approve') {
-    const students = await User.find({ role: 'student', is_active: { $ne: false } }).select('_id').lean();
-    await notifyUsers(students.map((student) => student._id), `Library announcement: ${announcement.title}`, announcement.message);
+    const readers = await User.find({ role: { $in: ['student', 'staff', 'hod'] }, is_active: { $ne: false } }).select('_id').lean();
+    await notifyUsers(readers.map((reader) => reader._id), `Library announcement: ${announcement.title}`, 'An approved announcement is now available in the Library module.');
   } else {
     await notifyUser(announcement.submitted_by, 'Library announcement declined', `${announcement.title}: ${announcement.decision_note || 'Please review and resubmit this announcement.'}`);
   }

@@ -17,7 +17,7 @@ type MedicalRequest = {
 };
 type StudentProfile = { student_id: string; full_name: string; register_number: string; department_id: string; department_name: string; academic_year: string; section: string };
 type ScannedPass = { id: string; request_code: string; student_name: string; register_number: string; department_name: string; academic_year: string; section: string; reason: string; description: string; staff_reviewer_name: string; staff_reviewed_at: string; staff_remarks: string };
-type Announcement = { id: string; title: string; description: string; category: string; event_date: string; event_time: string; venue: string; audience: 'all' | 'department'; department_ids: string[]; status: 'active' | 'cancelled'; approval_status?: 'pending' | 'approved' | 'rejected'; review_remarks?: string; };
+type Announcement = { id: string; title: string; description: string; category: string; event_date: string; event_time: string; venue: string; audience: 'all' | 'department'; department_ids: string[]; status: 'active' | 'cancelled'; approval_status?: 'pending' | 'approved' | 'rejected'; review_remarks?: string; submitted_by_name?: string; };
 type MedicalDepartment = { id: string; name: string };
 type ViewTab = 'scan' | 'students' | 'feedback';
 
@@ -76,9 +76,10 @@ function MedicalPassCodeEntry({ onVerify }: { onVerify: (otp: string) => Promise
   return <section className="rounded-2xl border border-violet-200 bg-violet-50/60 p-4 sm:p-5"><div><h2 className="font-semibold text-violet-950">OTP & Student Data Entry</h2><p className="mt-1 text-xs text-slate-600">Enter the student’s one-time code to verify staff approval and record the in time.</p></div><form onSubmit={(event) => void verify(event)} className="mt-4 flex flex-wrap items-end gap-3"><label className="min-w-[220px] flex-1 text-sm font-medium text-slate-700">8-digit student code<input required type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{8}" maxLength={8} value={otp} onChange={(event) => setOtp(event.target.value.replace(/\D/g, '').slice(0, 8))} className={`${inputClass} mt-1 text-center font-mono text-xl tracking-[0.3em]`} placeholder="00000000"/></label><button type="submit" disabled={verifying || otp.length !== 8} className={`${buttonClass} bg-violet-700 text-white hover:bg-violet-800`}>{verifying ? <Loader2 size={16} className="animate-spin"/> : <KeyRound size={16}/>}Verify student code</button></form>{error && <p role="alert" className="mt-2 text-sm text-rose-700">{error}</p>}</section>;
 }
 
-export function ApolloShinePage({ user, view = 'default' }: { user: User; view?: 'default' | 'health-care' | 'updates' | 'medicine-stocks' }) {
+export function ApolloShinePage({ user, view = 'default' }: { user: User; view?: 'default' | 'announcements' | 'health-care' | 'updates' | 'medicine-stocks' }) {
   const isStudent = user.role === 'student';
   const isStaff = user.role === 'staff';
+  const isHod = user.role === 'hod';
   const isCaretaker = user.role === 'apollo_caretaker';
   const isAdmin = user.role === 'campus_admin' || user.role === 'super_admin';
   const [requests, setRequests] = useState<MedicalRequest[]>([]);
@@ -91,7 +92,9 @@ export function ApolloShinePage({ user, view = 'default' }: { user: User; view?:
   const [submitting, setSubmitting] = useState(false);
   const [actionId, setActionId] = useState('');
   const [activeTab, setActiveTab] = useState<ViewTab>('scan');
-  const [studentTab, setStudentTab] = useState<'request' | 'feedback'>('request');
+  const [studentTab, setStudentTab] = useState<'request' | 'feedback' | 'announcements'>('request');
+  const [adminTab, setAdminTab] = useState<'stocks' | 'announcements' | 'feedback'>('stocks');
+  const [announcementRemarks, setAnnouncementRemarks] = useState<Record<string, string>>({});
   const [studentRecordsMonth, setStudentRecordsMonth] = useState(() => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit' }).format(new Date()));
   const [monthlyRecords, setMonthlyRecords] = useState<MedicalRequest[]>([]);
   const [monthlyRecordsLoading, setMonthlyRecordsLoading] = useState(false);
@@ -107,17 +110,20 @@ export function ApolloShinePage({ user, view = 'default' }: { user: User; view?:
     setLoading(true);
     try {
       const jobs: Promise<any>[] = [];
-      if (!isCaretaker || view === 'health-care') jobs.push(api.medical.get('/requests'));
-      if (isStudent) jobs.push(api.medical.get('/profile'));
-      if (isCaretaker && view === 'updates') jobs.push(api.medical.get('/announcements'), api.medical.get('/departments'));
+      let requestsIndex = -1, profileIndex = -1, announcementsIndex = -1, departmentsIndex = -1;
+      if ((!isCaretaker && view !== 'announcements') || (isCaretaker && view === 'health-care')) { requestsIndex = jobs.length; jobs.push(api.medical.get('/requests')); }
+      if (isStudent && view === 'default') { profileIndex = jobs.length; jobs.push(api.medical.get('/profile')); }
+      const loadAnnouncements = (isCaretaker && view === 'updates') || (isAdmin && view === 'medicine-stocks') || ((isStudent || isStaff) && view === 'default') || view === 'announcements';
+      if (loadAnnouncements) { announcementsIndex = jobs.length; jobs.push(api.medical.get('/announcements')); }
+      if (isCaretaker && view === 'updates') { departmentsIndex = jobs.length; jobs.push(api.medical.get('/departments')); }
       const result = await Promise.all(jobs);
-      let offset = 0;
-      if (!isCaretaker || view === 'health-care') setRequests(result[offset++].data || []);
-      if (isStudent) setProfile(result[offset++].data);
-      if (isCaretaker && view === 'updates') { setAnnouncements(result[offset++].data || []); setMedicalDepartments(result[offset].data || []); }
+      if (requestsIndex >= 0) setRequests(result[requestsIndex].data || []);
+      if (profileIndex >= 0) setProfile(result[profileIndex].data);
+      if (announcementsIndex >= 0) setAnnouncements(result[announcementsIndex].data || []);
+      if (departmentsIndex >= 0) setMedicalDepartments(result[departmentsIndex].data || []);
     } catch (cause) { toast(cause instanceof Error ? cause.message : 'Unable to load Apollo Shine records.', 'error'); }
     finally { setLoading(false); }
-  }, [isCaretaker, isStudent, view]);
+  }, [isAdmin, isCaretaker, isStaff, isStudent, view]);
   useEffect(() => { void reload(); }, [reload]);
 
   useEffect(() => {
@@ -202,6 +208,15 @@ export function ApolloShinePage({ user, view = 'default' }: { user: User; view?:
     try { await api.medical.patch(`/announcements/${encodeURIComponent(item.id)}`, { status: 'cancelled' }); toast('Healthcare update cancelled.', 'success'); await reload(); }
     catch (cause) { toast(cause instanceof Error ? cause.message : 'Unable to cancel the update.', 'error'); }
   };
+  const reviewAnnouncement = async (item: Announcement, decision: 'approve' | 'reject') => {
+    setActionId(item.id);
+    try {
+      await api.medical.post(`/announcements/${encodeURIComponent(item.id)}/review`, { decision, remarks: announcementRemarks[item.id] || '' });
+      toast(decision === 'approve' ? 'Apollo Shine announcement approved. Students, HODs, and Staff have been notified.' : 'Apollo Shine announcement rejected.', 'success');
+      await reload();
+    } catch (cause) { toast(cause instanceof Error ? cause.message : 'Unable to review this Apollo Shine announcement.', 'error'); }
+    finally { setActionId(''); }
+  };
 
   const tabs: { id: ViewTab; label: string }[] = [
     { id: 'scan', label: 'OTP & Student Data Entry' }, { id: 'students', label: 'Student Data' }, { id: 'feedback', label: 'Student suggestions & feedback' },
@@ -212,7 +227,7 @@ export function ApolloShinePage({ user, view = 'default' }: { user: User; view?:
 
   return <div className="space-y-5">
     <header className="flex flex-wrap items-center justify-between gap-3 border-l-4 border-violet-500 pl-4">
-      <div><h1 className="text-2xl font-bold text-slate-900">{view === 'updates' ? 'Apollo Shine Updates' : view === 'medicine-stocks' ? 'Apollo Shine Medicine Stocks' : isCaretaker ? 'Health Care' : 'Apollo Shine Medical Room'}</h1><p className="mt-1 text-sm text-slate-500">{view === 'updates' ? 'Review healthcare announcements and scheduled visits.' : view === 'medicine-stocks' ? 'Monitor medicine inventory and restocking confirmations.' : isStudent ? 'Request a visit, follow approvals, and see healthcare updates.' : isStaff ? 'Review medical room permission requests from your department.' : 'Scan passes, record check-in and check-out, and review student records.'}</p></div>
+      <div><h1 className="text-2xl font-bold text-slate-900">{view === 'updates' ? 'Apollo Shine Updates' : view === 'announcements' ? 'Apollo Shine Announcements' : view === 'medicine-stocks' ? 'Apollo Shine' : isCaretaker ? 'Health Care' : 'Apollo Shine Medical Room'}</h1><p className="mt-1 text-sm text-slate-500">{view === 'updates' ? 'Review healthcare announcements and scheduled visits.' : view === 'announcements' ? 'Approved Apollo Shine notices for your department.' : view === 'medicine-stocks' ? 'Medicine stocks and Campus Admin announcement review.' : isStudent ? 'Request a visit, follow approvals, and see healthcare updates.' : isStaff ? 'Review medical room permission requests from your department.' : 'Scan passes, record check-in and check-out, and review student records.'}</p></div>
       <button type="button" onClick={() => void reload()} className={`${buttonClass} border border-violet-200 bg-white text-violet-800 hover:bg-violet-50`}><RefreshCw size={16}/>Refresh</button>
     </header>
 
@@ -220,8 +235,11 @@ export function ApolloShinePage({ user, view = 'default' }: { user: User; view?:
       {([
         ['request', 'Request a medical room visit'],
         ['feedback', 'Student suggestions & feedback'],
+        ['announcements', 'Apollo Shine announcements'],
       ] as const).map(([id, label]) => <button key={id} type="button" onClick={() => setStudentTab(id)} aria-current={studentTab === id ? 'page' : undefined} className={`rounded-xl border px-4 py-3 text-sm font-semibold transition ${studentTab === id ? 'border-violet-300 bg-violet-100 text-violet-950' : 'border-violet-100 bg-white text-slate-600 hover:bg-violet-50'}`}>{label}</button>)}
     </nav>}
+
+    {isAdmin && view === 'medicine-stocks' && <nav aria-label="Apollo Shine administration sections" className="flex flex-wrap gap-2">{([['stocks', 'Medicine Stocks'], ['announcements', 'Announcement approvals'], ['feedback', 'Student feedback']] as const).map(([id, label]) => <button key={id} type="button" onClick={() => setAdminTab(id)} aria-current={adminTab === id ? 'page' : undefined} className={`rounded-xl border px-4 py-3 text-sm font-semibold ${adminTab === id ? 'border-violet-300 bg-violet-100 text-violet-950' : 'border-violet-100 bg-white text-slate-600 hover:bg-violet-50'}`}>{label}{id === 'announcements' && announcements.filter((item) => item.approval_status === 'pending').length > 0 ? ` · ${announcements.filter((item) => item.approval_status === 'pending').length}` : ''}</button>)}</nav>}
 
     {isCaretaker && view === 'health-care' && <nav aria-label="Health Care sections" className="grid grid-cols-1 gap-2 sm:grid-cols-3">
       {tabs.map((tab) => <button key={tab.id} type="button" onClick={() => setActiveTab(tab.id)} aria-current={activeTab === tab.id ? 'page' : undefined} className={`rounded-xl border px-3 py-3 text-sm font-semibold transition ${activeTab === tab.id ? 'border-violet-300 bg-violet-100 text-violet-950' : 'border-violet-100 bg-white text-slate-600 hover:bg-violet-50'}`}>{tab.label}{tab.id === 'scan' && inside.length > 0 ? ` · ${inside.length} inside` : ''}</button>)}
@@ -229,12 +247,12 @@ export function ApolloShinePage({ user, view = 'default' }: { user: User; view?:
 
     {isCaretaker && view === 'updates' && <>
       <form onSubmit={submitAnnouncement} className="rounded-2xl border border-violet-200 bg-violet-50/60 p-4 shadow-sm sm:p-5">
-        <div className="mb-4 flex items-center gap-2"><Bell size={18} className="text-violet-700"/><div><h2 className="font-semibold text-violet-950">Circulate healthcare information</h2><p className="text-xs text-slate-600">Campus Admin approval is required before students can see an update.</p></div></div>
+        <div className="mb-4 flex items-center gap-2"><Bell size={18} className="text-violet-700"/><div><h2 className="font-semibold text-violet-950">Circulate an Apollo Shine announcement</h2><p className="text-xs text-slate-600">Campus Admin approval is required before the selected audience is notified.</p></div></div>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="text-sm font-medium text-slate-700 sm:col-span-2">Title<input required maxLength={160} value={announcementDraft.title} onChange={(event) => setAnnouncementDraft({ ...announcementDraft, title: event.target.value })} className={`${inputClass} mt-1`} placeholder="Healthcare update title"/></label>
           <label className="text-sm font-medium text-slate-700 sm:col-span-2">Information<textarea required maxLength={3000} rows={3} value={announcementDraft.description} onChange={(event) => setAnnouncementDraft({ ...announcementDraft, description: event.target.value })} className={`${inputClass} mt-1 resize-y`} placeholder="Write the information for students"/></label>
           <label className="text-sm font-medium text-slate-700">Category<select value={announcementDraft.category} onChange={(event) => setAnnouncementDraft({ ...announcementDraft, category: event.target.value })} className={`${inputClass} mt-1`}>{['Gynaecologist Visit', 'Special Health Checkup', 'Health Awareness', 'General Medical Update'].map((category) => <option key={category}>{category}</option>)}</select></label>
-          <label className="text-sm font-medium text-slate-700">Audience<select value={announcementDraft.audience} onChange={(event) => setAnnouncementDraft({ ...announcementDraft, audience: event.target.value as 'all' | 'department' })} className={`${inputClass} mt-1`}><option value="all">All students</option><option value="department">Selected department</option></select></label>
+          <label className="text-sm font-medium text-slate-700">Audience<select value={announcementDraft.audience} onChange={(event) => setAnnouncementDraft({ ...announcementDraft, audience: event.target.value as 'all' | 'department' })} className={`${inputClass} mt-1`}><option value="all">All students, HODs, and Staff</option><option value="department">Selected departments</option></select></label>
           {announcementDraft.audience === 'department' && <label className="text-sm font-medium text-slate-700">Department<select required value={announcementDraft.department_id} onChange={(event) => setAnnouncementDraft({ ...announcementDraft, department_id: event.target.value })} className={`${inputClass} mt-1`}><option value="">Select department</option>{medicalDepartments.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}</select></label>}
           <label className="text-sm font-medium text-slate-700">Date<input required type="date" value={announcementDraft.event_date} onChange={(event) => setAnnouncementDraft({ ...announcementDraft, event_date: event.target.value })} className={`${inputClass} mt-1`}/></label>
           <label className="text-sm font-medium text-slate-700">Time<input required type="time" value={announcementDraft.event_time} onChange={(event) => setAnnouncementDraft({ ...announcementDraft, event_time: event.target.value })} className={`${inputClass} mt-1`}/></label>
@@ -259,10 +277,16 @@ export function ApolloShinePage({ user, view = 'default' }: { user: User; view?:
       <section className="overflow-hidden rounded-2xl border border-violet-200 bg-white"><div className="border-b border-violet-100 bg-violet-50/60 px-4 py-3"><h2 className="font-semibold text-violet-950">My requests and approval history</h2><p className="mt-1 text-xs text-slate-500">Select a request to view its notes, approval history, and entry pass.</p></div>{loading ? <Loading/> : requests.length === 0 ? <Empty text="Your submitted requests will appear here."/> : <div className="space-y-2 bg-violet-50/40 p-3 sm:p-4">{requests.map((record) => <RequestRow key={record.id} record={record} isStudent onViewDetails={() => setDetailsRequest(record)}/>)}</div>}</section>
     </>}
     {isStudent && studentTab === 'feedback' && <ServiceFeedbackPanel user={user} service="apollo_shine"/>}
+    {isStudent && studentTab === 'announcements' && <section className="overflow-hidden rounded-2xl border border-violet-200 bg-white"><div className="border-b border-violet-100 bg-violet-50/70 px-4 py-3"><h2 className="font-semibold text-violet-950">Apollo Shine announcements</h2><p className="mt-1 text-xs text-slate-600">Notices approved by Campus Admin.</p></div>{loading ? <Loading/> : <AnnouncementList items={announcements} isCaretaker={false} onEdit={() => undefined} onCancel={() => undefined}/>}</section>}
 
-    {isStaff && <section className="overflow-hidden rounded-2xl border border-violet-200 bg-violet-50/50"><div className="border-b border-violet-100 px-4 py-3"><h2 className="font-semibold text-violet-950">Medical Room Permission Requests</h2><p className="mt-1 text-xs text-slate-500">Only requests from students in your authorised department are shown.</p></div>{loading ? <Loading/> : requests.length === 0 ? <Empty text="No department requests have been submitted."/> : <div className="space-y-3 p-3 sm:p-4">{requests.map((record) => <RequestRow key={record.id} record={record} isStudent={false} canReview={record.status === 'PENDING_STAFF_APPROVAL'} onReview={() => openReview(record)}/>)}</div>}</section>}
+    {isStaff && <><section className="overflow-hidden rounded-2xl border border-violet-200 bg-violet-50/50"><div className="border-b border-violet-100 px-4 py-3"><h2 className="font-semibold text-violet-950">Medical Room Permission Requests</h2><p className="mt-1 text-xs text-slate-500">Only requests from students in your authorised department are shown.</p></div>{loading ? <Loading/> : requests.length === 0 ? <Empty text="No department requests have been submitted."/> : <div className="space-y-3 p-3 sm:p-4">{requests.map((record) => <RequestRow key={record.id} record={record} isStudent={false} canReview={record.status === 'PENDING_STAFF_APPROVAL'} onReview={() => openReview(record)}/>)}</div>}</section><section className="overflow-hidden rounded-2xl border border-violet-200 bg-white"><div className="border-b border-violet-100 bg-violet-50/70 px-4 py-3"><h2 className="font-semibold text-violet-950">Apollo Shine announcements</h2><p className="mt-1 text-xs text-slate-600">Notices approved by Campus Admin.</p></div>{loading ? <Loading/> : <AnnouncementList items={announcements} isCaretaker={false} onEdit={() => undefined} onCancel={() => undefined}/>}</section></>}
+    {isHod && view === 'announcements' && <section className="overflow-hidden rounded-2xl border border-violet-200 bg-white"><div className="border-b border-violet-100 bg-violet-50/70 px-4 py-3"><h2 className="font-semibold text-violet-950">Apollo Shine announcements</h2><p className="mt-1 text-xs text-slate-600">Notices approved by Campus Admin for your department.</p></div>{loading ? <Loading/> : <AnnouncementList items={announcements} isCaretaker={false} onEdit={() => undefined} onCancel={() => undefined}/>}</section>}
 
-    {view === 'medicine-stocks' && (isAdmin || isCaretaker) && <MedicineStocksPanel isAdmin={isAdmin}/>}
+    {view === 'medicine-stocks' && (isAdmin || isCaretaker) && (isAdmin ? <>
+      {adminTab === 'stocks' && <MedicineStocksPanel isAdmin/>}
+      {adminTab === 'feedback' && <ServiceFeedbackPanel user={user} service="apollo_shine"/>}
+      {adminTab === 'announcements' && <section className="overflow-hidden rounded-2xl border border-violet-200 bg-white"><div className="border-b border-violet-100 bg-violet-50/70 px-4 py-3"><h2 className="font-semibold text-violet-950">Apollo Shine announcement approvals</h2><p className="mt-1 text-xs text-slate-600">Approve a caretaker announcement to publish it in the Apollo Shine module and notify students, HODs, and Staff.</p></div>{loading ? <Loading/> : announcements.length ? <div className="divide-y divide-violet-100">{announcements.map((item) => <article key={item.id} className="space-y-3 p-4 sm:px-5"><div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-semibold text-slate-900">{item.title}</h3><p className="mt-1 text-xs text-slate-500">Submitted by {item.submitted_by_name || 'Apollo Shine Caretaker'} · {formatEventDate(item.event_date)} · {item.event_time}</p></div><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${item.approval_status === 'approved' ? 'bg-emerald-50 text-emerald-700' : item.approval_status === 'rejected' ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-800'}`}>{item.approval_status === 'approved' ? 'Approved' : item.approval_status === 'rejected' ? 'Rejected' : 'Pending'}</span></div><p className="whitespace-pre-wrap text-sm leading-6 text-slate-700">{item.description}</p><p className="text-xs text-slate-500">{item.audience === 'all' ? 'All departments' : 'Selected departments'} · {item.venue}</p>{item.review_remarks && <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-800">Review note: {item.review_remarks}</p>}{item.approval_status === 'pending' && <div className="flex flex-col gap-2 sm:flex-row"><input maxLength={500} value={announcementRemarks[item.id] || ''} onChange={(event) => setAnnouncementRemarks({ ...announcementRemarks, [item.id]: event.target.value })} className={inputClass} placeholder="Optional review note"/><button type="button" disabled={!!actionId} onClick={() => void reviewAnnouncement(item, 'reject')} className={`${buttonClass} border border-rose-200 bg-white text-rose-700`}>Reject</button><button type="button" disabled={!!actionId} onClick={() => void reviewAnnouncement(item, 'approve')} className={`${buttonClass} bg-violet-700 text-white`}>{actionId === item.id ? 'Saving…' : 'Approve'}</button></div>}</article>)}</div> : <Empty text="No Apollo Shine announcements have been submitted."/>}</section>}
+    </> : <MedicineStocksPanel isAdmin={false}/>)}
 
     {isCaretaker && view === 'health-care' && activeTab === 'scan' && <>
       <MedicalPassCodeEntry onVerify={verifyPass}/>
@@ -302,7 +326,7 @@ function AnnouncementList({ items, isCaretaker, onEdit, onCancel }: { items: Ann
   const cancelled = isCaretaker ? items.filter((item) => item.status === 'cancelled') : [];
   const list = [...upcoming, ...cancelled];
   if (!list.length) return <Empty text="There are no active healthcare announcements right now."/>;
-  return <div className="divide-y divide-violet-100">{list.map((item) => <article key={item.id} className="flex flex-wrap items-start justify-between gap-3 bg-white px-4 py-4 sm:px-5"><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold text-violet-950">{item.title}</h3><span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${item.status === 'cancelled' ? 'bg-slate-100 text-slate-600' : item.approval_status === 'rejected' ? 'bg-rose-50 text-rose-700' : item.approval_status === 'pending' ? 'bg-amber-50 text-amber-800' : 'bg-emerald-50 text-emerald-700'}`}>{item.status === 'cancelled' ? 'Cancelled' : item.approval_status === 'pending' ? 'Awaiting Campus Admin approval' : item.approval_status === 'rejected' ? 'Not approved' : item.category}</span></div><p className="mt-1 whitespace-pre-wrap text-sm text-slate-600">{item.description}</p>{item.review_remarks && <p className="mt-2 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-800">Review note: {item.review_remarks}</p>}<div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500"><span className="inline-flex items-center gap-1"><CalendarDays size={13}/>{formatEventDate(item.event_date)} · {item.event_time}</span><span className="inline-flex items-center gap-1"><MapPin size={13}/>{item.venue}</span><span>{item.audience === 'all' ? 'All students' : 'Selected departments'}</span></div></div>{isCaretaker && item.status === 'active' && <div className="flex gap-2"><button type="button" onClick={() => onEdit(item)} className={`${buttonClass} border border-violet-200 bg-white text-violet-800 hover:bg-violet-50`}>Edit / Reschedule</button><button type="button" onClick={() => onCancel(item)} className={`${buttonClass} border border-rose-200 bg-white text-rose-700 hover:bg-rose-50`}>Cancel</button></div>}</article>)}</div>;
+  return <div className="divide-y divide-violet-100">{list.map((item) => <article key={item.id} className="flex flex-wrap items-start justify-between gap-3 bg-white px-4 py-4 sm:px-5"><div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold text-violet-950">{item.title}</h3><span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${item.status === 'cancelled' ? 'bg-slate-100 text-slate-600' : item.approval_status === 'rejected' ? 'bg-rose-50 text-rose-700' : item.approval_status === 'pending' ? 'bg-amber-50 text-amber-800' : 'bg-emerald-50 text-emerald-700'}`}>{item.status === 'cancelled' ? 'Cancelled' : item.approval_status === 'pending' ? 'Awaiting Campus Admin approval' : item.approval_status === 'rejected' ? 'Not approved' : item.category}</span></div><p className="mt-1 whitespace-pre-wrap text-sm text-slate-600">{item.description}</p>{item.review_remarks && <p className="mt-2 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-800">Review note: {item.review_remarks}</p>}<div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500"><span className="inline-flex items-center gap-1"><CalendarDays size={13}/>{formatEventDate(item.event_date)} · {item.event_time}</span><span className="inline-flex items-center gap-1"><MapPin size={13}/>{item.venue}</span><span>{item.audience === 'all' ? 'Students, HODs, and Staff' : 'Selected departments'}</span></div></div>{isCaretaker && item.status === 'active' && <div className="flex gap-2"><button type="button" onClick={() => onEdit(item)} className={`${buttonClass} border border-violet-200 bg-white text-violet-800 hover:bg-violet-50`}>Edit / Reschedule</button><button type="button" onClick={() => onCancel(item)} className={`${buttonClass} border border-rose-200 bg-white text-rose-700 hover:bg-rose-50`}>Cancel</button></div>}</article>)}</div>;
 }
 
 function Loading() { return <div className="flex items-center justify-center gap-2 px-5 py-10 text-sm text-slate-500"><Loader2 size={17} className="animate-spin text-violet-700"/>Loading Apollo Shine…</div>; }

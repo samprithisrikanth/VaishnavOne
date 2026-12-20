@@ -7,6 +7,7 @@
     "start": "node index.js",
     "dev": "node --watch index.js",
     "migrate:gatepass": "node scripts/migrate-gatepass-schema.js",
+    "migrate:classroom-bookable": "node scripts/migrate-classroom-bookable.js",
     "bootstrap:admin": "node scripts/bootstrap-super-admin.js",
     "provision:cs-students": "node scripts/provision-cs-cognitive-students.js",
     "provision:cs-staff": "node scripts/provision-cs-staff.js",

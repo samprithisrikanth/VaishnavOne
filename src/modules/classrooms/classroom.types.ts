@@ -22,6 +22,7 @@ export interface Classroom {
   facilities: string[];
   description: string | null;
   is_active: boolean;
+  isBookable: boolean;
   availability_status: AvailabilityStatus;
   availability_note: string | null;
   created_at: string;
@@ -39,6 +40,7 @@ export interface ClassroomInput {
   facilities: string[];
   description: string;
   is_active: boolean;
+  isBookable: boolean;
   availability_status: AvailabilityStatus;
   availability_note: string;
 }

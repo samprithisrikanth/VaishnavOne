@@ -111,7 +111,7 @@ export function ApolloShinePage({ user, view = 'default' }: { user: User; view?:
     try {
       const jobs: Promise<any>[] = [];
       let requestsIndex = -1, profileIndex = -1, announcementsIndex = -1, departmentsIndex = -1;
-      if ((!isCaretaker && view !== 'announcements') || (isCaretaker && view === 'health-care')) { requestsIndex = jobs.length; jobs.push(api.medical.get('/requests')); }
+      if (((isStudent || isStaff) && view === 'default') || (isCaretaker && view === 'health-care')) { requestsIndex = jobs.length; jobs.push(api.medical.get('/requests')); }
       if (isStudent && view === 'default') { profileIndex = jobs.length; jobs.push(api.medical.get('/profile')); }
       const loadAnnouncements = (isCaretaker && view === 'updates') || (isAdmin && view === 'medicine-stocks') || ((isStudent || isStaff) && view === 'default') || view === 'announcements';
       if (loadAnnouncements) { announcementsIndex = jobs.length; jobs.push(api.medical.get('/announcements')); }

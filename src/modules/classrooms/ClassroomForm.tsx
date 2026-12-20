@@ -25,6 +25,7 @@ const initialForm: ClassroomInput = {
   facilities: [],
   description: '',
   is_active: true,
+  isBookable: false,
   availability_status: 'available',
   availability_note: '',
 };
@@ -60,6 +61,7 @@ export function ClassroomForm({ classroom, departments = [], onSave, onCancel }:
         facilities: classroom.facilities ?? [],
         description: classroom.description ?? '',
         is_active: classroom.is_active,
+        isBookable: classroom.isBookable === true,
         availability_status: classroom.availability_status ?? 'available',
         availability_note: classroom.availability_note ?? '',
       });
@@ -276,6 +278,11 @@ export function ClassroomForm({ classroom, departments = [], onSave, onCancel }:
           className="rounded border-slate-300"
         />
         Classroom is active
+      </label>
+
+      <label className="flex items-center gap-2 rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-sm">
+        <input type="checkbox" checked={form.isBookable} onChange={(e) => change('isBookable', e.target.checked)} className="rounded border-slate-300" />
+        Make available in Classroom Directory and HOD/Staff booking
       </label>
 
       {error && <p className="text-sm text-red-600">{error}</p>}

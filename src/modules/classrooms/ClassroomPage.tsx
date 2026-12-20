@@ -291,15 +291,16 @@ function ClassroomDetailModal({
 
 export function ClassroomPage({ role }: Props) {
   const isAdmin = role === 'super_admin' || role === 'campus_admin';
-  const [classroomSection, setClassroomSection] = useState<'directory' | 'operations' | 'allocations'>(isAdmin ? 'directory' : 'allocations');
+  const [classroomSection, setClassroomSection] = useState<'total' | 'directory' | 'operations' | 'allocations'>(isAdmin ? 'total' : 'allocations');
   const [classrooms, setClassrooms] = useState<Classroom[]>([]);
+  const [selectedCampusBlock, setSelectedCampusBlock] = useState<string | null>(null);
   const [workspace, setWorkspace] = useState<ClassroomWorkspace | null>(null);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [buildingFilter, setBuildingFilter] = useState('all');
   const [typeFilter, setTypeFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('active');
-  const [availFilter, setAvailFilter] = useState('all');
+  const [availFilter, setAvailFilter] = useState('available');
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<Classroom | null>(null);
   const [viewing, setViewing] = useState<Classroom | null>(null);
@@ -326,6 +327,7 @@ export function ClassroomPage({ role }: Props) {
   }, [loadClassrooms]);
 
   const visibleClassrooms = classrooms;
+  const campusClassrooms = workspace?.campusClassrooms ?? classrooms;
 
   const buildings = useMemo(
     () => [...new Set(visibleClassrooms.map((r) => r.building))].sort(),
@@ -344,11 +346,15 @@ export function ClassroomPage({ role }: Props) {
         buildingFilter === 'all' || room.building === buildingFilter;
       const matchesType =
         typeFilter === 'all' || room.room_type === typeFilter;
-      const matchesStatus =
+      const matchesStatus = classroomSection === 'directory' && isAdmin
+        ? room.is_active && room.isBookable === true
+        :
         statusFilter === 'all' ||
         (statusFilter === 'active' && room.is_active) ||
         (statusFilter === 'inactive' && !room.is_active);
-      const matchesAvail =
+      const matchesAvail = classroomSection === 'directory' && isAdmin
+        ? true
+        :
         availFilter === 'all' ||
         (room.availability_status ?? 'available') === availFilter;
       return (
@@ -406,6 +412,7 @@ export function ClassroomPage({ role }: Props) {
         facilities: confirmToggleRoom.facilities ?? [],
         description: confirmToggleRoom.description ?? '',
         is_active: !confirmToggleRoom.is_active,
+        isBookable: confirmToggleRoom.isBookable === true,
         availability_status: confirmToggleRoom.availability_status ?? 'available',
         availability_note: confirmToggleRoom.availability_note ?? '',
       });
@@ -523,11 +530,43 @@ export function ClassroomPage({ role }: Props) {
         </div>
       </div>
 
-      <SectionSelector value={classroomSection} onChange={setClassroomSection} options={[
-        { id: 'directory', label: 'Classroom directory' },
-        { id: 'operations', label: 'Schedules & management' },
-        { id: 'allocations', label: 'Allocations & schedules' },
+      <SectionSelector value={classroomSection} onChange={setClassroomSection} options={isAdmin ? [
+        { id: 'total', label: 'Total Campus Classrooms' },
+        { id: 'directory', label: 'Classroom Directory' },
+        { id: 'operations', label: 'Room Management' },
+        { id: 'allocations', label: 'Allocations and Schedules' },
+      ] : [
+        { id: 'total', label: 'Total Campus Classrooms' },
+        { id: 'directory', label: 'Classroom Directory' },
+        { id: 'operations', label: 'Room Management' },
+        { id: 'allocations', label: 'Allocations and Schedules' },
       ]} />
+
+      <Modal open={showForm && canManage} title={editing ? 'Edit Classroom' : 'Add New Classroom'} onClose={() => { setShowForm(false); setEditing(null); }} size="lg">
+        <ClassroomForm classroom={editing} departments={workspace?.departments || []} onSave={saveClassroom} onCancel={() => { setShowForm(false); setEditing(null); }} />
+      </Modal>
+
+      {classroomSection === 'total' && <section className="overflow-hidden rounded-xl border border-violet-200 bg-white shadow-sm">
+        <div className="border-b border-violet-100 bg-violet-50/70 px-5 py-4">
+          <h2 className="text-lg font-semibold text-slate-900">Total Campus Classrooms</h2>
+          <p className="mt-1 text-sm text-slate-600">Complete list of classrooms and learning spaces created for this campus.</p>
+        </div>
+        {loading ? <div className="p-10 text-center text-sm text-slate-500">Loading classrooms...</div> : campusClassrooms.length === 0 ? <div className="p-10 text-center text-sm text-slate-500">No classrooms have been created yet.</div> : <div className="space-y-5 p-5">
+          {!selectedCampusBlock ? <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{[...new Set(campusClassrooms.map((room) => room.building))].sort().map((block, index) => {
+            const roomsInBlock = campusClassrooms.filter((room) => room.building === block);
+            const blockTones = ['border-violet-200 bg-violet-50 text-violet-950', 'border-sky-200 bg-sky-50 text-sky-950', 'border-emerald-200 bg-emerald-50 text-emerald-950', 'border-amber-200 bg-amber-50 text-amber-950', 'border-rose-200 bg-rose-50 text-rose-950', 'border-teal-200 bg-teal-50 text-teal-950'];
+            return <button type="button" key={block} onClick={() => setSelectedCampusBlock(block)} className={`min-h-28 rounded-xl border p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${blockTones[index % blockTones.length]}`}><span className="block font-semibold">{block}</span><span className="mt-2 block text-sm opacity-75">{roomsInBlock.length} classrooms · {new Set(roomsInBlock.map((room) => room.floor)).size} floors</span><span className="mt-3 inline-block text-xs font-semibold">View floors →</span></button>;
+          })}</div> : <div className="space-y-4">
+            <button type="button" onClick={() => setSelectedCampusBlock(null)} className="text-sm font-semibold text-violet-700 hover:underline">← All blocks</button>
+            <h3 className="text-lg font-semibold text-slate-900">{selectedCampusBlock}</h3>
+            {[...new Set(campusClassrooms.filter((room) => room.building === selectedCampusBlock).map((room) => room.floor))].sort((a, b) => a - b).map((floor, index) => {
+              const floorTones = ['border-sky-100 bg-sky-50/50', 'border-emerald-100 bg-emerald-50/50', 'border-amber-100 bg-amber-50/50', 'border-violet-100 bg-violet-50/50'];
+              return <section key={floor} className={`overflow-hidden rounded-xl border shadow-sm ${floorTones[index % floorTones.length]}`}><h4 className="border-b border-inherit px-4 py-3 font-semibold text-slate-800">Floor {floor}</h4><div className="divide-y divide-white/80">{campusClassrooms.filter((room) => room.building === selectedCampusBlock && room.floor === floor).map((room) => <div key={room.id} className="flex flex-wrap items-center justify-between gap-3 bg-white/70 px-4 py-3"><div><button type="button" onClick={() => setViewing(room)} className="font-semibold text-violet-800 hover:underline">{room.name}</button><p className="text-xs text-slate-500">{room.room_code} · {room.capacity} seats</p></div>{isAdmin && <button type="button" onClick={() => openEdit(room)} className="rounded-lg border border-violet-200 bg-white px-3 py-1.5 text-sm font-semibold text-violet-700 hover:bg-violet-50">Edit</button>}</div>)}</div></section>;
+            })}
+          </div>}
+        </div>}
+      </section>}
+
       {classroomSection === 'directory' && <>
       {/* Stats */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
@@ -557,37 +596,11 @@ export function ClassroomPage({ role }: Props) {
         />
       </div>
 
-      {/* Add/Edit Form */}
-      {showForm && canManage && (
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="flex justify-between items-center mb-5">
-            <h2 className="font-semibold text-lg">
-              {editing ? 'Edit Classroom' : 'Add New Classroom'}
-            </h2>
-            <button
-              onClick={() => {
-                setShowForm(false);
-                setEditing(null);
-              }}
-              className="p-2 rounded-lg hover:bg-slate-100"
-            >
-              <X size={18} />
-            </button>
-          </div>
-          <ClassroomForm
-            classroom={editing}
-            departments={workspace?.departments || []}
-            onSave={saveClassroom}
-            onCancel={() => {
-              setShowForm(false);
-              setEditing(null);
-            }}
-          />
-        </div>
-      )}
-
       {/* Filters */}
       <div className="bg-white border border-slate-200 rounded-xl p-4">
+        <div className="mb-3 flex flex-wrap gap-2" aria-label="Classroom availability">
+          <span className="rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800">Available classrooms</span>
+        </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
           <div className="relative lg:col-span-2">
             <Search

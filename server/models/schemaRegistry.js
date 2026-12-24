@@ -26,6 +26,53 @@ function fields({ text = [], number = [], flag = [], array = [], object = [], cu
 }
 
 export const collectionDefinitions = {
+  mentor_meetings: {
+    fields: fields({ text: ['mentor_id', 'mentor_name', 'department_id', 'academic_year', 'date', 'start_time', 'end_time', 'starts_at', 'ends_at', 'venue', 'agenda', 'status', 'reservation_token'], number: ['version'], array: ['student_ids'], object: ['attendees', 'responses', 'reschedule_requests', 'history', 'attendance'] }),
+    indexes: [{ fields: { mentor_id: 1, starts_at: 1 } }, { fields: { student_ids: 1, starts_at: 1 } }, { fields: { status: 1, starts_at: 1 } }],
+  },
+  mentor_meeting_slots: {
+    fields: fields({ text: ['participant_id', 'date'], object: ['reservations'] }),
+  },
+  mentor_counselling_notes: {
+    fields: fields({ text: ['meeting_id', 'mentor_id', 'student_id', 'department_id', 'academic_year', 'note', 'follow_up_date', 'follow_up_status', 'completed_at'], array: ['categories'] }),
+    indexes: [{ fields: { mentor_id: 1, student_id: 1, created_at: -1 } }, { fields: { department_id: 1, follow_up_status: 1, follow_up_date: 1 } }],
+  },
+  mentor_progress_audit: {
+    fields: fields({ text: ['actor_id', 'actor_role', 'action', 'meeting_id', 'student_id', 'mentor_id', 'department_id', 'status', 'date'] }),
+    indexes: [{ fields: { department_id: 1, created_at: -1 } }],
+  },
+  mentor_allocations: {
+    fields: fields({ text: ['student_id', 'student_name', 'mentor_id', 'mentor_name', 'department_id', 'academic_year', 'status', 'updated_by'], number: ['slot'], object: ['history'] }),
+    indexes: [{ fields: { student_id: 1 }, options: { unique: true } }, { fields: { mentor_id: 1, slot: 1 }, options: { unique: true } }, { fields: { department_id: 1, academic_year: 1 } }],
+  },
+  mentor_settings: {
+    fields: fields({ text: ['key', 'distribution', 'updated_by'], number: ['max_mentees'] }),
+    indexes: [{ fields: { key: 1 }, options: { unique: true } }],
+  },
+  staff_salary_records: {
+    fields: fields({ text: ['staff_id', 'staff_name', 'staff_email', 'department_id', 'month', 'status', 'payment_date', 'published_at', 'created_by', 'updated_at'], number: ['basic_pay', 'hra', 'allowances', 'deductions', 'net_salary'], object: ['revision_history', 'payment_entries'] }),
+    indexes: [{ fields: { staff_id: 1, month: -1 }, options: { unique: true } }],
+  },
+  leave_applications: {
+    fields: fields({ text: ['applicant_id', 'applicant_name', 'applicant_email', 'applicant_role', 'department_id', 'academic_year', 'letter_from', 'letter_to', 'letter_subject', 'letter_date', 'leave_type', 'start_date', 'end_date', 'partial_day', 'reason', 'status', 'current_stage', 'document_path', 'document_name', 'document_mime_type', 'document_size', 'created_at', 'updated_at'], number: ['duration_days'], object: ['approval_history'] }),
+    indexes: [{ fields: { applicant_id: 1, start_date: -1 } }, { fields: { department_id: 1, status: 1, current_stage: 1, start_date: -1 } }, { fields: { applicant_id: 1, start_date: 1, end_date: 1 } }],
+  },
+  leave_date_claims: {
+    fields: fields({ text: ['applicant_id', 'date', 'leave_id'] }),
+    indexes: [{ fields: { applicant_id: 1, date: 1 }, options: { unique: true } }, { fields: { leave_id: 1 } }],
+  },
+  leave_documents: {
+    fields: fields({ text: ['uploaded_by', 'file_name', 'mime_type'], number: ['size_bytes'], custom: { content: { type: Buffer, required: true } } }),
+    indexes: [{ fields: { uploaded_by: 1, created_at: -1 } }],
+  },
+  leave_types: {
+    fields: fields({ text: ['name', 'code', 'applies_to', 'created_by', 'updated_by'], flag: ['is_active', 'requires_document', 'paid'] }),
+    indexes: [{ fields: { code: 1 }, options: { unique: true } }],
+  },
+  leave_balances: {
+    fields: fields({ text: ['staff_id', 'staff_name', 'department_id', 'leave_type', 'year', 'updated_by'], number: ['allocated', 'used', 'remaining'], object: ['history'] }),
+    indexes: [{ fields: { staff_id: 1, leave_type: 1, year: 1 }, options: { unique: true } }, { fields: { department_id: 1, year: 1 } }],
+  },
   official_information: {
     fields: fields({ text: ['title', 'message', 'audience', 'department_id', 'created_by', 'author_name', 'author_role', 'status', 'published_at'] }),
     indexes: [{ fields: { status: 1, published_at: -1 } }, { fields: { department_id: 1, published_at: -1 } }],
@@ -171,8 +218,12 @@ export const collectionDefinitions = {
     indexes: [{ fields: { department_id: 1, session_date: -1 } }, { fields: { department_id: 1, academic_year: 1, section: 1, session_date: -1 } }],
   },
   academic_timetables: {
-    fields: fields({ text: ['course', 'weekday', 'start_time', 'end_time', 'venue', 'department_id', 'department_name', 'academic_program', 'academic_year', 'section', 'created_by', 'created_by_name', 'status'], number: ['day_order', 'period_start', 'period_end'] }),
+    fields: fields({ text: ['course', 'weekday', 'start_time', 'end_time', 'venue', 'department_id', 'department_name', 'academic_program', 'academic_year', 'section', 'created_by', 'created_by_name', 'substitute_staff_id', 'substitute_staff_name', 'status'], number: ['day_order', 'period_start', 'period_end'] }),
     indexes: [{ fields: { department_id: 1, academic_year: 1, section: 1, day_order: 1, period_start: 1 } }],
+  },
+  substitute_requests: {
+    fields: fields({ text: ['requester_id', 'requester_name', 'department_id', 'absence_date', 'reason', 'timetable_id', 'academic_year', 'section', 'subject', 'period', 'class_name', 'status', 'substitute_id', 'substitute_name', 'reviewed_at', 'created_at', 'updated_at'], array: ['candidate_ids'] }),
+    indexes: [{ fields: { requester_id: 1, absence_date: -1 } }, { fields: { substitute_id: 1, status: 1 } }],
   },
   academic_exams: {
     fields: fields({ text: ['title', 'course', 'exam_type', 'exam_date', 'start_time', 'end_time', 'venue', 'department_id', 'department_name', 'academic_program', 'academic_year', 'section', 'created_by', 'created_by_name', 'status'] }),

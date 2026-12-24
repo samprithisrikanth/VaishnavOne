@@ -25,8 +25,8 @@ export function Sidebar({
 }) {
   const studentOrder = ['my-profile', 'student-profile', 'official-information', 'library', 'canteen', 'events', 'gate-pass', 'latecomers', 'apollo-shine', 'student'];
   const adminOrder: PageId[] = user.role === 'campus_admin'
-    ? ['my-profile', 'campus-admin', 'analytics', 'admin-complaints', 'events', 'hall-booking', 'classrooms', 'canteen', 'apollo-shine', 'library', 'latecomers']
-    : ['my-profile', 'super-admin', 'analytics', 'admin-complaints', 'events', 'hall-booking', 'classrooms', 'canteen', 'apollo-shine', 'library'];
+    ? ['my-profile', 'campus-admin', 'analytics', 'admin-complaints', 'events', 'hall-booking', 'classrooms', 'canteen', 'apollo-shine', 'library', 'latecomers', 'salaries', 'leaves', 'mentor-connect']
+    : ['my-profile', 'super-admin', 'analytics', 'admin-complaints', 'events', 'hall-booking', 'classrooms', 'canteen', 'apollo-shine', 'library', 'salaries', 'leaves', 'mentor-connect'];
   const isAdmin = user.role === 'campus_admin' || user.role === 'super_admin';
   const items = isAdmin
     ? adminOrder.flatMap(id => {
@@ -35,7 +35,7 @@ export function Sidebar({
         return [{ ...item, label: id === 'campus-admin' ? 'My Dashboard' : id === 'canteen' ? 'Canteen Management' : id === 'apollo-shine' ? 'Apollo Shine' : item.label }];
       })
     : NAV_ITEMS.filter((i) => i.roles.includes(user.role));
-  if (user.role === 'student') items.sort((left, right) => studentOrder.indexOf(left.id) - studentOrder.indexOf(right.id));
+  if (user.role === 'student') items.sort((left, right) => (studentOrder.includes(left.id) ? studentOrder.indexOf(left.id) : studentOrder.length) - (studentOrder.includes(right.id) ? studentOrder.indexOf(right.id) : studentOrder.length));
 
   return (
     <>

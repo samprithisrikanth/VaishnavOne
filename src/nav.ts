@@ -6,6 +6,7 @@ import {
   QrCode,
   CalendarCheck,
   DoorOpen,
+  UsersRound,
   CalendarDays,
   Clock3,
   Wrench,
@@ -35,6 +36,10 @@ export type PageId =
   | 'analytics'
   | 'hall-booking'
   | 'classrooms'
+  | 'substitutes'
+  | 'salaries'
+  | 'leaves'
+  | 'mentor-connect'
   | 'gate-pass'
   | 'events'
   | 'latecomers'
@@ -169,6 +174,10 @@ export const NAV_ITEMS: NavItem[] = [
     icon: DoorOpen,
     roles: ['campus_admin', 'super_admin', 'hod', 'staff'],
   },
+  { id: 'substitutes', label: 'Staff Substitute Management', icon: UsersRound, roles: ['staff', 'hod'] },
+  { id: 'salaries', label: 'Salary Details', icon: UsersRound, roles: ['staff', 'campus_admin', 'super_admin'] },
+  { id: 'leaves', label: 'Leave Management', icon: CalendarDays, roles: ['staff', 'hod', 'campus_admin', 'super_admin'] },
+  { id: 'mentor-connect', label: 'MentorConnect', icon: UsersRound, roles: ['super_admin', 'campus_admin', 'hod', 'staff', 'student'] },
 
   // Gate Pass
   {
@@ -248,6 +257,10 @@ export const PAGE_TITLES: Record<PageId, string> = {
   analytics:          'Campus Pulse Analytics',
   'hall-booking':     'Hall Booking',
   classrooms:         'Classroom Information Management',
+  substitutes:        'Staff Substitute Management',
+  salaries:           'Salary Details',
+  leaves:             'Leave Management',
+  'mentor-connect':   'MentorConnect',
   'gate-pass':        'Gate Pass Management',
   events:             'College Event Management',
   latecomers:         'Recurring Latecomers',

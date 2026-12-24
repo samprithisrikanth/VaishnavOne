@@ -24,7 +24,12 @@ import serviceFeedbackRoutes from './routes/serviceFeedback.js';
 import classroomRoutes from './routes/classrooms.js';
 import eventManagementRoutes from './routes/eventManagement.js';
 import meetingAnnouncementRoutes from './routes/meetingAnnouncements.js';
+import substituteRoutes from './routes/substitutes.js';
+import salaryRoutes from './routes/salaries.js';
+import leaveRoutes from './routes/leaves.js';
+import mentorConnectRoutes from './routes/mentorConnect.js';
 import { startLibraryReminderSchedule } from './services/libraryReminders.js';
+import { startMentorReminderSchedule } from './services/mentorMeetings.js';
 import { modelFor } from './models/Record.js';
 import { ensureDemoCanteenStaff } from './services/canteenStaffBootstrap.js';
 
@@ -61,6 +66,10 @@ app.use('/api/service-feedback', serviceFeedbackRoutes);
 app.use('/api/classroom-management', classroomRoutes);
 app.use('/api/event-management', eventManagementRoutes);
 app.use('/api/meeting-announcements', meetingAnnouncementRoutes);
+app.use('/api/substitutes', substituteRoutes);
+app.use('/api/salaries', salaryRoutes);
+app.use('/api/leaves', leaveRoutes);
+app.use('/api/mentor-connect', mentorConnectRoutes);
 app.post('/api/assistant/chat', async (req, res, next) => {
   try {
     const user = req.user;
@@ -176,6 +185,7 @@ await seedCanteenOutlets();
 console.log('Canteen outlets are ready');
 await ensureDemoCanteenStaff();
 startLibraryReminderSchedule();
+startMentorReminderSchedule();
 const bookableHalls = [
   { id: 'demo-hall-auditorium', name: 'Main Auditorium', location: 'Central Campus', capacity: 500, facilities: ['Stage', 'Projector', 'Audio System', 'Wi-Fi'] },
   { id: 'demo-hall-mini-auditorium', name: 'Mini Auditorium in Media Block', location: 'Media Block', capacity: 150, facilities: ['Stage', 'Projector', 'Audio System', 'Air Conditioning'], legacyNames: ['Mini Auditorium'] },

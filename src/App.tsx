@@ -35,6 +35,10 @@ import { LibraryPage } from '@/modules/library/LibraryPage';
 import { CanteenPage } from '@/modules/canteen/CanteenPage';
 import { StudentProfilePage } from '@/modules/student-profile/StudentProfilePage';
 import { MyProfilePage } from '@/modules/profile/MyProfilePage';
+import { SubstituteManagementPage } from '@/modules/substitutes/SubstituteManagementPage';
+import { SalaryPage } from '@/modules/salaries/SalaryPage';
+import { LeavePage } from '@/modules/leaves/LeavePage';
+import { MentorConnectPage } from '@/modules/mentor-connect/MentorConnectPage';
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
@@ -311,6 +315,10 @@ export default function App() {
             {page === 'classrooms' && role && canAccessModule(role, 'classrooms', 'view') && (
               <ClassroomPage role={role} />
             )}
+            {page === 'substitutes' && role && ['staff','hod'].includes(role) && <SubstituteManagementPage role={role} />}
+            {page === 'salaries' && role && ['staff','campus_admin','super_admin'].includes(role) && <SalaryPage role={role} />}
+            {page === 'leaves' && role && ['staff','hod','campus_admin','super_admin'].includes(role) && <LeavePage user={user} />}
+            {page === 'mentor-connect' && role && ['super_admin','campus_admin','hod','staff','student'].includes(role) && <MentorConnectPage role={role} />}
 
             {/* ── Gate Pass ────────────────────────────────────────────── */}
             {page === 'gate-pass' && (

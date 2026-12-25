@@ -4,6 +4,7 @@ import type { User } from '@/types';
 import { api } from '@/lib/api';
 import { toast } from '@/lib/toast';
 import { ServiceFeedbackPanel } from '@/components/ServiceFeedbackPanel';
+import { ReportChart } from '@/components/ui/ReportChart';
 
 type MedicalStatus = 'PENDING_STAFF_APPROVAL' | 'STAFF_REJECTED' | 'PENDING_CARETAKER_APPROVAL' | 'CARETAKER_REJECTED' | 'ENTRY_APPROVED' | 'CHECKED_IN' | 'COMPLETED';
 type MedicalRequest = {
@@ -351,6 +352,7 @@ function MedicineStocksPanel({ isAdmin }: { isAdmin: boolean }) {
   const metrics: [keyof Analytics, string, string][] = [['in_stock', 'In stock', 'bg-emerald-50 text-emerald-900 border-emerald-200'], ['out_of_stock', 'Out of stock', 'bg-rose-50 text-rose-900 border-rose-200'], ['awaiting_restocking', 'Awaiting restocking', 'bg-amber-50 text-amber-900 border-amber-200'], ['awaiting_confirmation', 'Awaiting caretaker confirmation', 'bg-sky-50 text-sky-900 border-sky-200'], ['nearing_expiry', 'Nearing expiry (30 days)', 'bg-orange-50 text-orange-900 border-orange-200'], ['expired', 'Expired', 'bg-violet-50 text-violet-900 border-violet-200']];
   return <section className="space-y-4 rounded-2xl border border-violet-200 bg-white p-4 shadow-sm sm:p-5">
     <header><h2 className="text-xl font-bold text-violet-950">Medicine Stocks</h2><p className="mt-1 text-sm text-slate-600">{isAdmin ? 'Review inventory and record restocks for caretaker verification.' : 'Update availability and expiry dates. Confirm restocks only after physical verification.'}</p></header>
+    {isAdmin && <ReportChart title="Stock indicators" description="Indicators can overlap." rows={metrics.map(([key, label]) => ({ label, value: analytics[key] ?? 0 }))}/>}
     {isAdmin && <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{metrics.map(([key, label, color]) => <div key={key} className={`rounded-xl border p-4 ${color}`}><p className="text-sm font-medium">{label}</p><p className="mt-1 text-2xl font-bold">{analytics[key] ?? 0}</p></div>)}</div>}
     {!items.length ? <Empty text="No medicine records are available."/> : <div className="grid gap-3 xl:grid-cols-2">{items.map((item) => {
       const draft = drafts[item.id] || { status: item.stock_status === 'out_of_stock' ? 'out_of_stock' as const : 'in_stock' as const, expiry: item.expiry_date || '' };

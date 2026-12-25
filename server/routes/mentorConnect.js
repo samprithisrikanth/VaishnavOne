@@ -3,6 +3,7 @@ import User from '../models/User.js';
 import { modelFor } from '../models/Record.js';
 import meetingRoutes from './mentorMeetings.js';
 import progressRoutes from './mentorProgress.js';
+import { academicYearNumber, planMentorDistribution } from '../services/mentorDistribution.js';
 
 const router = Router();
 router.use('/meetings', meetingRoutes);
@@ -10,12 +11,16 @@ router.use('/progress', progressRoutes);
 const Allocation = modelFor('mentor_allocations');
 const Settings = modelFor('mentor_settings');
 const department = (u) => String(u.department_id || u.academic_department_id || '');
-const yearNumber = (v) => ({ '1': 1, '2': 2, '3': 3, '1st': 1, '2nd': 2, '3rd': 3, 'i': 1, 'ii': 2, 'iii': 3, 'ist': 1, 'iind': 2, 'iiird': 3, 'iv': 4 }[String(v || '').toLowerCase().replace(/\s*year\s*/g, '').trim()] || 0);
+const yearNumber = academicYearNumber;
 const clean = (row) => { const { _id, ...rest } = row.toObject ? row.toObject() : row; return { ...rest, id: String(_id) }; };
 const fail = (message, status = 400) => { throw Object.assign(new Error(message), { status }); };
-const userFields = '_id full_name email department_id academic_department_id academic_year register_number';
+const userFields = '_id full_name email role department_id academic_department_id academic_year register_number';
 const userView = (u) => ({ id: String(u._id), name: u.full_name, email: u.email, department_id: department(u), academic_year: u.academic_year, register_number: u.register_number });
-const settings = async () => (await Settings.findOne({ key: 'platform' }).lean()) || { max_mentees: 45, distribution: 'equal' };
+const settings = async () => ({
+  max_mentees: 45,
+  distribution: 'equal',
+  ...((await Settings.findOne({ key: 'platform' }).lean()) || {}),
+});
 function scope(user, requested) {
   if (['super_admin', 'campus_admin'].includes(user.role)) return requested ? { $or: [{ department_id: requested }, { academic_department_id: requested }] } : {};
   const id = department(user);
@@ -30,9 +35,37 @@ router.get('/workspace', async (req, res) => {
     if (!['super_admin', 'campus_admin', 'hod', 'staff', 'student'].includes(u.role)) fail('Access denied.', 403);
     const manager = ['super_admin', 'campus_admin', 'hod'].includes(u.role);
     const filter = manager ? (u.role === 'hod' ? { department_id: department(u) } : {}) : u.role === 'staff' ? { mentor_id: u.id } : { student_id: u.id };
-    const allocations = await Allocation.find(filter).lean();
-    const users = manager ? await User.find({ ...scope(u), role: { $in: ['staff', 'student'] }, is_active: true }).select(userFields).sort({ full_name: 1 }).lean() : [];
-    res.json({ data: { allocations: allocations.map(clean), staff: users.filter(x => x.role === 'staff').map(userView), students: users.filter(x => x.role === 'student').map(userView), settings: await settings(), department_id: department(u) } });
+    const allocations = u.role === 'hod' && req.query.include_allocations !== '1'
+      ? [] : await Allocation.find(filter).lean();
+    const users = manager
+      ? await User.find({ ...scope(u), role: { $in: ['staff', 'student'] }, is_active: { $ne: false } }).select(userFields).sort({ full_name: 1 }).lean()
+      : await User.find({ _id: { $in: [...new Set([u.id, ...allocations.flatMap(a => [a.student_id, a.mentor_id])].filter(Boolean))] } }).select(userFields).lean();
+    const people = new Map(users.map(person => [String(person._id), person]));
+    const enriched = allocations.map(row => {
+      const allocation = clean(row);
+      const student = people.get(allocation.student_id), mentor = people.get(allocation.mentor_id);
+      return {
+        ...allocation,
+        student_name: student?.full_name || allocation.student_name || '',
+        mentor_name: mentor?.full_name || allocation.mentor_name || '',
+        academic_year: student?.academic_year || allocation.academic_year || '',
+      };
+    });
+    res.json({ data: { allocations: enriched, staff: users.filter(x => x.role === 'staff').map(userView), students: users.filter(x => x.role === 'student').map(userView), settings: await settings(), department_id: department(u) } });
+  } catch (e) { handle(res, e); }
+});
+router.get('/allocations', async (req, res) => {
+  try {
+    const u = req.user;
+    if (u.role !== 'hod') fail('Only HOD can view department allocations here.', 403);
+    const year = Number(req.query.year);
+    if (![1, 2, 3].includes(year)) fail('Select year I, II or III.');
+    scope(u);
+    const rows = (await Allocation.find({ department_id: department(u) }).lean())
+      .filter(a => yearNumber(a.academic_year) === year);
+    const users = await User.find({ _id: { $in: rows.flatMap(a => [a.student_id, a.mentor_id]) } }).select(userFields).lean();
+    const names = new Map(users.map(p => [String(p._id), p.full_name]));
+    res.json({ data: rows.map(a => ({ ...clean(a), student_name: names.get(a.student_id) || a.student_name, mentor_name: names.get(a.mentor_id) || a.mentor_name })) });
   } catch (e) { handle(res, e); }
 });
 router.put('/settings', async (req, res) => {
@@ -98,6 +131,80 @@ router.post('/distribute', async (req, res) => {
       const choice = choices[0]; results.push(await assign(student, choice.m, u, config.max_mentees)); counts[choice.i]++;
     }
     res.json({ data: results, unassigned: students.filter(s => !assigned.has(String(s._id))).length - results.length });
+  } catch (e) { handle(res, e); }
+});
+router.post('/auto-assign-15', async (req, res) => {
+  try {
+    const actor = req.user;
+    if (!['super_admin', 'hod'].includes(actor.role)) fail('Only Super Admin or HOD can run automatic allocation.', 403);
+    const departmentScope = actor.role === 'hod' ? scope(actor) : {};
+    const config = await settings();
+    if (config.max_mentees < 15) fail('The configured mentor capacity is below 15. Update allocation rules first.', 409);
+    const users = await User.find({ ...departmentScope, role: { $in: ['staff', 'student'] }, is_active: { $ne: false } })
+      .select(userFields).lean();
+    const staff = users.filter(u => u.role === 'staff');
+    const students = users.filter(u => u.role === 'student');
+    const ids = users.map(u => String(u._id));
+    const existing = await Allocation.find({ $or: [{ student_id: { $in: ids } }, { mentor_id: { $in: ids } }] }).lean();
+    const years = new Map(students.map(s => [String(s._id), s.academic_year]));
+    const plan = planMentorDistribution(staff, students, existing.map(a => ({
+      ...a, academic_year: a.academic_year || years.get(String(a.student_id)),
+    })));
+    let added = 0, skipped = 0;
+    const addedByMentor = new Map();
+    for (const { student, mentor } of plan.pairs) {
+      try {
+        // A concurrent run or manual assignment may have reserved this student.
+        if (await Allocation.exists({ student_id: String(student._id) })) { skipped++; continue; }
+        await assign(student, mentor, actor, 15);
+        added++;
+        const id = String(mentor._id);
+        addedByMentor.set(id, (addedByMentor.get(id) || 0) + 1);
+      } catch (e) {
+        if (e.status === 409 || e.code === 11000) { skipped++; continue; }
+        throw e;
+      }
+    }
+    res.json({ data: {
+      added, skipped,
+      mentors: plan.summaries.map(s => ({
+        id: String(s.mentor._id), name: s.mentor.full_name, existing: s.existing,
+        added: addedByMentor.get(String(s.mentor._id)) || 0,
+        shortfall: Math.max(0, 15 - s.existing - (addedByMentor.get(String(s.mentor._id)) || 0)),
+      })),
+      staffWithoutDepartment: staff.filter(s => !department(s)).length,
+    } });
+  } catch (e) { handle(res, e); }
+});
+router.post('/reassign-15', async (req, res) => {
+  try {
+    const actor = req.user;
+    if (!['hod', 'super_admin'].includes(actor.role)) fail('Only HOD or Super Admin can reassign mentors.', 403);
+    if (req.body.confirm !== true) fail('Confirm replacement of existing allocations.');
+    const filter = actor.role === 'hod' ? scope(actor) : {};
+    if ((await settings()).max_mentees < 15) fail('Mentor capacity must be at least 15.', 409);
+    const users = await User.find({ ...filter, role: { $in: ['staff', 'student'] }, is_active: { $ne: false } })
+      .select(userFields).lean();
+    const staff = users.filter(u => u.role === 'staff'), students = users.filter(u => u.role === 'student');
+    const allocationFilter = actor.role === 'hod' ? { department_id: department(actor) } : {};
+    const previous = await Allocation.find(allocationFilter).lean();
+    const outside = actor.role === 'hod'
+      ? await Allocation.find({ department_id: { $ne: department(actor) }, student_id: { $in: students.map(s => String(s._id)) } }).lean()
+      : [];
+    const plan = planMentorDistribution(staff, students, outside);
+    if (!plan.pairs.length) fail('No eligible students and mentors found. Existing allocations were kept.', 409);
+    const history = new Map(previous.map(a => [String(a.student_id), a]));
+    await Allocation.deleteMany(allocationFilter);
+    let count = 0;
+    for (const { student, mentor } of plan.pairs) {
+      const created = await assign(student, mentor, actor, 15);
+      const old = history.get(String(student._id));
+      if (old) await Allocation.updateOne({ _id: created.id }, { $set: {
+        history: [...(old.history || []), { previous_mentor_id: old.mentor_id, mentor_id: String(mentor._id), updated_by: actor.id, date: new Date().toISOString() }],
+      } });
+      count++;
+    }
+    res.json({ data: { count, removed: previous.length } });
   } catch (e) { handle(res, e); }
 });
 router.post('/replace-mentor', async (req, res) => {

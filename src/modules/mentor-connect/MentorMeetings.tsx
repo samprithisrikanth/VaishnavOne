@@ -18,12 +18,15 @@ export function MentorMeetings({ role }: { role: Role }) {
   const [selected, setSelected] = useState<string[]>([]);
   const [form, setForm] = useState(blank);
   const [busy, setBusy] = useState(false);
+  const [loadError, setLoadError] = useState('');
+  const [loaded, setLoaded] = useState(false);
   const [filter, setFilter] = useState('all');
   const [editing, setEditing] = useState('');
   const [proposal, setProposal] = useState({ date: '', start_time: '', end_time: '', reason: '', venue: '' });
   const load = useCallback(async () => {
-    try { const r = await api.mentors.meetings(); setMeetings(r.data.meetings); setMentees(r.data.mentees); }
-    catch (e) { toast(e instanceof Error ? e.message : 'Unable to load meetings.', 'error'); }
+    setLoadError('');
+    try { const r = await api.mentors.meetings(); setMeetings(r.data.meetings || []); setMentees(r.data.mentees || []); setLoaded(true); }
+    catch (e) { setLoadError(e instanceof Error ? e.message : 'Unable to load meetings.'); }
   }, []);
   useEffect(() => { void load(); }, [load]);
   const run = async (fn: () => Promise<unknown>, message: string) => {
@@ -36,7 +39,9 @@ export function MentorMeetings({ role }: { role: Role }) {
   const students = mentees.filter(m => m.academic_year === year);
   const visible = meetings.filter(m => filter === 'all' || (filter === 'upcoming' ? ['scheduled','rescheduled'].includes(m.status) : m.status === filter));
   return <div className="space-y-5">
-    {role === 'staff' && <form className="space-y-3 rounded-xl border border-violet-200 bg-violet-50/50 p-5" onSubmit={e => {
+    {loadError && <div role="alert" className="rounded-lg bg-red-50 p-4 text-sm text-red-900">{loadError} <button className={secondary} onClick={() => void load()}>Retry</button></div>}
+    {!loaded && !loadError && <p role="status" className="text-sm text-slate-600">Loading meetings and mentees…</p>}
+    {loaded && role === 'staff' && <form className="space-y-3 rounded-xl border border-violet-200 bg-violet-50/50 p-5" onSubmit={e => {
       e.preventDefault(); void run(async () => { await api.mentors.post('/meetings', { ...form, academic_year: year, student_ids: selected }); setForm(blank); setSelected([]); }, 'Meeting scheduled.');
     }}>
       <h2 className="font-semibold text-violet-950">Schedule a meeting</h2>
@@ -48,7 +53,7 @@ export function MentorMeetings({ role }: { role: Role }) {
       <label className="block text-sm">Agenda<textarea required className={field} value={form.agenda} onChange={e => setForm({ ...form, agenda: e.target.value })}/></label>
       <button disabled={busy || !selected.length} className={button}>Schedule meeting</button>
     </form>}
-    <section className="space-y-3">
+    {loaded && <section className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-semibold">Meeting schedule</h2><select className={field + ' !w-auto'} value={filter} onChange={e => setFilter(e.target.value)}>{['all','upcoming','completed','cancelled','rescheduled'].map(s => <option key={s} value={s}>{s[0].toUpperCase()+s.slice(1)}</option>)}</select></div>
       {visible.length ? visible.map(m => <article key={m.id} className="space-y-3 rounded-xl border border-violet-200 bg-white p-5">
         <div className="flex flex-wrap justify-between gap-2"><div><h3 className="font-semibold text-violet-950">{m.mentor_name} · {m.academic_year}</h3><p className="mt-1 text-sm text-slate-600">{m.date} · {m.start_time}–{m.end_time} (IST) · {m.venue}</p></div><span className="h-fit rounded-full bg-violet-50 px-3 py-1 text-xs font-semibold capitalize text-violet-800">{m.status === 'scheduled' ? 'Upcoming' : m.status}</span></div>
@@ -66,6 +71,6 @@ export function MentorMeetings({ role }: { role: Role }) {
           <button disabled={busy} className={button}>Submit</button>
         </form>}
       </article>) : <p className="rounded-lg bg-slate-50 p-5 text-sm text-slate-500">No meetings in this view.</p>}
-    </section>
+    </section>}
   </div>;
 }

@@ -155,7 +155,8 @@ const api:any={
     report:async(id:string)=>request('/scholarships/'+encodeURIComponent(id)+'/report',{method:'POST',body:'{}'}),
   },
   mentors:{
-    get:async()=>request('/mentor-connect/workspace'),
+    get:async(includeAllocations = false)=>request('/mentor-connect/workspace' + (includeAllocations ? '?include_allocations=1' : '')),
+    allocations:async(year:number)=>request('/mentor-connect/allocations?year='+year),
     progress:async(query:string='')=>request(`/mentor-connect/progress${query ? `?${query}` : ''}`),
     attendance:async(id:string,body:any)=>request(`/mentor-connect/progress/meetings/${encodeURIComponent(id)}/attendance`,{method:'PUT',body:JSON.stringify(body)}),
     counsellingNotes:async(student='')=>request(`/mentor-connect/progress/notes${student ? `?student=${encodeURIComponent(student)}` : ''}`),

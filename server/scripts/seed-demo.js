@@ -40,18 +40,18 @@ const IDS = {
 };
 
 const DEMO_ACCOUNTS = [
-  { _id: IDS.superAdmin, full_name: 'Vaishnav Demo Super Admin', email: 'superadmin@demo.vaishnavone.test', role: 'super_admin' },
-  { _id: IDS.campusAdmin, full_name: 'Maya Raman', email: 'campusadmin@demo.vaishnavone.test', role: 'campus_admin' },
-  { _id: IDS.hodCs, full_name: 'Dr. Meera Krishnan', email: 'hod.cs@demo.vaishnavone.test', role: 'hod', department_id: IDS.departmentCs },
+  { _id: IDS.superAdmin, full_name: 'Super Admin', email: 'superadmin.demo@sdnbvc.edu.in', role: 'super_admin' },
+  { _id: IDS.campusAdmin, full_name: 'Campus Admin', email: 'campusadmin.demo@sdnbvc.edu.in', role: 'campus_admin' },
+  { _id: IDS.hodCs, full_name: 'HOD', email: 'hod.demo@sdnbvc.edu.in', role: 'hod', department_id: IDS.departmentCs },
   { _id: IDS.hodBcom, full_name: 'Dr. Arjun Iyer', email: 'hod.bcom@demo.vaishnavone.test', role: 'hod', department_id: IDS.departmentBcom },
-  { _id: IDS.staff, full_name: 'Nisha Kumar', email: 'staff.cs@demo.vaishnavone.test', role: 'staff', department_id: IDS.departmentCs },
-  { _id: IDS.student, full_name: 'Samprithi S', email: 'student.cs@demo.vaishnavone.test', role: 'student', department_id: IDS.departmentCs, register_number: 'E25CG015', academic_year: 'IInd Year', academic_program: 'BSc Computer Science with Cognitive Systems', section: null },
+  { _id: IDS.staff, full_name: 'Staff', email: 'staff.demo@sdnbvc.edu.in', role: 'staff', department_id: IDS.departmentCs },
+  { _id: IDS.student, full_name: 'Student', email: 'student.demo@sdnbvc.edu.in', role: 'student', department_id: IDS.departmentCs, register_number: 'E25CG015', academic_year: 'IInd Year', academic_program: 'BSc Computer Science with Cognitive Systems', section: null },
   { _id: IDS.studentBcom, full_name: 'Pooja V K', email: 'student.bcom@demo.vaishnavone.test', role: 'student', department_id: IDS.departmentBcom, register_number: 'E25BC014', academic_year: 'II Year', section: 'B' },
-  { _id: IDS.security, full_name: 'Karthik Raj', email: 'security@demo.vaishnavone.test', role: 'security' },
-  { _id: IDS.maintenance, full_name: 'Suresh Balan', email: 'maintenance.cs@demo.vaishnavone.test', role: 'maintenance', department_id: IDS.departmentCs },
+  { _id: IDS.security, full_name: 'Security', email: 'security.demo@sdnbvc.edu.in', role: 'security' },
+  { _id: IDS.maintenance, full_name: 'Maintenance Staff', email: 'maintenancestaff.demo@sdnbvc.edu.in', role: 'maintenance', department_id: IDS.departmentCs },
   { _id: IDS.maintenanceBcom, full_name: 'Ravi Subramanian', email: 'maintenance.bcom@demo.vaishnavone.test', role: 'maintenance', department_id: IDS.departmentBcom },
-  { _id: IDS.coordinator, full_name: 'Priya Menon', email: 'events.cs@demo.vaishnavone.test', role: 'event_coordinator', department_id: IDS.departmentCs },
-  { _id: IDS.apolloCaretaker, full_name: 'Apollo Shine Caretaker', email: 'medical_caretaker@demo.vaishnavone.test', role: 'apollo_caretaker' },
+  { _id: IDS.coordinator, full_name: 'Event Coordinator', email: 'eventcoordinator.demo@sdnbvc.edu.in', role: 'event_coordinator', department_id: IDS.departmentCs },
+  { _id: IDS.apolloCaretaker, full_name: 'Apollo Shine Caretaker', email: 'caretaker.demo@sdnbvc.edu.in', role: 'apollo_caretaker' },
 ];
 
 function dateOnly(daysFromToday = 0) {

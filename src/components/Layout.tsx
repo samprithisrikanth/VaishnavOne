@@ -25,8 +25,8 @@ export function Sidebar({
 }) {
   const studentOrder = ['my-profile', 'student-profile', 'official-information', 'library', 'canteen', 'events', 'gate-pass', 'latecomers', 'apollo-shine', 'student'];
   const adminOrder: PageId[] = user.role === 'campus_admin'
-    ? ['my-profile', 'campus-admin', 'analytics', 'admin-complaints', 'events', 'hall-booking', 'classrooms', 'canteen', 'apollo-shine', 'library', 'latecomers', 'salaries', 'leaves', 'mentor-connect']
-    : ['my-profile', 'super-admin', 'analytics', 'admin-complaints', 'events', 'hall-booking', 'classrooms', 'canteen', 'apollo-shine', 'library', 'salaries', 'leaves', 'mentor-connect'];
+    ? ['my-profile', 'campus-admin', 'analytics', 'admin-complaints', 'events', 'hall-booking', 'classrooms', 'canteen', 'apollo-shine', 'library', 'latecomers', 'salaries', 'leaves', 'scholarships', 'mentor-connect']
+    : ['my-profile', 'super-admin', 'analytics', 'admin-complaints', 'events', 'hall-booking', 'classrooms', 'canteen', 'apollo-shine', 'library', 'salaries', 'leaves', 'scholarships', 'mentor-connect'];
   const isAdmin = user.role === 'campus_admin' || user.role === 'super_admin';
   const items = isAdmin
     ? adminOrder.flatMap(id => {

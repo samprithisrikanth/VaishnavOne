@@ -144,6 +144,16 @@ const api:any={
     upload:async(file:File)=>{const form=new FormData();form.append('file',file);return request('/leaves/upload',{method:'POST',body:form});},
     openDocument:async(id:string)=>{const response=await fetch(`${API_URL}/leaves/${encodeURIComponent(id)}/document`,{headers:{Authorization:`Bearer ${token()}`}});if(!response.ok){const body=await response.json().catch(()=>({}));throw new Error(body.error||`Request failed (${response.status})`);}const blob=await response.blob();const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download=response.headers.get('content-disposition')?.match(/filename="?([^";]+)"?/i)?.[1]||'leave-supporting-document';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);},
   },
+  scholarships:{
+    get:async()=>request('/scholarships/workspace'),
+    extract:async(source_url:string)=>request('/scholarships/extract',{method:'POST',body:JSON.stringify({source_url})}),
+    create:async(body:unknown)=>request('/scholarships',{method:'POST',body:JSON.stringify(body)}),
+    action:async(id:string,body:unknown)=>request('/scholarships/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify(body)}),
+    announce:async(id:string,message:string)=>request('/scholarships/'+encodeURIComponent(id)+'/announce',{method:'POST',body:JSON.stringify({message})}),
+    register:async(id:string)=>request('/scholarships/'+encodeURIComponent(id)+'/register',{method:'POST',body:'{}'}),
+    updateRegistration:async(id:string,status:string)=>request('/scholarships/'+encodeURIComponent(id)+'/registration',{method:'PATCH',body:JSON.stringify({status})}),
+    report:async(id:string)=>request('/scholarships/'+encodeURIComponent(id)+'/report',{method:'POST',body:'{}'}),
+  },
   mentors:{
     get:async()=>request('/mentor-connect/workspace'),
     progress:async(query:string='')=>request(`/mentor-connect/progress${query ? `?${query}` : ''}`),

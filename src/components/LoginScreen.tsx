@@ -21,6 +21,21 @@ import type { User as AppUser } from '@/types';
 type AuthMode = 'login' | 'signup';
 type DepartmentOption = { id: string; name: string; code?: string };
 
+const demoRoles = ['Student', 'Staff', 'HOD', 'Librarian', 'Canteen Staff', 'Event Coordinator', 'Apollo Shine Caretaker', 'Maintenance Staff', 'Security', 'Super Admin', 'Campus Admin'];
+const demoEmails: Record<string, string> = {
+  Student: 'student.demo@sdnbvc.edu.in',
+  Staff: 'staff.demo@sdnbvc.edu.in',
+  HOD: 'hod.demo@sdnbvc.edu.in',
+  Librarian: 'librarian.demo@sdnbvc.edu.in',
+  'Canteen Staff': 'canteenstaff.demo@sdnbvc.edu.in',
+  'Event Coordinator': 'eventcoordinator.demo@sdnbvc.edu.in',
+  'Apollo Shine Caretaker': 'caretaker.demo@sdnbvc.edu.in',
+  'Maintenance Staff': 'maintenancestaff.demo@sdnbvc.edu.in',
+  Security: 'security.demo@sdnbvc.edu.in',
+  'Super Admin': 'superadmin.demo@sdnbvc.edu.in',
+  'Campus Admin': 'campusadmin.demo@sdnbvc.edu.in',
+};
+
 const features = [
   {
     icon: Building2,
@@ -39,28 +54,13 @@ const features = [
   },
 ];
 
-const demoAccounts = [
-  { role: 'Super Admin', email: 'superadmin@demo.vaishnavone.test' },
-  { role: 'Campus Admin', email: 'campusadmin@demo.vaishnavone.test' },
-  { role: 'HOD · CS', email: 'hod.cs@demo.vaishnavone.test' },
-  { role: 'Faculty / Staff · CS', email: 'staff.cs@demo.vaishnavone.test' },
-  { role: 'Student · CS', email: 'student.cs@demo.vaishnavone.test' },
-  { role: 'Security', email: 'security@demo.vaishnavone.test' },
-  { role: 'Maintenance · CS', email: 'maintenance.cs@demo.vaishnavone.test' },
-  { role: 'Event Coordinator · CS', email: 'events.cs@demo.vaishnavone.test' },
-  { role: 'Canteen Billing Staff · Main Canteen', email: 'canteen.staff@demo.vaishnavone.test' },
-  { role: 'Apollo Shine Caretaker', email: 'medical_caretaker@demo.vaishnavone.test' },
-  { role: 'Librarian', email: 'librarian@demo.vaishnavone.test' },
-];
-
-
-
 // Shared input class
 const inputBase =
   'h-11 w-full rounded-lg border bg-white pl-10 pr-4 text-sm text-[#30243D] outline-none transition placeholder:text-[#9C92A8] disabled:cursor-not-allowed disabled:opacity-60 ' +
   'border-[#E2DCEB] hover:border-[#B7A6CB] focus:border-[#7650A8] focus:ring-2 focus:ring-[#7650A8]/12';
 
 export function LoginScreen({ onLogin }: { onLogin: (user?: AppUser) => Promise<void> | void }) {
+  const [demoRole, setDemoRole] = useState('');
   const [mode, setMode]               = useState<AuthMode>('login');
   const [name, setName]               = useState('');
   const [email, setEmail]             = useState('');
@@ -74,9 +74,7 @@ export function LoginScreen({ onLogin }: { onLogin: (user?: AppUser) => Promise<
   const [registerNumber, setRegisterNumber] = useState('');
   const [academicYear, setAcademicYear] = useState('');
   const [section, setSection] = useState('');
-  const [demoHint, setDemoHint] = useState('');
   const passwordRef = useRef<HTMLInputElement>(null);
-  const showDemoAccess = import.meta.env.DEV || import.meta.env.VITE_SHOW_DEMO_ACCESS === 'true';
 
   useEffect(() => {
     let active = true;
@@ -135,17 +133,9 @@ export function LoginScreen({ onLogin }: { onLogin: (user?: AppUser) => Promise<
     setMessage('');
     setPassword('');
     setShowPw(false);
-    setDemoHint('');
   };
 
-  const chooseDemoAccount = (account: (typeof demoAccounts)[number]) => {
-    setEmail(account.email);
-    setPassword('');
-    setError('');
-    setMessage('');
-    setDemoHint(`${account.role} selected. Enter the shared password used when the demo data was seeded.`);
-    window.requestAnimationFrame(() => passwordRef.current?.focus());
-  };
+
 
   return (
     /* Full viewport — no overflow on the outer shell */
@@ -253,42 +243,6 @@ export function LoginScreen({ onLogin }: { onLogin: (user?: AppUser) => Promise<
               </p>
             </div>
 
-            {mode === 'login' && showDemoAccess && (
-              <section
-                aria-label="Demo account access"
-                className="mb-5 rounded-xl border border-[#DCCAF0] bg-[#F8F3FC] p-3.5 shadow-sm shadow-[#7650A8]/5"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <h3 className="text-sm font-semibold text-[#30243D]">Quick demo access</h3>
-                    <p className="mt-0.5 text-[11px] text-[#86788F]">Choose a role to fill its demo email.</p>
-                  </div>
-                  <span className="rounded-full bg-[#EEE3F8] px-2.5 py-1 text-[10px] font-semibold text-[#68409A]">{demoAccounts.length} accounts</span>
-                </div>
-                <div className="mt-3">
-                  <label htmlFor="demo-role" className="sr-only">Choose a demo role</label>
-                  <select
-                    id="demo-role"
-                    value={demoAccounts.some((account) => account.email === email) ? email : ''}
-                    disabled={loading}
-                    onChange={(event) => {
-                      const account = demoAccounts.find((item) => item.email === event.target.value);
-                      if (account) chooseDemoAccount(account);
-                    }}
-                    className="h-11 w-full rounded-lg border border-[#CBB5DD] bg-white px-3 text-sm font-medium text-[#4D2F75] outline-none transition hover:border-[#9E78C2] focus:border-[#7650A8] focus:ring-2 focus:ring-[#7650A8]/20 disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    <option value="">Select a demo role…</option>
-                    {demoAccounts.map((account) => (
-                      <option key={account.email} value={account.email}>
-                        {account.role}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                {demoHint && <p className="mt-2 text-[11px] leading-4 text-[#7650A8]" role="status">{demoHint}</p>}
-              </section>
-            )}
-
             {/* Success banner */}
             {message && (
               <div
@@ -312,6 +266,14 @@ export function LoginScreen({ onLogin }: { onLogin: (user?: AppUser) => Promise<
 
             {/* Form */}
             <form onSubmit={handleSubmit} className="space-y-4">
+              {mode === 'login' && <div className="rounded-lg border border-[#E2DCEB] bg-[#F7F1FA] p-3">
+                <label htmlFor="demo-role" className="mb-1.5 block text-sm font-semibold text-[#463750]">Demo role</label>
+                <select id="demo-role" value={demoRole} onChange={e => { setDemoRole(e.target.value); setEmail(demoEmails[e.target.value] || ''); }} className="h-11 w-full rounded-lg border border-[#E2DCEB] bg-white px-3 text-sm text-[#30243D]">
+                  <option value="">Select a demo role...</option>
+                  {demoRoles.map(role => <option key={role} value={role}>{role}</option>)}
+                </select>
+                <p className="mt-1 text-xs text-[#786D83]">Select a role to fill its email, then enter your password.</p>
+              </div>}
 
               {/* Full name (signup only) */}
               {mode === 'signup' && (
@@ -377,7 +339,7 @@ export function LoginScreen({ onLogin }: { onLogin: (user?: AppUser) => Promise<
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="name@college.edu"
-                    autoComplete="email"
+                    autoComplete={mode === 'login' ? 'off' : 'email'}
                     required
                     disabled={loading}
                     className={inputBase}
@@ -400,7 +362,7 @@ export function LoginScreen({ onLogin }: { onLogin: (user?: AppUser) => Promise<
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Enter your password"
-                    autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                    autoComplete="new-password"
                     minLength={8}
                     required
                     disabled={loading}
@@ -468,8 +430,6 @@ export function LoginScreen({ onLogin }: { onLogin: (user?: AppUser) => Promise<
               </button>
             </div>
 
-            {/* Security note: the demo panel already explains demo sign-in. */}
-            {!(mode === 'login' && showDemoAccess) && (
               <div className="mt-5 border-t border-[#EAE3EF] pt-4 flex items-start gap-2.5">
                 <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#7650A8]" />
                 <p className="text-[11px] leading-5 text-[#92869D]">
@@ -478,7 +438,6 @@ export function LoginScreen({ onLogin }: { onLogin: (user?: AppUser) => Promise<
                   the Super Admin panel.
                 </p>
               </div>
-            )}
 
           </div>
         </main>

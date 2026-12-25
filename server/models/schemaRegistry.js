@@ -26,6 +26,22 @@ function fields({ text = [], number = [], flag = [], array = [], object = [], cu
 }
 
 export const collectionDefinitions = {
+  scholarships: {
+    fields: fields({ text: ['name','provider','source_url','source_key','fingerprint','application_url','deadline','description','status','created_by','reviewed_by','reviewed_at','review_remarks','published_at'], number: ['amount','income_max'], array: ['categories','courses','departments','years','documents'], object: ['history'] }),
+    indexes: [{ fields: { source_key: 1 }, options: { unique: true } }, { fields: { fingerprint: 1 }, options: { unique: true } }, { fields: { status: 1, deadline: 1 } }],
+  },
+  scholarship_registrations: {
+    fields: fields({ text: ['scholarship_id','scholarship_name','student_id','student_name','department_id','academic_year','status'], object: ['history'] }),
+    indexes: [{ fields: { scholarship_id: 1, student_id: 1 }, options: { unique: true } }, { fields: { department_id: 1, scholarship_id: 1 } }],
+  },
+  scholarship_announcements: {
+    fields: fields({ text: ['scholarship_id','department_id','sent_by','message'], array: ['student_ids'] }),
+    indexes: [{ fields: { scholarship_id: 1, department_id: 1 }, options: { unique: true } }],
+  },
+  scholarship_reports: {
+    fields: fields({ text: ['scholarship_id','department_id','submitted_by'], number: ['interested','registered','applied','completed'], object: ['history'] }),
+    indexes: [{ fields: { scholarship_id: 1, department_id: 1 }, options: { unique: true } }],
+  },
   mentor_meetings: {
     fields: fields({ text: ['mentor_id', 'mentor_name', 'department_id', 'academic_year', 'date', 'start_time', 'end_time', 'starts_at', 'ends_at', 'venue', 'agenda', 'status', 'reservation_token'], number: ['version'], array: ['student_ids'], object: ['attendees', 'responses', 'reschedule_requests', 'history', 'attendance'] }),
     indexes: [{ fields: { mentor_id: 1, starts_at: 1 } }, { fields: { student_ids: 1, starts_at: 1 } }, { fields: { status: 1, starts_at: 1 } }],

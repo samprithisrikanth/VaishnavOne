@@ -39,6 +39,7 @@ export type PageId =
   | 'substitutes'
   | 'salaries'
   | 'leaves'
+  | 'scholarships'
   | 'mentor-connect'
   | 'gate-pass'
   | 'events'
@@ -177,6 +178,7 @@ export const NAV_ITEMS: NavItem[] = [
   { id: 'substitutes', label: 'Staff Substitute Management', icon: UsersRound, roles: ['staff', 'hod'] },
   { id: 'salaries', label: 'Salary Details', icon: UsersRound, roles: ['staff', 'campus_admin', 'super_admin'] },
   { id: 'leaves', label: 'Leave Management', icon: CalendarDays, roles: ['staff', 'hod', 'campus_admin', 'super_admin'] },
+  { id: 'scholarships', label: 'Scholarships', icon: GraduationCap, roles: ['student', 'staff', 'hod', 'campus_admin', 'super_admin'] },
   { id: 'mentor-connect', label: 'MentorConnect', icon: UsersRound, roles: ['super_admin', 'campus_admin', 'hod', 'staff', 'student'] },
 
   // Gate Pass
@@ -260,6 +262,7 @@ export const PAGE_TITLES: Record<PageId, string> = {
   substitutes:        'Staff Substitute Management',
   salaries:           'Salary Details',
   leaves:             'Leave Management',
+  scholarships:       'Scholarship Management',
   'mentor-connect':   'MentorConnect',
   'gate-pass':        'Gate Pass Management',
   events:             'College Event Management',

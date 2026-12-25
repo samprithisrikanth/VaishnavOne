@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
 import User from '../models/User.js';
 
-const email = 'medical_caretaker@demo.vaishnavone.test';
+const email = 'caretaker.demo@sdnbvc.edu.in';
 
 async function main() {
   const password = process.env.APOLLO_CARETAKER_PASSWORD;

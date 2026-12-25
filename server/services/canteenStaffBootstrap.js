@@ -8,12 +8,12 @@ export async function ensureDemoCanteenStaff() {
   const password = process.env.DEMO_PASSWORD;
   if (!password) return false;
   if (password.length < 8) throw new Error('DEMO_PASSWORD must contain at least 8 characters.');
-  const email = 'canteen.staff@demo.vaishnavone.test';
+  const email = 'canteenstaff.demo@sdnbvc.edu.in';
   if (await User.exists({ email })) return false;
   const outlet = await modelFor('canteen_outlets').findOne({ slug: 'main-canteen', is_active: true }).lean();
   if (!outlet) throw new Error('Main Canteen is not initialized; cannot provision its billing account.');
   await User.create({
-    full_name: 'Canteen Billing Staff',
+    full_name: 'Canteen Staff',
     email,
     role: 'canteen_staff',
     canteen_outlet_id: outlet.slug,

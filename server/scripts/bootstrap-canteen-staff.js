@@ -4,8 +4,8 @@ import mongoose from 'mongoose';
 import User from '../models/User.js';
 import { modelFor } from '../models/Record.js';
 
-const email = 'canteen.staff@demo.vaishnavone.test';
-const name = 'Canteen Billing Staff';
+const email = 'canteenstaff.demo@sdnbvc.edu.in';
+const name = 'Canteen Staff';
 const outletSlug = process.env.CANTEEN_STAFF_OUTLET || 'main-canteen';
 
 async function main() {

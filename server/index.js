@@ -27,6 +27,7 @@ import meetingAnnouncementRoutes from './routes/meetingAnnouncements.js';
 import substituteRoutes from './routes/substitutes.js';
 import salaryRoutes from './routes/salaries.js';
 import leaveRoutes from './routes/leaves.js';
+import scholarshipRoutes from './routes/scholarships.js';
 import mentorConnectRoutes from './routes/mentorConnect.js';
 import { startLibraryReminderSchedule } from './services/libraryReminders.js';
 import { startMentorReminderSchedule } from './services/mentorMeetings.js';
@@ -69,6 +70,7 @@ app.use('/api/meeting-announcements', meetingAnnouncementRoutes);
 app.use('/api/substitutes', substituteRoutes);
 app.use('/api/salaries', salaryRoutes);
 app.use('/api/leaves', leaveRoutes);
+app.use('/api/scholarships', scholarshipRoutes);
 app.use('/api/mentor-connect', mentorConnectRoutes);
 app.post('/api/assistant/chat', async (req, res, next) => {
   try {

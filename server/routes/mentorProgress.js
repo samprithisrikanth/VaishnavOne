@@ -1,6 +1,9 @@
 import { Router } from 'express';
 import { Meetings } from '../services/mentorMeetings.js';
 import { modelFor } from '../models/Record.js';
+import { mentorPeople, meetingPeople } from '../services/mentorPeople.js';
+const Departments = modelFor('departments');
+const AcademicDepartments = modelFor('academic_departments');
 
 const router = Router();
 const Allocation = modelFor('mentor_allocations');
@@ -60,6 +63,36 @@ router.get('/', async (req, res) => {
     if (req.query.year) allocationFilter.academic_year = req.query.year;
     if (req.query.mentor) allocationFilter.mentor_id = req.query.mentor;
     const allocations = await Allocation.find(allocationFilter).lean();
+    let departmentAnalytics = [];
+    if (['campus_admin', 'super_admin'].includes(u.role)) {
+      const departments = new Map();
+      const group = id => {
+        const key = String(id || '');
+        if (!departments.has(key)) departments.set(key, { department_id: key, mentees: new Set(), mentors: new Set(), meetings: 0, present: 0, absent: 0, pending_followups: 0 });
+        return departments.get(key);
+      };
+      for (const a of allocations) { const d = group(a.department_id); d.mentees.add(a.student_id); d.mentors.add(a.mentor_id); }
+      for (const m of meetings) {
+        const d = group(m.department_id);
+        if (m.status !== 'cancelled') d.meetings++;
+        for (const a of m.attendance || []) {
+          if (a.status === 'Present') d.present++;
+          if (a.status === 'Absent') d.absent++;
+        }
+      }
+      const ids = [...departments.keys()].filter(Boolean);
+      const [primary, academic] = await Promise.all([
+        Departments.find({ _id: { $in: ids } }).select('name').lean(),
+        AcademicDepartments.find({ _id: { $in: ids } }).select('name').lean(),
+      ]);
+      const names = new Map([...academic, ...primary].map(d => [String(d._id), d.name]));
+      departmentAnalytics = [...departments.values()].map(d => ({
+        department_id: d.department_id, department_name: names.get(d.department_id) || d.department_id || 'Unassigned',
+        mentees: d.mentees.size, mentors: d.mentors.size, meetings: d.meetings,
+        attendance_percent: d.present + d.absent ? Math.round(100 * d.present / (d.present + d.absent)) : null,
+        pending_followups: 0,
+      }));
+    }
     const attendance = meetings.flatMap(m => (m.attendance || []).filter(a => u.role !== 'student' || a.student_id === u.id));
     const present = attendance.filter(a => a.status === 'Present').length;
     const absent = attendance.filter(a => a.status === 'Absent').length;
@@ -72,9 +105,14 @@ router.get('/', async (req, res) => {
     if (req.query.mentor) noteFilter.mentor_id = req.query.mentor;
     if (filter.date) noteFilter.follow_up_date = filter.date;
     const followups = await Notes.find(noteFilter).select('_id meeting_id mentor_id student_id department_id academic_year follow_up_date follow_up_status').sort({ follow_up_date: 1 }).lean();
+    for (const d of departmentAnalytics) d.pending_followups = followups.filter(f => String(f.department_id || '') === d.department_id).length;
+    if (req.query.summary === '1' && ['campus_admin', 'super_admin'].includes(u.role)) {
+      return res.json({ data: { department_analytics: departmentAnalytics } });
+    }
     const followupStudents = await Allocation.find({ student_id: { $in: [...new Set(followups.map(x => x.student_id))] } }).select('student_id student_name').lean();
     const studentNames = new Map(followupStudents.map(x => [x.student_id, x.student_name]));
-    const safeMeetings = meetings.map(m => ({
+    const people = await mentorPeople(meetings.flatMap(m => [m.mentor_id, ...(m.student_ids || [])]));
+    const safeMeetings = meetings.map(row => meetingPeople(row, people)).map(m => ({
       id: String(m._id), mentor_id: m.mentor_id, mentor_name: m.mentor_name, department_id: m.department_id,
       academic_year: m.academic_year, date: m.date, start_time: m.start_time, end_time: m.end_time, status: m.status,
       attendees: (m.attendees || []).filter(a => u.role !== 'student' || a.student_id === u.id),
@@ -92,6 +130,7 @@ router.get('/', async (req, res) => {
     const audits = u.role === 'super_admin' ? await Audit.find(auditFilter).sort({ date: -1 }).limit(200).lean() : [];
     res.json({ data: {
       stats: { mentees: new Set(allocations.map(a => a.student_id)).size, mentors: new Set(allocations.map(a => a.mentor_id)).size, meetings: meetings.filter(m => m.status !== 'cancelled').length, attendance_percent: present + absent ? Math.round(100 * present / (present + absent)) : null, pending_followups: u.role === 'student' ? 0 : followups.length },
+      department_analytics: departmentAnalytics,
       meetings: safeMeetings, followups: u.role === 'student' ? [] : followups.map(x => ({ ...clean(x), student_name: studentNames.get(x.student_id) || x.student_id })), audits: audits.map(clean),
     } });
   } catch (e) { handle(res, e); }

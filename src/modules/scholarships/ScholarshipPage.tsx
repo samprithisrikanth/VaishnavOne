@@ -3,6 +3,7 @@ import { Award, BarChart3, BookOpen, Check, ExternalLink, Link, RefreshCw, Spark
 import type { Role } from '@/types';
 import { api } from '@/lib/api';
 import { toast } from '@/lib/toast';
+import { ReportChart } from '@/components/ui/ReportChart';
 
 type Opportunity = { id: string; name: string; provider: string; source_url: string; application_url: string; deadline: string; description: string; status: string; categories: string[]; courses: string[]; departments: string[]; years: string[]; documents: string[]; amount: number | null; income_max: number | null; can_edit?: boolean; needs_super_review?: boolean; review_remarks?: string; history: { action: string; at: string }[] };
 type Registration = { id: string; scholarship_id: string; scholarship_name?: string; student_id: string; student_name: string; department_id: string; academic_year: string; status: string; history: { status: string; at: string }[] };
@@ -147,6 +148,7 @@ export function ScholarshipPage({ role }: { role: Role }) {
     </section>}
     {tab === 'participation' && <section className="space-y-4"><h2 className="flex items-center gap-2 text-lg font-semibold text-violet-950"><BarChart3 size={19}/>{role === 'student' ? 'My scholarship history' : 'Participation and reports'}</h2>
       {role === 'student' ? registrations.length ? registrations.map(r => <article key={r.id} className="space-y-2 rounded-xl border border-violet-200 bg-white p-4"><h3 className="font-semibold">{data?.awards.find(a => a.id === r.scholarship_id)?.name || r.scholarship_name || 'Scholarship'}</h3><p className="text-sm">{labels[r.status]}</p>{r.history.map((h,i) => <p key={i} className="text-xs text-slate-600">{labels[h.status]} · {new Date(h.at).toLocaleString()}</p>)}{data?.awards.some(a => a.id === r.scholarship_id) && <button className={secondary} onClick={() => open(r.scholarship_id)}>View details</button>}</article>) : <p className="text-sm text-slate-600">No scholarship registrations yet.</p> : <>
+        <ReportChart title="Scholarship participation" description="Stages are cumulative. Later stages also count toward earlier stages." rows={[{ label: 'Interested', value: totals.interested }, { label: 'Registered', value: totals.registered }, { label: 'Officially applied', value: totals.applied }, { label: 'Completed', value: totals.completed }]}/>
         <p className="text-sm text-slate-600">Across scholarships · {totals.interested} interested · {totals.registered} registered · {totals.applied} officially applied · {totals.completed} completed</p>
         {(data?.awards || []).filter(a => a.status === 'published').sort((a,b) => (a.deadline || '9999').localeCompare(b.deadline || '9999')).map(a => {
           const rows = registrations.filter(r => r.scholarship_id === a.id);

@@ -1,3 +1,4 @@
+import { ReportChart } from '@/components/ui/ReportChart';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
@@ -612,6 +613,7 @@ export function LatecomerPage({ userId, role }: LatecomerPageProps) {
               <button disabled={notifyingHods} onClick={async () => { setNotifyingHods(true); const start = new Date(); start.setHours(0, 0, 0, 0); if (reportPeriod === 'week') start.setDate(start.getDate() - ((start.getDay() + 6) % 7)); else start.setDate(1); try { const { data, error } = await api.functions.invoke('notify-latecomer-hods', { body: { threshold, from: start.toISOString(), to: new Date().toISOString() } }); if (error) throw new Error(error.message || 'Unable to notify HODs.'); if (!data?.notificationsSent && data?.alreadyNotified) { toast('HODs have already been notified for the qualifying students in this period.', 'success'); return; } if (!data?.notificationsSent) { toast(data?.warning || 'No HOD notifications were sent for students crossing this threshold in the selected period.', 'error'); return; } toast(`Sent ${data.notificationsSent} HOD notification${data.notificationsSent === 1 ? '' : 's'} for ${data.studentsCrossingThreshold} student${data.studentsCrossingThreshold === 1 ? '' : 's'}.`, 'success'); } catch (error) { toast(error instanceof Error ? error.message : 'Unable to notify HODs.', 'error'); } finally { setNotifyingHods(false); } }} className="rounded-lg border border-violet-300 bg-white px-4 py-2 text-sm font-semibold text-violet-800 disabled:cursor-not-allowed disabled:opacity-60">{notifyingHods ? 'Notifying…' : 'Notify HODs'}</button>
             </div>
           </div>
+          <ReportChart title="Daily late arrivals by department" rows={Array.from(new Set(records.map(r => r.department_id).filter(Boolean))).map(id => ({ label: id || 'Unassigned', value: records.filter(r => r.department_id === id).length }))}/>
           <div className="grid gap-3 sm:grid-cols-3"><StatCard label="Daily late-arrival records" value={records.length} icon={Clock} color="slate"/><StatCard label={`Students at threshold (${reportPeriod})`} value={repeatStudents.length} icon={Users} color="amber"/><StatCard label="Departments represented" value={new Set(records.map(r => r.department_id).filter(Boolean)).size} icon={CheckCircle2} color="green"/></div>
         </section>
       )}
@@ -1157,4 +1159,3 @@ export function LatecomerPage({ userId, role }: LatecomerPageProps) {
     </div>
   );
 }
-

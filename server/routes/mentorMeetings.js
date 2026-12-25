@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { randomUUID } from 'node:crypto';
 import { Meetings, meetingTimes, reserveMeeting, releaseMeeting, sendMeetingNotice, meetingMessage } from '../services/mentorMeetings.js';
 import { modelFor } from '../models/Record.js';
+import { mentorPeople, meetingPeople } from '../services/mentorPeople.js';
 
 const router = Router();
 const Allocation = modelFor('mentor_allocations');
@@ -34,8 +35,13 @@ router.get('/', async (req, res) => {
     if (u.role === 'hod' && !department(u)) fail('Department required.', 403);
     const filter = u.role === 'staff' ? { mentor_id: u.id } : u.role === 'student' ? { student_ids: u.id } : u.role === 'hod' ? { department_id: department(u) } : {};
     const rows = await Meetings.find(filter).sort({ starts_at: -1 }).lean();
+    const mentees = u.role === 'staff' ? await Allocation.find({ mentor_id: u.id }).lean() : [];
+    const people = await mentorPeople([
+      ...rows.flatMap(m => [m.mentor_id, ...(m.student_ids || [])]),
+      ...mentees.map(a => a.student_id),
+    ]);
     const meetings = rows.map(m => {
-      const item = clean(m);
+      const item = clean(meetingPeople(m, people));
       if (u.role === 'student') {
         item.student_ids = [u.id];
         item.attendees = (item.attendees || []).filter(r => r.student_id === u.id);
@@ -46,8 +52,11 @@ router.get('/', async (req, res) => {
       }
       return item;
     });
-    const mentees = u.role === 'staff' ? await Allocation.find({ mentor_id: u.id }).lean() : [];
-    res.json({ data: { meetings, mentees: mentees.map(clean) } });
+    res.json({ data: { meetings, mentees: mentees.map(a => clean({
+      ...a,
+      student_name: people.get(String(a.student_id))?.full_name || a.student_name || '',
+      academic_year: a.academic_year || people.get(String(a.student_id))?.academic_year || '',
+    })) } });
   } catch (e) { handle(res, e); }
 });
 router.post('/', async (req, res) => {

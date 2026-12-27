@@ -40,6 +40,7 @@ import { SalaryPage } from '@/modules/salaries/SalaryPage';
 import { LeavePage } from '@/modules/leaves/LeavePage';
 import { MentorConnectPage } from '@/modules/mentor-connect/MentorConnectPage';
 import { ScholarshipPage } from '@/modules/scholarships/ScholarshipPage';
+import { AnonymousFeedbackPage } from '@/modules/complaints/AnonymousFeedbackPage';
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
@@ -234,6 +235,10 @@ export default function App() {
                 onUpdateComplaint={updateComplaint}
                 view="complaints"
               />
+            )}
+
+            {page === 'anonymous-feedback' && role && ['campus_admin', 'super_admin', 'hod'].includes(role) && (
+              <AnonymousFeedbackPage />
             )}
 
             {/* ── Student: my complaints ───────────────────────────────── */}

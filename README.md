@@ -305,5 +305,7 @@ For a clean operational database, use `npm run bootstrap:admin` and create campu
 - **Gate passes:** Student submits with a reason, destination, departure and expected-return timestamps → own-department HOD or Campus Admin reviews → approved request can issue a short-lived QR → Security verifies movement → campus exit and return are tracked separately.
 - **Hall bookings:** User submits a request with date/time and participant count → server checks hall capacity and overlapping requests/events → HOD/Campus Admin approves or rejects → requester is notified. The approval endpoint rechecks conflicts before confirming.
 - **Latecomers:** Security records the student's arrival and ID-card handover state → the record is scoped to the student's department → authorized staff/HODs can acknowledge returned cards, and recurring weekly arrivals appear for HOD follow-up and campus monitoring.
+- **Canteen orders:** Student selects available items and pays by cash or UPI directly at the counter → canteen staff accepts the pre-order → staff records cash or verifies the student's UPI reference → staff marks the paid order ready → student collects it and confirms receipt. No payment gateway is used; the student receives the unique pickup token when placing the order.
+- **Anonymous feedback:** Students submit feedback without account identifiers → Campus Admin, Super Admin, and HOD review submissions in the Anonymous Feedback page.
 
 A user account that needs department-level routing must have an active `department_id`. Set this when Super Admin creates the account.

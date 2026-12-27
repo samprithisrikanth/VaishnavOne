@@ -294,7 +294,7 @@ export const collectionDefinitions = {
     indexes: [{ fields: { status: 1, created_at: -1 } }, { fields: { outlet_id: 1, status: 1, created_at: -1 } }],
   },
   canteen_orders: {
-    fields: fields({ text: ['order_number', 'outlet_id', 'outlet_name', 'customer_group', 'student_id', 'student_name', 'student_email', 'payment_method', 'payment_status', 'order_status', 'pickup_code', 'confirmed_at', 'staff_approved_at', 'staff_approved_by', 'staff_rejected_at', 'staff_rejected_by', 'rejection_reason', 'ready_at', 'ready_by', 'completed_at', 'completed_by', 'collected_at', 'collected_by', 'student_received_at', 'student_received_by', 'upi_transaction_id'], number: ['total_amount'], object: ['items'] }),
+    fields: fields({ text: ['order_number', 'outlet_id', 'outlet_name', 'customer_group', 'student_id', 'student_name', 'student_email', 'payment_method', 'payment_status', 'order_status', 'pickup_code', 'confirmed_at', 'staff_approved_at', 'staff_approved_by', 'staff_rejected_at', 'staff_rejected_by', 'rejection_reason', 'cash_received_at', 'cash_received_by', 'ready_at', 'ready_by', 'completed_at', 'completed_by', 'collected_at', 'collected_by', 'student_received_at', 'student_received_by', 'upi_transaction_id'], number: ['total_amount'], object: ['items'] }),
     indexes: [{ fields: { order_number: 1 }, options: { unique: true } }, { fields: { outlet_id: 1, order_status: 1, created_at: -1 } }, { fields: { student_id: 1, created_at: -1 } }, { fields: { pickup_code: 1 }, options: { unique: true } }],
   },
   canteen_payments: {

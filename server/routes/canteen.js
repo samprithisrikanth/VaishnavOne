@@ -348,7 +348,7 @@ router.get('/orders/mine', allow('student', 'staff', 'hod'), asyncRoute(async (r
   const outletIds = [...new Set(orders.map((order) => order.outlet_id))];
   const outlets = await modelFor('canteen_outlets').find({ _id: { $in: outletIds } }).select('name').lean();
   const outletNames = new Map(outlets.map((outlet) => [String(outlet._id), outlet.name]));
-  res.json({ data: orders.map((order) => ({ ...clean(order), outlet_name: order.outlet_name || outletNames.get(String(order.outlet_id)) || 'Campus outlet', pickup_code: ['approved', 'ready_for_collection', 'completed', 'confirmed', 'ready', 'collected'].includes(order.order_status) ? order.pickup_code : '' })) });
+  res.json({ data: orders.map((order) => ({ ...clean(order), outlet_name: order.outlet_name || outletNames.get(String(order.outlet_id)) || 'Campus outlet' })) });
 }));
 
 router.delete('/orders/:orderId', allow('student'), asyncRoute(async (req, res) => {
@@ -384,7 +384,6 @@ router.patch('/orders/:orderId/approval', allow('canteen_staff', 'canteen_manage
   if (!await orderBelongsToStaffOutlet(req, order)) return res.status(403).json({ error: 'You can only manage orders for your assigned outlet.' });
   const reviewableStatuses = ['new_order', 'pending_approval', 'pending_payment'];
   if (!reviewableStatuses.includes(order.order_status)) return res.status(409).json({ error: 'Only new orders can be approved or rejected.' });
-  if (decision === 'approved' && order.payment_method === 'upi' && order.payment_status !== 'confirmed') return res.status(409).json({ error: 'Verify the UPI payment before approving this order.' });
   const now = new Date().toISOString();
   const reason = text(req.body?.reason, 400);
   const updated = await modelFor('canteen_orders').findOneAndUpdate(
@@ -402,12 +401,30 @@ router.patch('/orders/:orderId/approval', allow('canteen_staff', 'canteen_manage
   res.json({ data: clean(updated) });
 }));
 
+router.patch('/orders/:orderId/cash-payment', allow('canteen_staff', 'canteen_manager', 'campus_admin', 'super_admin'), asyncRoute(async (req, res) => {
+  const order = await modelFor('canteen_orders').findById(req.params.orderId);
+  if (!order || order.payment_method !== 'cash') return res.status(404).json({ error: 'Cash order not found.' });
+  if (!await orderBelongsToStaffOutlet(req, order)) return res.status(403).json({ error: 'You can only manage orders for your assigned outlet.' });
+  if (!['approved', 'confirmed'].includes(order.order_status)) return res.status(409).json({ error: 'Accept the order before recording counter payment.' });
+  if (order.payment_status !== 'awaiting_cash') return res.status(409).json({ error: 'Cash payment is not awaiting confirmation.' });
+  const now = new Date().toISOString();
+  const updated = await modelFor('canteen_orders').findOneAndUpdate(
+    { _id: order._id, order_status: order.order_status, payment_status: 'awaiting_cash' },
+    { $set: { payment_status: 'confirmed', cash_received_at: now, cash_received_by: req.user.id, updated_at: now } },
+    { new: true },
+  );
+  if (!updated) return res.status(409).json({ error: 'This payment changed just now. Refresh before continuing.' });
+  await modelFor('canteen_payments').updateOne({ order_id: String(order._id), status: 'awaiting_cash' }, { $set: { status: 'confirmed', verified_by: req.user.id, verified_at: now, updated_at: now } });
+  await audit(req, 'cash_payment_confirmed', order._id, `Recorded cash payment for ${order.order_number}`, order.outlet_id);
+  res.json({ data: clean(updated) });
+}));
+
 router.patch('/orders/:orderId/ready', allow('canteen_staff', 'canteen_manager', 'campus_admin', 'super_admin'), asyncRoute(async (req, res) => {
   const order = await modelFor('canteen_orders').findById(req.params.orderId);
   if (!order) return res.status(404).json({ error: 'Order not found.' });
   if (!await orderBelongsToStaffOutlet(req, order)) return res.status(403).json({ error: 'You can only manage orders for your assigned outlet.' });
   if (!['approved', 'confirmed'].includes(order.order_status)) return res.status(409).json({ error: 'Only approved orders can be marked ready.' });
-  if (order.payment_method === 'upi' && order.payment_status !== 'confirmed') return res.status(409).json({ error: 'Verify UPI payment before marking the order ready.' });
+  if (order.payment_status !== 'confirmed') return res.status(409).json({ error: 'Record payment at the counter before marking the order ready.' });
   const now = new Date().toISOString();
   const updated = await modelFor('canteen_orders').findOneAndUpdate(
     { _id: order._id, order_status: order.order_status, payment_status: order.payment_status },
@@ -425,13 +442,13 @@ router.post('/orders/:orderId/received', allow('student', 'staff', 'hod'), async
   if (!order) return res.status(404).json({ error: 'Order not found.' });
   if (order.order_status !== 'ready_for_collection' && order.order_status !== 'ready') return res.status(409).json({ error: 'You can mark food received after canteen staff marks the order ready for collection.' });
   if (order.payment_method === 'upi' && order.payment_status !== 'confirmed') return res.status(409).json({ error: 'UPI payment must be verified before confirming receipt.' });
-  if (order.payment_method === 'cash' && order.payment_status !== 'awaiting_cash') return res.status(409).json({ error: 'This cash order is no longer awaiting payment.' });
+  if (order.payment_method === 'cash' && !['awaiting_cash', 'confirmed'].includes(order.payment_status)) return res.status(409).json({ error: 'This cash order is no longer awaiting payment.' });
   const now = new Date().toISOString();
   const set = { order_status: 'completed', completed_at: now, completed_by: req.user.id, collected_at: now, collected_by: req.user.id, student_received_at: now, student_received_by: req.user.id, updated_at: now };
-  if (order.payment_method === 'cash') set.payment_status = 'confirmed';
+  if (order.payment_method === 'cash' && order.payment_status === 'awaiting_cash') set.payment_status = 'confirmed';
   const updated = await OrderModel.findOneAndUpdate({ _id: order._id, student_id: req.user.id, order_status: order.order_status, payment_status: order.payment_status }, { $set: set }, { new: true });
   if (!updated) return res.status(409).json({ error: 'Receipt was already recorded. Refresh your order history.' });
-  if (order.payment_method === 'cash') await modelFor('canteen_payments').updateOne({ order_id: String(order._id), status: 'awaiting_cash' }, { $set: { status: 'confirmed', verified_by: req.user.id, verified_at: now, updated_at: now } });
+  if (order.payment_method === 'cash' && order.payment_status === 'awaiting_cash') await modelFor('canteen_payments').updateOne({ order_id: String(order._id), status: 'awaiting_cash' }, { $set: { status: 'confirmed', verified_by: req.user.id, verified_at: now, updated_at: now } });
   await audit(req, 'order_received', order._id, `Student confirmed receipt of ${order.order_number}`, order.outlet_id);
   res.json({ data: clean(updated), message: 'Food receipt saved to your order history.' });
 }));
@@ -441,6 +458,7 @@ router.post('/orders/:orderId/upi-verification', allow('student', 'staff', 'hod'
   if (!reference) return res.status(400).json({ error: 'Enter the UPI transaction reference.' });
   const order = await modelFor('canteen_orders').findOne({ _id: req.params.orderId, student_id: req.user.id, payment_method: 'upi' });
   if (!order) return res.status(404).json({ error: 'UPI order not found.' });
+  if (!['approved', 'confirmed'].includes(order.order_status)) return res.status(409).json({ error: 'Wait for canteen staff to accept the order before paying at the counter.' });
   if (order.payment_status !== 'pending_verification') return res.status(409).json({ error: 'This payment is already under review or completed.' });
   order.payment_status = 'verification_pending'; order.upi_transaction_id = reference; order.updated_at = new Date().toISOString(); await order.save();
   await modelFor('canteen_payments').updateOne({ order_id: String(order._id) }, { $set: { status: 'verification_pending', upi_transaction_id: reference, updated_at: order.updated_at } });

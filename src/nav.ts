@@ -16,6 +16,7 @@ import {
   GraduationCap,
   Library,
   Utensils,
+  MessageCircle,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -25,6 +26,7 @@ export type PageId =
   | 'user-management'
   | 'campus-admin'
   | 'admin-complaints'
+  | 'anonymous-feedback'
   | 'student'
   | 'student-profile'
   | 'official-information'
@@ -84,6 +86,12 @@ export const NAV_ITEMS: NavItem[] = [
     label: 'Complaint Management',
     icon: Wrench,
     roles: ['campus_admin', 'super_admin'],
+  },
+  {
+    id: 'anonymous-feedback',
+    label: 'Anonymous Feedback',
+    icon: MessageCircle,
+    roles: ['campus_admin', 'super_admin', 'hod'],
   },
 
   // Student navigation entries are ordered in the sidebar separately.

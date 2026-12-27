@@ -11,6 +11,8 @@ const userSchema = new mongoose.Schema({
   designation: { type: String, default: null, trim: true },
   notification_preferences: { type: mongoose.Schema.Types.Mixed, default: () => ({ in_app_enabled: true }) },
   password_hash: { type: String, required: true, select: false },
+  password_reset_token_hash: { type: String, select: false },
+  password_reset_expires_at: { type: Date, select: false },
   role: { type: String, enum: ['super_admin','campus_admin','hod','staff','student','security','maintenance','event_coordinator','apollo_caretaker','librarian','canteen_staff'], required: true },
   canteen_outlet_id: { type: String, default: null, trim: true },
   register_number: { type: String, default: null, trim: true },
@@ -26,5 +28,6 @@ const userSchema = new mongoose.Schema({
 }, { timestamps: false, collection: 'users', versionKey: false, strict: 'throw' });
 
 userSchema.index({ role: 1, department_id: 1, is_active: 1 });
+userSchema.index({ password_reset_token_hash: 1 }, { sparse: true });
 
 export default mongoose.models.User || mongoose.model('User', userSchema);

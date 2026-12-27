@@ -40,12 +40,12 @@ import { SalaryPage } from '@/modules/salaries/SalaryPage';
 import { LeavePage } from '@/modules/leaves/LeavePage';
 import { MentorConnectPage } from '@/modules/mentor-connect/MentorConnectPage';
 import { ScholarshipPage } from '@/modules/scholarships/ScholarshipPage';
-import { AnonymousFeedbackPage } from '@/modules/complaints/AnonymousFeedbackPage';
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState<PageId>('my-profile');
+  const [passwordResetToken, setPasswordResetToken] = useState(() => new URLSearchParams(window.location.search).get('resetToken') || '');
   const [complaints, setComplaints] = useState<Complaint[]>([]);
   const [mobileNav, setMobileNav] = useState(false);
   const authRevision = useRef(0);
@@ -178,6 +178,27 @@ export default function App() {
     );
   };
 
+  if (passwordResetToken) {
+    return <LoginScreen
+      onLogin={login}
+      resetToken={passwordResetToken}
+      onResetComplete={() => {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('resetToken');
+        window.history.replaceState({}, '', url.toString());
+        setPasswordResetToken('');
+        setUser(null);
+        void logout();
+      }}
+      onResetCancel={() => {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('resetToken');
+        window.history.replaceState({}, '', url.toString());
+        setPasswordResetToken('');
+      }}
+    />;
+  }
+
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#F3F0F7]">
@@ -235,10 +256,6 @@ export default function App() {
                 onUpdateComplaint={updateComplaint}
                 view="complaints"
               />
-            )}
-
-            {page === 'anonymous-feedback' && role && ['campus_admin', 'super_admin', 'hod'].includes(role) && (
-              <AnonymousFeedbackPage />
             )}
 
             {/* ── Student: my complaints ───────────────────────────────── */}

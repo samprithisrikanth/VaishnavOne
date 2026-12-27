@@ -36,6 +36,7 @@ import {
 import { BarChart, HorizontalBars } from '@/components/ui/Charts';
 import { Modal } from '@/components/ui/Modal';
 import { ComplaintDetailModal } from '@/components/ui/ComplaintDetailModal';
+import { AnonymousFeedbackPage } from '@/modules/complaints/AnonymousFeedbackPage';
 
 import {
   getAcademicProgrammes,
@@ -117,7 +118,7 @@ export function AdminDashboard({
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
   const [catFilter, setCatFilter] = useState('All');
-  const [dashboardSection, setDashboardSection] = useState<'overview' | 'breakdown' | 'intelligence' | 'complaints'>('overview');
+  const [dashboardSection, setDashboardSection] = useState<'overview' | 'breakdown' | 'intelligence' | 'complaints' | 'feedback'>('overview');
 
   const [departments, setDepartments] = useState<AdminDepartment[]>([]);
   const [staff, setStaff] = useState<AdminStaff[]>([]);
@@ -1239,9 +1240,11 @@ async function handleCreateEventAccount(event: React.FormEvent<HTMLFormElement>)
           { id: 'breakdown', label: 'Category & departments' },
           { id: 'intelligence', label: 'Campus intelligence' },
           { id: 'complaints', label: 'Manage complaints' },
+          { id: 'feedback', label: 'Feedback & suggestions' },
         ]} />
       </div>
-      {optionsError && (
+      {dashboardSection === 'feedback' && <AnonymousFeedbackPage />}
+      {dashboardSection === 'complaints' && optionsError && (
         <div className="mb-5 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
           Unable to load assignment options: {optionsError}
         </div>

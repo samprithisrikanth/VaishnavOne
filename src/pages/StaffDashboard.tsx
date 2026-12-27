@@ -21,6 +21,8 @@ import { Modal } from '@/components/ui/Modal';
 import { ComplaintDetailModal } from '@/components/ui/ComplaintDetailModal';
 import { getAdminAssignmentOptions, assignComplaintToStaff, type AdminStaff } from '@/lib/admin';
 import { toast } from '@/lib/toast';
+import { SectionSelector } from '@/components/ui/SectionSelector';
+import { AnonymousFeedbackPage } from '@/modules/complaints/AnonymousFeedbackPage';
 
 const NEXT_STATUS: Partial<Record<ComplaintStatus, ComplaintStatus>> = {
   Assigned: 'In Progress',
@@ -40,6 +42,7 @@ export function StaffDashboard({
   const [selected, setSelected] = useState<Complaint | null>(null);
   const [updateTarget, setUpdateTarget] = useState<Complaint | null>(null);
   const [query, setQuery] = useState('');
+  const [hodSection, setHodSection] = useState<'complaints' | 'feedback'>('complaints');
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -209,6 +212,15 @@ export function StaffDashboard({
         </div>
       )}
 
+      {isHod && <div className="mb-6">
+        <SectionSelector value={hodSection} onChange={setHodSection} options={[
+          { id: 'complaints', label: 'Department complaints' },
+          { id: 'feedback', label: 'Feedback & suggestions' },
+        ]} />
+      </div>}
+
+      {isHod && hodSection === 'feedback' && <AnonymousFeedbackPage />}
+      {(!isHod || hodSection === 'complaints') && <>
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         <StatCard
           label={isHod ? "Department Complaints" : "Assigned to Me"}
@@ -365,6 +377,7 @@ export function StaffDashboard({
         }}
         onUpdate={handleUpdate}
       />
+      </>}
     </div>
   );
 }

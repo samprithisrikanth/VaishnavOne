@@ -186,7 +186,28 @@ The API retains string IDs so existing exported Supabase UUIDs can be retained w
 
 ## Existing Supabase data migration
 
-Existing live Supabase records and password credentials have not been copied. Export and migrate any records you need from the old Supabase project before retiring it. User passwords cannot be recovered from ordinary profile rows; provision users from Super Admin or let students register with a department. Do not copy the old Supabase service-role key into this project.
+Existing live Supabase records and password credentials have not been copied. Export and migrate any records you need from the old Supabase project before retiring it. User passwords cannot be recovered from ordinary profile rows; provision accounts through Super Admin. Student self-registration is disabled. Do not copy the old Supabase service-role key into this project.
+
+## Password recovery and account provisioning
+
+The login screen provides a **Forgot password?** flow. Reset links are one-time use and expire after 30 minutes. Student self-registration is disabled in both the login screen and API; Campus Admin and Super Admin provision student accounts.
+
+Configure the server-side SMTP settings in `server/.env` (or the API service's production environment):
+
+```env
+CLIENT_ORIGIN=https://your-college-frontend.example
+APP_URL=https://your-college-frontend.example
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_SECURE=false
+SMTP_USER=your-college-email@example.edu
+SMTP_PASS=
+SMTP_FROM=VaishnavOne <your-college-email@example.edu>
+CAMPUS_EMAIL_DOMAIN=example.edu
+```
+
+For Gmail, enable 2-Step Verification and enter the generated app password in `SMTP_PASS`; do not use or commit your regular mailbox password. Set `CAMPUS_EMAIL_DOMAIN` to the exact allowed registered-account email domain (without `@`), or leave it blank to allow resets for accounts on any domain. Keep SMTP credentials only in `server/.env` or the API host's secret environment variables. After configuring them, restart/redeploy the API. The password-reset request response does not disclose whether an email is registered.
+Password-reset links use the first configured `CLIENT_ORIGIN` (then `APP_URL` as a fallback). In production, localhost URLs are ignored; configure at least one deployed frontend URL in either setting.
 
 ## AI configuration
 
@@ -306,6 +327,6 @@ For a clean operational database, use `npm run bootstrap:admin` and create campu
 - **Hall bookings:** User submits a request with date/time and participant count → server checks hall capacity and overlapping requests/events → HOD/Campus Admin approves or rejects → requester is notified. The approval endpoint rechecks conflicts before confirming.
 - **Latecomers:** Security records the student's arrival and ID-card handover state → the record is scoped to the student's department → authorized staff/HODs can acknowledge returned cards, and recurring weekly arrivals appear for HOD follow-up and campus monitoring.
 - **Canteen orders:** Student selects available items and pays by cash or UPI directly at the counter → canteen staff accepts the pre-order → staff records cash or verifies the student's UPI reference → staff marks the paid order ready → student collects it and confirms receipt. No payment gateway is used; the student receives the unique pickup token when placing the order.
-- **Anonymous feedback:** Students submit feedback without account identifiers → Campus Admin, Super Admin, and HOD review submissions in the Anonymous Feedback page.
+- **Anonymous feedback and student suggestions:** Students submit anonymous feedback or suggestions → Campus Admin and Super Admin review them under Complaint Management → Feedback & suggestions; HODs review them under Department Complaints → Feedback & suggestions, scoped to their department for suggestions.
 
 A user account that needs department-level routing must have an active `department_id`. Set this when Super Admin creates the account.

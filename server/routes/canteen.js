@@ -372,7 +372,12 @@ router.get('/orders', allow('canteen_manager', 'canteen_staff', 'campus_admin', 
   const outlet = await modelFor('canteen_outlets').findOne({ $or: [{ _id: outletId }, { slug: outletId }] }).lean();
   if (!outlet) return res.status(404).json({ error: 'Canteen outlet not found.' });
   if (!assignedOutlet(req, outlet)) return res.status(403).json({ error: 'You can only access orders for your assigned outlet.' });
-  const orders = await modelFor('canteen_orders').find({ outlet_id: String(outlet._id) }).sort({ created_at: 1 }).limit(250).lean();
+  const reviewableStatuses = ['new_order', 'pending_approval', 'pending_payment'];
+  const [pendingOrders, recentOrders] = await Promise.all([
+    modelFor('canteen_orders').find({ outlet_id: String(outlet._id), order_status: { $in: reviewableStatuses } }).sort({ created_at: -1 }).limit(250).lean(),
+    modelFor('canteen_orders').find({ outlet_id: String(outlet._id), order_status: { $nin: reviewableStatuses } }).sort({ created_at: -1 }).limit(250).lean(),
+  ]);
+  const orders = [...pendingOrders, ...recentOrders];
   res.json({ data: orders.map((order) => ({ ...clean(order), outlet_name: outlet.name })) });
 }));
 

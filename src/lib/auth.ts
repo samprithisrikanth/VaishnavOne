@@ -27,33 +27,6 @@ function appUserFromAuth(user: { id: string; email: string; full_name: string; r
   };
 }
 
-export async function signUp(
-  name: string,
-  email: string,
-  password: string,
-  departmentId?: string,
-  profile?: { registerNumber?: string; academicYear?: string; academicProgram?: string; section?: string }
-) {
-  const { data, error } = await api.auth.signUp({
-    email: email.trim().toLowerCase(),
-    password,
-    options: {
-      data: {
-        full_name: name,
-        department_id: departmentId,
-        register_number: profile?.registerNumber,
-        academic_year: profile?.academicYear,
-        academic_program: profile?.academicProgram,
-        section: profile?.section,
-      },
-    },
-  });
-
-  if (error) throw error;
-
-  return { ...data, user: appUserFromAuth(data.user) };
-}
-
 export async function signIn(email: string, password: string) {
   const { data, error } = await api.auth.signInWithPassword({
     email: email.trim().toLowerCase(),

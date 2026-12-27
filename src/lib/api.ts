@@ -66,8 +66,9 @@ class Query {
 }
 
 const auth = {
-  async signUp({email,password,options}:any){try{const r=await request('/auth/signup',{method:'POST',body:JSON.stringify({email,password,name:options?.data?.full_name,department_id:options?.data?.department_id,register_number:options?.data?.register_number,academic_year:options?.data?.academic_year,section:options?.data?.section})});saveSession(r.session);notify('SIGNED_IN',r.session);return {data:{user:r.user,session:r.session},error:null};}catch(e){return errorResult(e);}},
   async signInWithPassword({email,password}:any){try{const r=await request('/auth/login',{method:'POST',body:JSON.stringify({email,password})});saveSession(r.session);localStorage.setItem(USER_KEY,JSON.stringify(r.user));notify('SIGNED_IN',r.session);return {data:{user:r.user,session:r.session},error:null};}catch(e){return errorResult(e);}},
+  async requestPasswordReset(email:string){try{return {data:await request('/auth/forgot-password',{method:'POST',body:JSON.stringify({email})}),error:null};}catch(e){return errorResult(e);}},
+  async resetPassword(token:string,password:string){try{return {data:await request('/auth/reset-password',{method:'POST',body:JSON.stringify({token,password})}),error:null};}catch(e){return errorResult(e);}},
   async getDepartments(){try{return await request('/auth/departments');}catch(e){throw e;}},
   async updateMyProfile(body:any){try{return {data:await request('/auth/me/profile',{method:'PATCH',body:JSON.stringify(body)}),error:null};}catch(e){return errorResult(e);}},
   async changeMyPassword(body:any){try{return {data:await request('/auth/me/password',{method:'PATCH',body:JSON.stringify(body)}),error:null};}catch(e){return errorResult(e);}},

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { api } from '@/lib/api';
 import {
   ArrowRight,
@@ -7,7 +7,6 @@ import {
   Loader2,
   Mail,
   Lock,
-  User,
   ShieldCheck,
   Building2,
   Workflow,
@@ -15,11 +14,10 @@ import {
   CheckCircle2,
   Flower2,
 } from 'lucide-react';
-import { signIn, signUp } from '@/lib/auth';
+import { signIn } from '@/lib/auth';
 import type { User as AppUser } from '@/types';
 
-type AuthMode = 'login' | 'signup';
-type DepartmentOption = { id: string; name: string; code?: string };
+type AuthMode = 'login' | 'forgot' | 'reset';
 
 const demoRoles = ['Student', 'Staff', 'HOD', 'Librarian', 'Canteen Staff', 'Event Coordinator', 'Apollo Shine Caretaker', 'Maintenance Staff', 'Security', 'Super Admin', 'Campus Admin'];
 const demoEmails: Record<string, string> = {
@@ -59,63 +57,51 @@ const inputBase =
   'h-11 w-full rounded-lg border bg-white pl-10 pr-4 text-sm text-[#30243D] outline-none transition placeholder:text-[#9C92A8] disabled:cursor-not-allowed disabled:opacity-60 ' +
   'border-[#E2DCEB] hover:border-[#B7A6CB] focus:border-[#7650A8] focus:ring-2 focus:ring-[#7650A8]/12';
 
-export function LoginScreen({ onLogin }: { onLogin: (user?: AppUser) => Promise<void> | void }) {
+export function LoginScreen({ onLogin, resetToken, onResetComplete, onResetCancel }: { onLogin: (user?: AppUser) => Promise<void> | void; resetToken?: string; onResetComplete?: () => void; onResetCancel?: () => void }) {
   const [demoRole, setDemoRole] = useState('');
-  const [mode, setMode]               = useState<AuthMode>('login');
-  const [name, setName]               = useState('');
+  const [mode, setMode]               = useState<AuthMode>(resetToken ? 'reset' : 'login');
   const [email, setEmail]             = useState('');
   const [password, setPassword]       = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPw]     = useState(false);
   const [loading, setLoading]         = useState(false);
   const [error, setError]             = useState('');
   const [message, setMessage]         = useState('');
-  const [departments, setDepartments] = useState<DepartmentOption[]>([]);
-  const [departmentId, setDepartmentId] = useState('');
-  const [registerNumber, setRegisterNumber] = useState('');
-  const [academicYear, setAcademicYear] = useState('');
-  const [section, setSection] = useState('');
   const passwordRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    let active = true;
-    void api.auth.getDepartments().then((result: { data?: DepartmentOption[] }) => {
-      if (!active) return;
-      const rows = result.data ?? [];
-      setDepartments(rows);
-      setDepartmentId(rows[0]?.id ?? '');
-    }).catch(() => { if (active) setDepartments([]); });
-    return () => { active = false; };
-  }, []);
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError('');
     setMessage('');
 
-    if (mode === 'signup' && !name.trim()) {
-      setError('Please enter your full name.');
-      return;
-    }
-    if (mode === 'signup' && !departmentId) {
-      setError('Create or select your campus department before creating a student account.');
-      return;
-    }
-    if (password.length < 8) {
+    if (mode === 'login' && password.length < 8) {
       setError('Password must be at least 8 characters.');
+      return;
+    }
+    if (mode === 'reset' && password.length < 8) {
+      setError('New password must contain at least 8 characters.');
+      return;
+    }
+    if (mode === 'reset' && password !== confirmPassword) {
+      setError('The passwords do not match.');
       return;
     }
 
     setLoading(true);
     try {
-      if (mode === 'signup') {
-        const data = await signUp(name.trim(), email.trim().toLowerCase(), password, departmentId, { registerNumber, academicYear, section });
-        if (!data.session) {
-          setMessage('Account created! Please check your email to confirm before signing in.');
-          setMode('login');
-          setPassword('');
-          return;
-        }
-        await onLogin(data.user);
+      if (mode === 'forgot') {
+        const result = await api.auth.requestPasswordReset(email.trim().toLowerCase());
+        if (result.error) throw new Error(result.error.message || 'Unable to request a password reset.');
+        setMessage(result.data?.message || 'If an active account exists for that email, a reset link will be sent.');
+      } else if (mode === 'reset') {
+        if (!resetToken) throw new Error('This password reset link is invalid or expired.');
+        const result = await api.auth.resetPassword(resetToken, password);
+        if (result.error) throw new Error(result.error.message || 'Unable to reset your password.');
+        setMessage('Your password has been reset. Sign in with your new password.');
+        setMode('login');
+        setPassword('');
+        setConfirmPassword('');
+        onResetComplete?.();
       } else {
         const data = await signIn(email.trim().toLowerCase(), password);
         await onLogin(data.user);
@@ -132,6 +118,7 @@ export function LoginScreen({ onLogin }: { onLogin: (user?: AppUser) => Promise<
     setError('');
     setMessage('');
     setPassword('');
+    setConfirmPassword('');
     setShowPw(false);
   };
 
@@ -231,15 +218,17 @@ export function LoginScreen({ onLogin }: { onLogin: (user?: AppUser) => Promise<
             {/* Heading */}
             <div className="mb-5">
               <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#7650A8] mb-1">
-                {mode === 'login' ? 'Your campus workspace' : 'Get started'}
+                {mode === 'login' ? 'Your campus workspace' : mode === 'forgot' ? 'Password recovery' : 'Choose a new password'}
               </p>
               <h2 className="text-[26px] font-bold leading-tight tracking-tight text-[#281640]">
-                {mode === 'login' ? 'Welcome back' : 'Create your account'}
+                {mode === 'login' ? 'Welcome back' : mode === 'forgot' ? 'Forgot password?' : 'Reset your password'}
               </h2>
               <p className="mt-1.5 text-sm text-[#786D83]">
                 {mode === 'login'
                   ? 'Sign in to access your VaishnavOne dashboard.'
-                  : 'Create a student account to access campus services.'}
+                  : mode === 'forgot'
+                    ? 'Enter your registered email and we will send a reset link if an account exists.'
+                    : 'Choose a new password for your VaishnavOne account.'}
               </p>
             </div>
 
@@ -275,59 +264,8 @@ export function LoginScreen({ onLogin }: { onLogin: (user?: AppUser) => Promise<
                 <p className="mt-1 text-xs text-[#786D83]">Select a role to fill its email, then enter your password.</p>
               </div>}
 
-              {/* Full name (signup only) */}
-              {mode === 'signup' && (
-                <div>
-                  <label htmlFor="full-name" className="block text-[13px] font-semibold text-[#463750] mb-1.5">
-                    Full name
-                  </label>
-                  <div className="relative">
-                    <User className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#988BA3]" />
-                    <input
-                      id="full-name"
-                      type="text"
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      placeholder="Enter your full name"
-                      autoComplete="name"
-                      required
-                      disabled={loading}
-                      className={inputBase}
-                    />
-                  </div>
-                </div>
-              )}
-
-              {mode === 'signup' && (
-                <div className="grid grid-cols-3 gap-2">
-                  <label className="min-w-0 text-[11px] font-semibold text-[#463750]">
-                    Register no. <span className="font-normal text-[#988BA3]">(optional)</span>
-                    <input value={registerNumber} onChange={(e) => setRegisterNumber(e.target.value)} maxLength={40} disabled={loading} className="mt-1 h-10 w-full rounded-lg border border-[#E2DCEB] bg-white px-2 text-sm font-normal text-[#30243D] outline-none focus:border-[#7650A8]" placeholder="Register no." />
-                  </label>
-                  <label className="min-w-0 text-[11px] font-semibold text-[#463750]">
-                    Year <span className="font-normal text-[#988BA3]">(optional)</span>
-                    <input value={academicYear} onChange={(e) => setAcademicYear(e.target.value)} maxLength={30} disabled={loading} className="mt-1 h-10 w-full rounded-lg border border-[#E2DCEB] bg-white px-2 text-sm font-normal text-[#30243D] outline-none focus:border-[#7650A8]" placeholder="e.g. II" />
-                  </label>
-                  <label className="min-w-0 text-[11px] font-semibold text-[#463750]">
-                    Section <span className="font-normal text-[#988BA3]">(optional)</span>
-                    <input value={section} onChange={(e) => setSection(e.target.value)} maxLength={20} disabled={loading} className="mt-1 h-10 w-full rounded-lg border border-[#E2DCEB] bg-white px-2 text-sm font-normal text-[#30243D] outline-none focus:border-[#7650A8]" placeholder="e.g. A" />
-                  </label>
-                </div>
-              )}
-
-              {mode === 'signup' && (
-                <div>
-                  <label htmlFor="department" className="block text-[13px] font-semibold text-[#463750] mb-1.5">Department</label>
-                  <select id="department" value={departmentId} onChange={(e)=>setDepartmentId(e.target.value)} required disabled={loading || departments.length===0} className="h-11 w-full rounded-lg border border-[#E2DCEB] bg-white px-3 text-sm text-[#30243D]">
-                    <option value="">Select your department</option>
-                    {departments.map((d)=><option key={d.id} value={d.id}>{d.name}{d.code?` (${d.code})`:''}</option>)}
-                  </select>
-                  {departments.length===0 && <p className="mt-1 text-[11px] text-amber-700">No departments are configured yet. Ask the Super Admin to create departments first.</p>}
-                </div>
-              )}
-
               {/* Email */}
-              <div>
+              {mode !== 'reset' && <div>
                 <label htmlFor="email" className="block text-[13px] font-semibold text-[#463750] mb-1.5">
                   Email address
                 </label>
@@ -339,19 +277,19 @@ export function LoginScreen({ onLogin }: { onLogin: (user?: AppUser) => Promise<
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="name@college.edu"
-                    autoComplete={mode === 'login' ? 'off' : 'email'}
+                    autoComplete="email"
                     required
                     disabled={loading}
                     className={inputBase}
                   />
                 </div>
-              </div>
+              </div>}
 
 
               {/* Password */}
-              <div>
+              {(mode === 'login' || mode === 'reset') && <div>
                 <label htmlFor="password" className="block text-[13px] font-semibold text-[#463750] mb-1.5">
-                  Password
+                  {mode === 'reset' ? 'New password' : 'Password'}
                 </label>
                 <div className="relative">
                   <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[#988BA3]" />
@@ -361,9 +299,10 @@ export function LoginScreen({ onLogin }: { onLogin: (user?: AppUser) => Promise<
                     type={showPassword ? 'text' : 'password'}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Enter your password"
-                    autoComplete="new-password"
+                    placeholder={mode === 'reset' ? 'Enter a new password' : 'Enter your password'}
+                    autoComplete={mode === 'reset' ? 'new-password' : 'current-password'}
                     minLength={8}
+                    maxLength={128}
                     required
                     disabled={loading}
                     className={`${inputBase} pr-11`}
@@ -380,7 +319,19 @@ export function LoginScreen({ onLogin }: { onLogin: (user?: AppUser) => Promise<
                   </button>
                 </div>
                 <p className="mt-1 text-[11px] text-[#92869D]">Minimum 8 characters.</p>
-              </div>
+              </div>}
+
+              {mode === 'reset' && <div>
+                <label htmlFor="confirm-password" className="mb-1.5 block text-[13px] font-semibold text-[#463750]">Confirm new password</label>
+                <div className="relative">
+                  <Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#988BA3]" />
+                  <input id="confirm-password" type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} autoComplete="new-password" minLength={8} maxLength={128} required disabled={loading} className={inputBase} />
+                </div>
+              </div>}
+
+              {mode === 'login' && <div className="-mt-2 text-right">
+                <button type="button" onClick={() => changeMode('forgot')} className="text-sm font-semibold text-[#7650A8] hover:text-[#4D2F75] hover:underline">Forgot password?</button>
+              </div>}
 
               {/* Submit */}
               <button
@@ -401,41 +352,37 @@ export function LoginScreen({ onLogin }: { onLogin: (user?: AppUser) => Promise<
                   </>
                 ) : (
                   <>
-                    {mode === 'login' ? 'Sign in to workspace' : 'Create account'}
+                    {mode === 'login' ? 'Sign in to workspace' : mode === 'forgot' ? 'Send reset link' : 'Reset password'}
                     <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
                   </>
                 )}
               </button>
             </form>
 
-            {/* Switch mode */}
-            <div className="mt-5 text-center">
-              <p className="text-sm text-[#786D83]">
-                {mode === 'login'
-                  ? "Don't have a student account?"
-                  : 'Already have an account?'}
-              </p>
+            {mode !== 'login' && <div className="mt-5 text-center">
               <button
                 type="button"
                 disabled={loading}
-                onClick={() => changeMode(mode === 'login' ? 'signup' : 'login')}
+                onClick={() => {
+                  changeMode('login');
+                  if (mode === 'reset') onResetCancel?.();
+                }}
                 className="
                   mt-1.5 inline-flex items-center gap-1 text-sm font-semibold
                   text-[#7650A8] hover:text-[#4D2F75] hover:underline
                   transition-colors disabled:opacity-50
                 "
               >
-                {mode === 'login' ? 'Create a student account' : 'Sign in instead'}
+                Back to sign in
                 <ArrowRight className="h-3.5 w-3.5" />
               </button>
-            </div>
+            </div>}
 
               <div className="mt-5 border-t border-[#EAE3EF] pt-4 flex items-start gap-2.5">
                 <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#7650A8]" />
                 <p className="text-[11px] leading-5 text-[#92869D]">
-                  Secure access for students, staff, security, maintenance and
-                  administrators. Non-student accounts are provisioned through
-                  the Super Admin panel.
+                  Secure campus access. Student accounts are provisioned by
+                  campus administrators.
                 </p>
               </div>
 

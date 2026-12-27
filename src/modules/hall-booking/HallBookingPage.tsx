@@ -5,6 +5,7 @@ import { CalendarDays, Clock, MapPin, Users, AlertCircle, CheckCircle2, Pencil }
 import type { Role } from '@/types';
 import { api } from '@/lib/api';
 import { canAccessModule } from '@/lib/permissions';
+import { todayInIndia } from '@/lib/date';
 import { Modal } from '@/components/ui/Modal';
 import { SectionSelector, type SectionOption } from '@/components/ui/SectionSelector';
 import { toast } from '@/lib/toast';
@@ -37,15 +38,6 @@ interface Booking {
 interface Props {
   userId: string;
   role: Role;
-}
-
-function getToday() {
-  const date = new Date();
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-
-  return `${year}-${month}-${day}`;
 }
 
 function formatTime(value: string) {
@@ -181,7 +173,7 @@ export function HallBookingPage({ userId, role }: Props) {
   }, [loadData]);
 
   async function checkAvailability() {
-    if (!bookingDate || !startTime || !endTime || endTime <= startTime) { toast('Choose a date and valid time range first.', 'error'); return; }
+    if (!bookingDate || bookingDate < todayInIndia() || !startTime || !endTime || endTime <= startTime) { toast('Choose a date and valid time range first.', 'error'); return; }
     setCheckingAvailability(true);
     try {
       const token = localStorage.getItem('vaishnav_access_token');
@@ -256,7 +248,7 @@ export function HallBookingPage({ userId, role }: Props) {
       return;
     }
 
-    if (!bookingDate || bookingDate < getToday()) {
+    if (!bookingDate || bookingDate < todayInIndia()) {
       toast('Please select a valid future booking date.', 'error');
       return;
     }
@@ -552,7 +544,7 @@ export function HallBookingPage({ userId, role }: Props) {
               <input
                 required
                 type="date"
-                min={getToday()}
+                min={todayInIndia()}
                 value={bookingDate}
                 onChange={(e) => setBookingDate(e.target.value)}
                 className="input"
@@ -630,7 +622,7 @@ export function HallBookingPage({ userId, role }: Props) {
         </section>
       )}
 
-      {isAdmin && adminSection === 'availability' && <section className="card space-y-4 p-5"><div><h2 className="font-semibold text-violet-950">Hall availability check</h2><p className="mt-1 text-sm text-slate-500">Check approved bookings, pending requests, and event conflicts before reviewing a request.</p></div><div className="grid gap-3 sm:grid-cols-4"><label className="text-sm">Date<input type="date" value={bookingDate} onChange={e=>setBookingDate(e.target.value)} className="input mt-1"/></label><label className="text-sm">Start<input type="time" value={startTime} onChange={e=>setStartTime(e.target.value)} className="input mt-1"/></label><label className="text-sm">End<input type="time" value={endTime} onChange={e=>setEndTime(e.target.value)} className="input mt-1"/></label><button type="button" onClick={()=>void checkAvailability()} disabled={checkingAvailability} className="self-end rounded-lg border border-violet-200 px-4 py-2.5 text-sm font-semibold text-violet-800 disabled:opacity-50">{checkingAvailability?'Checking…':'Check availability'}</button></div>{Object.keys(availability).length>0&&<div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{halls.filter(h=>h.is_active!==false).map(h=><p key={h.id} className="rounded-lg border border-violet-100 bg-violet-50/50 p-3 text-sm"><span className="font-medium">{h.name}</span><span className={`ml-2 ${availability[h.id]?.available?'text-emerald-700':'text-rose-700'}`}>{availability[h.id]?.available?'Available':'Conflict'}</span>{availability[h.id]?.pendingConflict&&<span className="ml-1 text-xs text-amber-700">(pending request)</span>}</p>)}</div>}</section>}
+      {isAdmin && adminSection === 'availability' && <section className="card space-y-4 p-5"><div><h2 className="font-semibold text-violet-950">Hall availability check</h2><p className="mt-1 text-sm text-slate-500">Check approved bookings, pending requests, and event conflicts before reviewing a request.</p></div><div className="grid gap-3 sm:grid-cols-4"><label className="text-sm">Date<input type="date" min={todayInIndia()} value={bookingDate} onChange={e=>setBookingDate(e.target.value)} className="input mt-1"/></label><label className="text-sm">Start<input type="time" value={startTime} onChange={e=>setStartTime(e.target.value)} className="input mt-1"/></label><label className="text-sm">End<input type="time" value={endTime} onChange={e=>setEndTime(e.target.value)} className="input mt-1"/></label><button type="button" onClick={()=>void checkAvailability()} disabled={checkingAvailability} className="self-end rounded-lg border border-violet-200 px-4 py-2.5 text-sm font-semibold text-violet-800 disabled:opacity-50">{checkingAvailability?'Checking…':'Check availability'}</button></div>{Object.keys(availability).length>0&&<div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{halls.filter(h=>h.is_active!==false).map(h=><p key={h.id} className="rounded-lg border border-violet-100 bg-violet-50/50 p-3 text-sm"><span className="font-medium">{h.name}</span><span className={`ml-2 ${availability[h.id]?.available?'text-emerald-700':'text-rose-700'}`}>{availability[h.id]?.available?'Available':'Conflict'}</span>{availability[h.id]?.pendingConflict&&<span className="ml-1 text-xs text-amber-700">(pending request)</span>}</p>)}</div>}</section>}
 
       {/* Booking history */}
       {canViewBookings && (!isAdmin || adminSection === 'bookings') && (

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Download, DoorOpen, Wrench, CalendarClock, ClipboardList, Settings2 } from 'lucide-react';
 import { toast } from '@/lib/toast';
+import { todayInIndia } from '@/lib/date';
 import { ReportChart } from '@/components/ui/ReportChart';
 import { SectionSelector } from '@/components/ui/SectionSelector';
 import {
@@ -73,7 +74,7 @@ export function ClassroomRoleWorkspace({ role, workspace, view, onRefresh }: { r
           <select className={field} value={allocation.academic_year} onChange={(e) => setAllocation({ ...allocation, academic_year: e.target.value })}>{years.map((year) => <option key={year}>{year}</option>)}</select>
           <input required className={field} aria-label="Section" placeholder="Section" value={allocation.section} onChange={(e) => setAllocation({ ...allocation, section: e.target.value })} />
           <select className={field} value={allocation.weekday} onChange={(e) => setAllocation({ ...allocation, weekday: e.target.value })}>{weekdays.map((day) => <option key={day}>{day}</option>)}</select>
-          {isHod && <input required type="date" min={new Date().toLocaleDateString('en-CA')} className={field} value={allocation.booking_date} onChange={(e) => setAllocation({ ...allocation, booking_date: e.target.value })} />}
+          {isHod && <input required type="date" min={todayInIndia()} className={field} value={allocation.booking_date} onChange={(e) => setAllocation({ ...allocation, booking_date: e.target.value })} />}
           <label className="text-xs text-slate-500">From<input required type="time" className={field} value={allocation.start_time} onChange={(e) => setAllocation({ ...allocation, start_time: e.target.value })} /></label>
           <label className="text-xs text-slate-500">Until<input required type="time" className={field} value={allocation.end_time} onChange={(e) => setAllocation({ ...allocation, end_time: e.target.value })} /></label>
           {isHod && <input required minLength={5} maxLength={400} placeholder="Purpose / reason for booking" className={field} value={allocation.notes} onChange={(e) => setAllocation({ ...allocation, notes: e.target.value })} />}
@@ -92,7 +93,7 @@ export function ClassroomRoleWorkspace({ role, workspace, view, onRefresh }: { r
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <select required={change.request_type !== 'additional_classroom'} className={field} value={change.classroom_id} onChange={(e) => setChange({ ...change, classroom_id: e.target.value })}><option value="">Affected classroom</option>{workspace.classrooms.map((room) => <option key={room.id} value={room.id}>{room.room_code} · {room.name}</option>)}</select>
           <select required={change.request_type === 'temporary_change'} className={field} value={change.requested_classroom_id} onChange={(e) => setChange({ ...change, requested_classroom_id: e.target.value })}><option value="">Requested replacement classroom</option>{activeRooms.map((room) => <option key={room.id} value={room.id}>{room.room_code} · {room.name}</option>)}</select>
-          <input required={change.request_type !== 'additional_classroom'} className={field} type="date" value={change.requested_date} onChange={(e) => setChange({ ...change, requested_date: e.target.value })} />
+          <input required={change.request_type !== 'additional_classroom'} className={field} type="date" min={todayInIndia()} value={change.requested_date} onChange={(e) => setChange({ ...change, requested_date: e.target.value })} />
           <select className={field} value={change.weekday} onChange={(e) => setChange({ ...change, weekday: e.target.value })}>{weekdays.map((day) => <option key={day}>{day}</option>)}</select>
           <label className="text-xs text-slate-500">From<input required={change.request_type !== 'additional_classroom'} className={field} type="time" value={change.start_time} onChange={(e) => setChange({ ...change, start_time: e.target.value })} /></label>
           <label className="text-xs text-slate-500">Until<input required={change.request_type !== 'additional_classroom'} className={field} type="time" value={change.end_time} onChange={(e) => setChange({ ...change, end_time: e.target.value })} /></label>

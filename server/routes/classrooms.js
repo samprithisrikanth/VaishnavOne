@@ -217,6 +217,12 @@ router.post('/change-requests', async (req, res) => {
     const roomId = String(body.classroom_id || '');
     if (type !== 'additional_classroom') {
       ensure(roomId && body.requested_date && body.start_time && body.end_time && body.start_time < body.end_time, 'Select the affected classroom, date and a valid time range.');
+      const requestedDate = String(body.requested_date);
+      ensure(/^\d{4}-\d{2}-\d{2}$/.test(requestedDate), 'Choose a valid request date.');
+      const parsedDate = new Date(`${requestedDate}T00:00:00.000Z`);
+      ensure(!Number.isNaN(parsedDate.getTime()) && parsedDate.toISOString().slice(0, 10) === requestedDate, 'Choose a valid request date.');
+      const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+      ensure(requestedDate >= today, 'Request date cannot be in the past.');
       if (type === 'temporary_change') ensure(String(body.requested_classroom_id || ''), 'Choose the requested replacement classroom.');
     }
     if (roomId) {

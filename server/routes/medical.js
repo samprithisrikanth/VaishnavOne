@@ -356,18 +356,21 @@ router.post('/announcements', role('apollo_caretaker'), async (req, res) => {
   const title = String(body.title || '').trim();
   const description = String(body.description || '').trim();
   const category = String(body.category || '');
+  const eventDate = String(body.event_date || '').trim();
+  const eventTime = String(body.event_time || '').trim();
+  const venue = String(body.venue || '').trim();
   const allowedCategories = ['Gynaecologist Visit', 'Special Health Checkup', 'Health Awareness', 'General Medical Update'];
-  if (!title || !description || !allowedCategories.includes(category) || !validAnnouncementDate(body.event_date) || !validEventTime(body.event_time) || !String(body.venue || '').trim()) {
-    return res.status(400).json({ error: 'Complete the title, details, category, date, time and venue.' });
+  if (!title || !description || !allowedCategories.includes(category) || (eventDate && !validAnnouncementDate(eventDate)) || (eventTime && !validEventTime(eventTime))) {
+    return res.status(400).json({ error: 'Complete the title, details and category. Any date or time provided must be valid.' });
   }
-  if (category === 'Gynaecologist Visit' && !isFriday(body.event_date)) return res.status(400).json({ error: 'Gynaecologist visits must be scheduled on a Friday.' });
+  if (category === 'Gynaecologist Visit' && eventDate && !isFriday(eventDate)) return res.status(400).json({ error: 'Gynaecologist visits must be scheduled on a Friday.' });
   const audience = body.audience === 'department' ? 'department' : 'all';
   const departmentIds = audience === 'department' && Array.isArray(body.department_ids) ? [...new Set(body.department_ids.map(String))] : [];
   if (audience === 'department' && !departmentIds.length) return res.status(400).json({ error: 'Select at least one department.' });
   const timestamp = now();
   const announcement = await Announcement().create({
     title: title.slice(0, 160), description: description.slice(0, 3000), category,
-    event_date: String(body.event_date), event_time: String(body.event_time), venue: String(body.venue).trim().slice(0, 160),
+    event_date: eventDate, event_time: eventTime, venue: venue.slice(0, 160),
     audience, department_ids: departmentIds, created_by: req.user.id, submitted_by_name: req.user.name || req.user.full_name || 'Apollo Shine Caretaker', updated_by: req.user.id,
     status: 'active', approval_status: 'pending', created_at: timestamp, updated_at: timestamp,
   });
@@ -391,8 +394,10 @@ router.patch('/announcements/:id', role('apollo_caretaker'), async (req, res) =>
   if (body.audience !== undefined) announcement.audience = body.audience === 'department' ? 'department' : 'all';
   if (body.department_ids !== undefined) announcement.department_ids = Array.isArray(body.department_ids) ? [...new Set(body.department_ids.map(String))] : [];
   if (body.status !== undefined && ['active', 'cancelled'].includes(body.status)) announcement.status = body.status;
-  if (!String(announcement.title || '').trim() || !String(announcement.description || '').trim() || !allowedCategories.includes(announcement.category) || !validAnnouncementDate(announcement.event_date) || !validEventTime(announcement.event_time) || !String(announcement.venue || '').trim()) return res.status(400).json({ error: 'Announcement details are incomplete or invalid.' });
-  if (announcement.category === 'Gynaecologist Visit' && !isFriday(announcement.event_date)) return res.status(400).json({ error: 'Gynaecologist visits must be scheduled on a Friday.' });
+  const eventDate = String(announcement.event_date || '').trim();
+  const eventTime = String(announcement.event_time || '').trim();
+  if (!String(announcement.title || '').trim() || !String(announcement.description || '').trim() || !allowedCategories.includes(announcement.category) || (eventDate && !validAnnouncementDate(eventDate)) || (eventTime && !validEventTime(eventTime))) return res.status(400).json({ error: 'Announcement details are incomplete or invalid.' });
+  if (announcement.category === 'Gynaecologist Visit' && eventDate && !isFriday(eventDate)) return res.status(400).json({ error: 'Gynaecologist visits must be scheduled on a Friday.' });
   if (announcement.audience === 'department' && !announcement.department_ids?.length) return res.status(400).json({ error: 'Select at least one department.' });
   const contentChanged = ['title', 'description', 'category', 'event_date', 'event_time', 'venue', 'audience', 'department_ids'].some((key) => body[key] !== undefined);
   if (contentChanged && announcement.status !== 'cancelled') {

@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Award, BarChart3, BookOpen, Check, ExternalLink, Link, RefreshCw, Sparkles } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Award, BarChart3, BookOpen, Check, ChevronDown, ExternalLink, Link, RefreshCw, Search, Sparkles, X } from 'lucide-react';
 import type { Role } from '@/types';
 import { api } from '@/lib/api';
 import { toast } from '@/lib/toast';
@@ -9,6 +9,7 @@ type Opportunity = { id: string; name: string; provider: string; source_url: str
 type Registration = { id: string; scholarship_id: string; scholarship_name?: string; student_id: string; student_name: string; department_id: string; academic_year: string; status: string; history: { status: string; at: string }[] };
 type Report = { id: string; scholarship_id: string; department_id: string; interested: number; registered: number; applied: number; completed: number; updated_at: string };
 type Announcement = { id: string; scholarship_id: string; department_id: string; message: string; created_at: string };
+type Department = { id: string; name: string };
 type Workspace = { awards: Opportunity[]; registrations: Registration[]; department_counts?: Omit<Report, 'id' | 'updated_at'>[]; reports: Report[]; announcements: Announcement[]; department_id: string; department_names: Record<string,string>; categories: string[] };
 type Editor = { name: string; provider: string; source_url: string; application_url: string; deadline: string; description: string; categories: string[]; courses: string; departments: string; years: string; documents: string; amount: string; income_max: string };
 const empty: Editor = { name: '', provider: '', source_url: '', application_url: '', deadline: '', description: '', categories: [], courses: '', departments: '', years: '', documents: '', amount: '', income_max: '' };
@@ -23,20 +24,61 @@ const counts = (rows: Registration[]) => ({ interested: rows.length, registered:
 export function ScholarshipPage({ role }: { role: Role }) {
   const admin = role === 'campus_admin' || role === 'super_admin';
   const [data, setData] = useState<Workspace | null>(null);
+  const [departments, setDepartments] = useState<Department[]>([]);
   const [tab, setTab] = useState('opportunities');
   const [selected, setSelected] = useState('');
   const [detailTab, setDetailTab] = useState<'overview' | 'review' | 'participation'>('overview');
   const [editor, setEditor] = useState<Editor>(empty);
   const [editing, setEditing] = useState('');
+  const [departmentPickerOpen, setDepartmentPickerOpen] = useState(false);
+  const [departmentSearch, setDepartmentSearch] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [remarks, setRemarks] = useState('');
   const [filter, setFilter] = useState('all');
+  const departmentPickerRef = useRef<HTMLDivElement>(null);
+  const departmentSearchRef = useRef<HTMLInputElement>(null);
+  const normalizeDepartments = (values: string[]) => values.map(value =>
+    departments.find(department =>
+      department.id === value || department.name.toLocaleLowerCase() === value.toLocaleLowerCase()
+    )?.id || value
+  );
+  const selectedDepartments = normalizeDepartments(split(editor.departments));
+  const selectedDepartmentOptions = selectedDepartments.map(value =>
+    departments.find(department => department.id === value) || { id: value, name: value }
+  );
+  const filteredDepartments = departments.filter(department =>
+    department.name.toLocaleLowerCase().includes(departmentSearch.trim().toLocaleLowerCase())
+  );
   const load = useCallback(async () => {
     const result = await api.scholarships.get() as { data: Workspace };
     setData(result.data);
   }, []);
   useEffect(() => { void load().catch(e => toast(e.message, 'error')); }, [load]);
+  useEffect(() => {
+    if (!admin) return;
+    let active = true;
+    void api.from('departments').select('id, name').neq('is_active', false).order('name').then(({ data: rows, error }: { data: Department[] | null; error: { message: string } | null }) => {
+      if (!active) return;
+      if (error) {
+        toast(error.message || 'Unable to load departments.', 'error');
+        return;
+      }
+      setDepartments(rows || []);
+    });
+    return () => { active = false; };
+  }, [admin]);
+  useEffect(() => {
+    if (!departmentPickerOpen) return;
+    departmentSearchRef.current?.focus();
+    const closeOnOutsideClick = (event: MouseEvent) => {
+      if (event.target instanceof Node && !departmentPickerRef.current?.contains(event.target)) {
+        setDepartmentPickerOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', closeOnOutsideClick);
+    return () => document.removeEventListener('mousedown', closeOnOutsideClick);
+  }, [departmentPickerOpen]);
   const run = async (action: () => Promise<unknown>, success?: string) => {
     setBusy(true);
     try { await action(); if (success) toast(success, 'success'); await load(); }
@@ -53,15 +95,30 @@ export function ScholarshipPage({ role }: { role: Role }) {
   const totals = admin ? sumCounts(summaries) : counts(registrations);
   const visible = (data?.awards || []).filter(a => filter === 'all' || a.status === filter);
   const open = (id: string) => { setSelected(id); setMessage(''); setRemarks(''); setDetailTab('overview'); setTab('detail'); };
-  const startEdit = (a?: Opportunity) => { setEditing(a?.id || ''); setEditor(a ? toEditor(a) : empty); setTab('edit'); };
+  const startEdit = (a?: Opportunity) => {
+    setEditing(a?.id || '');
+    const draft = a ? toEditor(a) : empty;
+    if (a) draft.departments = normalizeDepartments(split(draft.departments)).join(', ');
+    setEditor(draft);
+    setTab('edit');
+  };
+  const toggleDepartment = (departmentId: string, checked: boolean) => {
+    const current = selectedDepartments;
+    const next = checked
+      ? [...new Set([...current, departmentId])]
+      : current.filter(id => id !== departmentId);
+    setEditor({ ...editor, departments: next.join(', ') });
+  };
   const save = () => void run(async () => {
-    const body = { ...editor, courses: split(editor.courses), departments: split(editor.departments), years: split(editor.years), documents: split(editor.documents) };
+    const body = { ...editor, courses: split(editor.courses), departments: normalizeDepartments(split(editor.departments)), years: split(editor.years), documents: split(editor.documents) };
     if (editing) { await api.scholarships.action(editing, { action: 'edit', details: body }); setSelected(editing); setDetailTab('review'); setTab('detail'); }
     else { const result = await api.scholarships.create(body); setSelected(result.data.id); setDetailTab('review'); setTab('detail'); }
   }, 'Scholarship saved for review.');
   const extract = () => void run(async () => {
     const result = await api.scholarships.extract(editor.source_url);
-    setEditor(toEditor(result.data));
+    const draft = toEditor(result.data);
+    draft.departments = normalizeDepartments(split(draft.departments)).join(', ');
+    setEditor(draft);
     if (result.data.needs_manual) toast(result.data.message, 'error');
     else toast('Draft extracted. Review every field before saving.', 'success');
   });
@@ -118,7 +175,100 @@ export function ScholarshipPage({ role }: { role: Role }) {
       <p className="text-sm text-slate-600">If the page cannot be read, enter the details below. Verify all extracted information before approval.</p>
       <div className="grid gap-3 sm:grid-cols-2">{(['name','provider','application_url','deadline','amount','income_max'] as const).map(key => <label key={key} className="text-sm font-medium">{{ name: 'Scholarship name', provider: 'Provider', application_url: 'Official application link', deadline: 'Deadline', amount: 'Amount in ₹', income_max: 'Maximum annual income in ₹' }[key]}<input className={field + ' mt-1'} required={key === 'name' || key === 'provider'} type={key === 'deadline' ? 'date' : key === 'application_url' ? 'url' : ['amount','income_max'].includes(key) ? 'number' : 'text'} min={['amount','income_max'].includes(key) ? 0 : undefined} value={editor[key]} onChange={e => setEditor({ ...editor, [key]: e.target.value })}/></label>)}</div>
       <fieldset><legend className="mb-2 text-sm font-semibold">Categories</legend><div className="flex flex-wrap gap-3">{(data?.categories || []).map(c => <label key={c} className="flex items-center gap-2 rounded-lg bg-white px-3 py-2 text-sm"><input type="checkbox" checked={editor.categories.includes(c)} onChange={e => setEditor({ ...editor, categories: e.target.checked ? [...editor.categories,c] : editor.categories.filter(x => x !== c) })}/>{c}</label>)}</div></fieldset>
-      <div className="grid gap-3 sm:grid-cols-2">{(['courses','departments','years','documents'] as const).map(key => <label key={key} className="text-sm font-medium">{{ courses: 'Courses', departments: 'Departments', years: 'Academic years', documents: 'Required documents' }[key]}<input className={field + ' mt-1'} value={editor[key]} onChange={e => setEditor({ ...editor, [key]: e.target.value })} placeholder="Separate entries with commas"/></label>)}</div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {(['courses','years','documents'] as const).map(key => <label key={key} className="text-sm font-medium">{{ courses: 'Courses', years: 'Academic years', documents: 'Required documents' }[key]}<input className={field + ' mt-1'} value={editor[key]} onChange={e => setEditor({ ...editor, [key]: e.target.value })} placeholder="Separate entries with commas"/></label>)}
+        <div ref={departmentPickerRef} className="relative">
+          <span className="text-sm font-medium">Departments</span>
+          <button
+            type="button"
+            aria-expanded={departmentPickerOpen}
+            aria-controls="scholarship-department-options"
+            onClick={() => setDepartmentPickerOpen(open => !open)}
+            className="mt-1 flex min-h-10 w-full items-center justify-between rounded-lg border border-violet-200 bg-white px-3 py-2 text-left text-sm text-slate-800 outline-none transition hover:border-violet-400 focus:border-violet-500 focus:ring-2 focus:ring-violet-100"
+          >
+            <span className={selectedDepartmentOptions.length ? 'font-medium text-slate-800' : 'text-slate-500'}>
+              {selectedDepartmentOptions.length
+                ? `${selectedDepartmentOptions.length} department${selectedDepartmentOptions.length === 1 ? '' : 's'} selected`
+                : 'Select applicable departments'}
+            </span>
+            <ChevronDown size={16} className={`shrink-0 text-slate-500 transition-transform ${departmentPickerOpen ? 'rotate-180' : ''}`} />
+          </button>
+          {selectedDepartmentOptions.length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-2">
+              {selectedDepartmentOptions.map(department => (
+                <span key={department.id} className="inline-flex items-center gap-1 rounded-full border border-violet-200 bg-violet-50 px-2.5 py-1 text-xs font-medium text-violet-800">
+                  {department.name}
+                  <button
+                    type="button"
+                    aria-label={`Remove ${department.name}`}
+                    onClick={() => toggleDepartment(department.id, false)}
+                    className="rounded-full p-0.5 text-violet-600 hover:bg-violet-200 hover:text-violet-900"
+                  >
+                    <X size={12} />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+          {departmentPickerOpen && (
+            <div
+              id="scholarship-department-options"
+              onKeyDown={event => {
+                if (event.key === 'Escape') setDepartmentPickerOpen(false);
+              }}
+              className="absolute left-0 right-0 z-30 mt-2 overflow-hidden rounded-xl border border-violet-200 bg-white shadow-xl"
+            >
+              <div className="border-b border-slate-100 p-2">
+                <div className="relative">
+                  <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input
+                    ref={departmentSearchRef}
+                    aria-label="Search departments"
+                    value={departmentSearch}
+                    onChange={event => setDepartmentSearch(event.target.value)}
+                    placeholder="Search departments"
+                    className="w-full rounded-lg border border-slate-200 py-2 pl-9 pr-3 text-sm outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100"
+                  />
+                </div>
+              </div>
+              <div role="group" aria-label="Available departments" className="max-h-56 overflow-y-auto p-1.5">
+                {filteredDepartments.map(department => (
+                  <label key={department.id} className="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-700 hover:bg-violet-50">
+                    <input
+                      type="checkbox"
+                      checked={selectedDepartments.includes(department.id)}
+                      onChange={event => toggleDepartment(department.id, event.target.checked)}
+                      className="h-4 w-4 rounded border-slate-300 text-violet-700 focus:ring-violet-500"
+                    />
+                    <span className="flex-1">{department.name}</span>
+                    {selectedDepartments.includes(department.id) && <Check size={15} className="text-violet-700" />}
+                  </label>
+                ))}
+                {selectedDepartments.filter(value => !departments.some(department => department.id === value)).map(value => (
+                  <label key={value} className="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-700 hover:bg-violet-50">
+                    <input
+                      type="checkbox"
+                      checked
+                      onChange={event => toggleDepartment(value, event.target.checked)}
+                      className="h-4 w-4 rounded border-slate-300 text-violet-700 focus:ring-violet-500"
+                    />
+                    <span className="flex-1">{value}</span>
+                    <span className="text-xs text-slate-400">Existing value</span>
+                  </label>
+                ))}
+                {!filteredDepartments.length && !selectedDepartments.some(value => !departments.some(department => department.id === value)) && (
+                  <p className="px-3 py-5 text-center text-sm text-slate-500">No departments match your search.</p>
+                )}
+              </div>
+              <div className="flex items-center justify-between border-t border-slate-100 px-3 py-2">
+                <span className="text-xs text-slate-500">{selectedDepartmentOptions.length} selected</span>
+                <button type="button" onClick={() => setDepartmentPickerOpen(false)} className="text-xs font-semibold text-violet-700 hover:text-violet-900">Done</button>
+              </div>
+            </div>
+          )}
+          <span className="mt-1 block text-xs font-normal text-slate-500">Choose one or more departments for eligibility.</span>
+        </div>
+      </div>
       <label className="block text-sm font-medium">Eligibility and details<textarea className={field + ' mt-1 min-h-24'} value={editor.description} onChange={e => setEditor({ ...editor, description: e.target.value })}/></label>
       <button className={primary} disabled={busy}>{editing ? 'Save changes for review' : 'Save for admin review'}</button>
     </form>}

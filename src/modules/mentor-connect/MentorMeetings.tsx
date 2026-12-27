@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { toast } from '@/lib/toast';
+import { todayInIndia } from '@/lib/date';
 import type { Role } from '@/types';
 
 type Mentee = { student_id: string; student_name: string; academic_year: string };
@@ -48,7 +49,7 @@ export function MentorMeetings({ role }: { role: Role }) {
       <label className="block text-sm">Academic year<select required className={field} value={year} onChange={e => { setYear(e.target.value); setSelected([]); }}><option value="">Select year</option>{years.map(y => <option key={y}>{y}</option>)}</select></label>
       {!!year && <div className="space-y-2 rounded-lg bg-white p-3"><label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={students.length > 0 && selected.length === students.length} onChange={e => setSelected(e.target.checked ? students.map(s => s.student_id) : [])}/>All {students.length} mentees</label>
         <div className="grid max-h-56 gap-2 overflow-y-auto sm:grid-cols-2">{students.map(s => <label key={s.student_id} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={selected.includes(s.student_id)} onChange={e => setSelected(e.target.checked ? [...selected, s.student_id] : selected.filter(id => id !== s.student_id))}/>{s.student_name}</label>)}</div></div>}
-      <div className="grid gap-3 sm:grid-cols-3">{(['date','start_time','end_time'] as const).map(k => <label key={k} className="text-sm capitalize">{k.replace('_',' ')}<input required type={k === 'date' ? 'date' : 'time'} className={field} value={form[k]} onChange={e => setForm({ ...form, [k]: e.target.value })}/></label>)}</div>
+      <div className="grid gap-3 sm:grid-cols-3">{(['date','start_time','end_time'] as const).map(k => <label key={k} className="text-sm capitalize">{k.replace('_',' ')}<input required type={k === 'date' ? 'date' : 'time'} min={k === 'date' ? todayInIndia() : undefined} className={field} value={form[k]} onChange={e => setForm({ ...form, [k]: e.target.value })}/></label>)}</div>
       <label className="block text-sm">Venue<input required className={field} value={form.venue} onChange={e => setForm({ ...form, venue: e.target.value })}/></label>
       <label className="block text-sm">Agenda<textarea required className={field} value={form.agenda} onChange={e => setForm({ ...form, agenda: e.target.value })}/></label>
       <button disabled={busy || !selected.length} className={button}>Schedule meeting</button>
@@ -66,7 +67,7 @@ export function MentorMeetings({ role }: { role: Role }) {
         </div>}
         {role === 'staff' && (m.reschedule_requests || []).filter(r => r.status === 'pending').map(r => <div key={r.id} className="space-y-2 rounded-lg bg-amber-50 p-3 text-sm"><p>{mentees.find(s => s.student_id === r.student_id)?.student_name || r.student_id} · {r.reason}</p><p>{r.date} {r.start_time}–{r.end_time}</p><div className="flex gap-2">{(['approve','reject'] as const).map(action => <button key={action} disabled={busy} className={secondary} onClick={() => void run(() => api.mentors.post(`/meetings/${m.id}/review`, { action, request_id: r.id }), 'Request reviewed.')}>{action}</button>)}</div></div>)}
         {editing === m.id && <form className="space-y-2 rounded-lg bg-violet-50 p-3" onSubmit={e => { e.preventDefault(); void run(() => role === 'student' ? api.mentors.post(`/meetings/${m.id}/response`, { ...proposal, action: 'request_reschedule' }) : api.mentors.meetingAction(m.id, { ...proposal, action: 'reschedule' }), 'Rescheduling saved.'); }}>
-          {(['date','start_time','end_time'] as const).map(k => <label key={k} className="block text-sm capitalize">{k.replace('_',' ')}<input required type={k === 'date' ? 'date' : 'time'} className={field} value={proposal[k]} onChange={e => setProposal({ ...proposal, [k]: e.target.value })}/></label>)}
+          {(['date','start_time','end_time'] as const).map(k => <label key={k} className="block text-sm capitalize">{k.replace('_',' ')}<input required type={k === 'date' ? 'date' : 'time'} min={k === 'date' ? todayInIndia() : undefined} className={field} value={proposal[k]} onChange={e => setProposal({ ...proposal, [k]: e.target.value })}/></label>)}
           {role === 'student' ? <label className="block text-sm">Reason<textarea required className={field} value={proposal.reason} onChange={e => setProposal({ ...proposal, reason: e.target.value })}/></label> : <label className="block text-sm">Venue<input className={field} placeholder={m.venue} value={proposal.venue} onChange={e => setProposal({ ...proposal, venue: e.target.value })}/></label>}
           <button disabled={busy} className={button}>Submit</button>
         </form>}

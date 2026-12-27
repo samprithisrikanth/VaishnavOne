@@ -136,6 +136,7 @@ const api:any={
   },
   leaves:{
     get:async(query='')=>request(`/leaves${query ? `?${query}` : ''}`),
+    stats:async(period:string,date:string)=>request(`/leaves/stats?${new URLSearchParams({period,date})}`),
     post:async(body:any={})=>request('/leaves',{method:'POST',body:JSON.stringify(body)}),
     cancel:async(id:string,remarks='')=>request(`/leaves/${encodeURIComponent(id)}/cancel`,{method:'PATCH',body:JSON.stringify({remarks})}),
     review:async(id:string,body:any)=>request(`/leaves/${encodeURIComponent(id)}/review`,{method:'PATCH',body:JSON.stringify(body)}),

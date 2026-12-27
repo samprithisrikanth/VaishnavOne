@@ -5,6 +5,7 @@ import multer from 'multer';
 import User from '../models/User.js';
 import { modelFor } from '../models/Record.js';
 import { publishNotification } from '../services/liveNotifications.js';
+import { getInitialLeaveStage, getLeavePeriodRange, summarizeLeaveApplications } from '../utils/leaveWorkflow.js';
 
 const router = Router();
 const Leaves = modelFor('leave_applications');
@@ -36,11 +37,11 @@ async function notify(userIds, title, message, key) {
     if (result.upsertedCount) publishNotification(userId, { id, user_id: userId, title, message, is_read: false, created_at: now });
   }
 }
-async function approverIds(stage, dept) {
+async function approverIds(stage, dept, excludeUserId = '') {
   const role = stage === 'department_staff' ? 'staff' : stage === 'hod' ? 'hod' : 'campus_admin';
   if (role === 'campus_admin') return (await User.find({ role: { $in: ['campus_admin', 'super_admin'] }, is_active: true }).select('_id').lean()).map(x => String(x._id));
   if (!dept) return [];
-  return (await User.find({ role, is_active: true, $or: [{ department_id: dept }, { academic_department_id: dept }] }).select('_id').lean()).map(x => String(x._id));
+  return (await User.find({ role, is_active: true, ...(excludeUserId ? { _id: { $ne: excludeUserId } } : {}), $or: [{ department_id: dept }, { academic_department_id: dept }] }).select('_id').lean()).map(x => String(x._id));
 }
 async function allTypes() {
   const stored = (await Types.find({}).sort({ name: 1 }).lean()).map(clean);
@@ -49,17 +50,18 @@ async function allTypes() {
 }
 const activeTypes = async () => (await allTypes()).filter(item => item.is_active !== false);
 function canSeeApplication(user, row) {
-  if (admins.includes(user.role)) return true;
   if (user.role === 'student') return row.applicant_id === user.id;
-  if (user.role === 'staff') return row.applicant_id === user.id || (row.applicant_role === 'student' && row.department_id === department(user));
+  if (user.role === 'staff') return row.applicant_id === user.id || (row.applicant_role === 'student' && Number(row.duration_days) <= 2 && row.department_id === department(user));
   if (user.role === 'hod') return !!department(user) && row.department_id === department(user);
   return false;
 }
 function canApprove(user, row) {
   if (row.applicant_id === user.id) return false;
-  if (row.current_stage === 'department_staff') return user.role === 'staff' && row.applicant_role === 'student' && row.department_id === department(user);
-  if (row.current_stage === 'hod') return user.role === 'hod' && row.department_id === department(user);
-  if (row.current_stage === 'campus_admin') return admins.includes(user.role);
+  if (row.current_stage === 'department_staff') return user.role === 'staff' && row.applicant_role === 'student' && Number(row.duration_days) <= 2 && row.department_id === department(user);
+  if (row.current_stage === 'hod' || row.current_stage === 'campus_admin') {
+    return user.role === 'hod' && row.department_id === department(user) &&
+      (row.applicant_role !== 'student' || Number(row.duration_days) > 2);
+  }
   return false;
 }
 
@@ -74,14 +76,45 @@ router.post('/upload', documentUpload.single('file'), async (req, res) => {
 
 function pathSafeName(value) { return String(value || 'supporting-document').replace(/[\\/\r\n\0]/g, '_').slice(0, 180); }
 
+router.get('/stats', async (req, res) => {
+  try {
+    if (!admins.includes(req.user.role)) throw error('Only Campus Admin and Super Admin can view campus leave statistics.', 403);
+    const period = String(req.query.period || '');
+    const date = String(req.query.date || new Date().toISOString().slice(0, 10));
+    const { from, to } = getLeavePeriodRange(period, date);
+    const applications = await Leaves.find({
+      status: 'approved',
+      start_date: { $lte: to },
+      end_date: { $gte: from },
+    }).select('department_id reason start_date end_date duration_days').lean();
+    const departmentIds = [...new Set(applications.map(row => String(row.department_id || '')).filter(Boolean))];
+    const [departments, academicDepartments] = await Promise.all([
+      modelFor('departments').find({ _id: { $in: departmentIds } }).select('_id name').lean(),
+      modelFor('academic_departments').find({ _id: { $in: departmentIds } }).select('_id name').lean(),
+    ]);
+    const departmentNames = new Map(
+      [...departments, ...academicDepartments].map(row => [String(row._id), row.name])
+    );
+    res.json({
+      data: {
+        period,
+        from,
+        to,
+        departments: summarizeLeaveApplications(applications, departmentNames, from, to),
+      },
+    });
+  } catch (e) { replyError(res, e); }
+});
+
 router.get('/', async (req, res) => {
   try {
     const user = req.user;
     if (!['student', 'staff', 'hod', ...admins].includes(user.role)) throw error('Leave access denied.', 403);
+    if (admins.includes(user.role)) throw error('Administrators can view leave statistics only.', 403);
     const q = req.query;
     const filter = {};
     if (user.role === 'student') filter.applicant_id = user.id;
-    else if (user.role === 'staff') filter.$or = [{ applicant_id: user.id }, { applicant_role: 'student', department_id: department(user) }];
+    else if (user.role === 'staff') filter.$or = [{ applicant_id: user.id }, { applicant_role: 'student', duration_days: { $lte: 2 }, department_id: department(user) }];
     else if (user.role === 'hod') { if (!department(user)) throw error('Department access is not configured.', 403); filter.department_id = department(user); }
     if (q.department) {
       if (user.role === 'hod' && q.department !== department(user)) throw error('Department access denied.', 403);
@@ -136,8 +169,9 @@ router.post('/', async (req, res) => {
     if (docPath && !uploadedDocument) throw error('The supporting document upload was not found or does not belong to your account. Upload it again.');
     if (leaveType.requires_document && !uploadedDocument) throw error('A supporting document is required for this leave type.');
     const dept = department(user);
-    if (user.role !== 'student' && !dept) throw error('Your account needs a department before applying for leave.', 403);
-    const stage = user.role === 'student' ? 'department_staff' : user.role === 'hod' ? 'campus_admin' : 'hod';
+    if (!dept) throw error('Your account needs a department before applying for leave.', 403);
+    if (user.role === 'student' && !uploadedDocument) throw error('Attach your leave letter before submitting the application.');
+    const stage = getInitialLeaveStage(user.role, duration);
     const now = new Date().toISOString();
     const leaveId = randomUUID();
     const days = Array.from({ length: Math.floor(inclusiveDays(start, end)) }, (_, index) => new Date(Date.parse(`${start}T00:00:00.000Z`) + index * 86400000).toISOString().slice(0, 10));
@@ -159,7 +193,7 @@ router.post('/', async (req, res) => {
       if (e.code === 11000) throw error('You already have a pending or approved leave application that overlaps these dates.', 409);
       throw e;
     }
-    await notify(await approverIds(stage, dept), 'Leave request requires review', `${user.name} · ${leaveType.name} · ${start}${end !== start ? ` to ${end}` : ''}`, `leave:${row._id}:submitted`);
+    await notify(await approverIds(stage, dept, user.id), 'Leave request requires review', `${user.name} · ${leaveType.name} · ${start}${end !== start ? ` to ${end}` : ''}`, `leave:${row._id}:submitted`);
     res.status(201).json({ data: clean(row) });
   } catch (e) { replyError(res, e); }
 });
@@ -201,8 +235,6 @@ router.patch('/:id/review', async (req, res) => {
     let nextStage = row.current_stage;
     let status = row.status;
     if (action === 'reject') { status = 'rejected'; nextStage = 'closed'; }
-    else if (row.current_stage === 'department_staff') nextStage = 'hod';
-    else if (row.current_stage === 'hod' && row.applicant_role === 'staff') nextStage = 'campus_admin';
     else { status = 'approved'; nextStage = 'closed'; }
     const decision = { action, actor_id: req.user.id, actor_name: req.user.name, actor_role: req.user.role, remarks: remarks.slice(0, 1500), at: now };
     const update = { status, current_stage: nextStage, updated_at: now };
@@ -254,7 +286,8 @@ router.patch('/types/:id', async (req, res) => {
 });
 router.post('/balances', async (req, res) => {
   try {
-    if (!admins.includes(req.user.role) && req.user.role !== 'hod') throw error('Only HODs and administrators can manage leave balances.', 403);
+    if (admins.includes(req.user.role)) throw error('Administrators can view leave statistics only.', 403);
+    if (req.user.role !== 'hod') throw error('Only HODs can manage leave balances.', 403);
     const body = req.body || {}, allocated = Number(body.allocated), year = String(body.year || '');
     const staff = await User.findOne({ _id: String(body.staff_id || ''), role: 'staff' }).lean();
     if (!staff) throw error('Select a staff account.');

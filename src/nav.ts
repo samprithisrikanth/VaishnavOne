@@ -177,7 +177,7 @@ export const NAV_ITEMS: NavItem[] = [
   },
   { id: 'substitutes', label: 'Staff Substitute Management', icon: UsersRound, roles: ['staff', 'hod'] },
   { id: 'salaries', label: 'Salary Details', icon: UsersRound, roles: ['staff', 'campus_admin', 'super_admin'] },
-  { id: 'leaves', label: 'Leave Management', icon: CalendarDays, roles: ['staff', 'hod', 'campus_admin', 'super_admin'] },
+  { id: 'leaves', label: 'Leave Management', icon: CalendarDays, roles: ['student', 'staff', 'hod', 'campus_admin', 'super_admin'] },
   { id: 'scholarships', label: 'Scholarships', icon: GraduationCap, roles: ['student', 'staff', 'hod', 'campus_admin', 'super_admin'] },
   { id: 'mentor-connect', label: 'MentorConnect', icon: UsersRound, roles: ['super_admin', 'campus_admin', 'hod', 'staff', 'student'] },
 

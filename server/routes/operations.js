@@ -378,6 +378,29 @@ case'notify-latecomer-hods':{
 }
 case'classify-weekly-latecomers':{
  if(req.user.role!=='hod')throw Object.assign(new Error('Only HODs can prepare parent-contact proposals.'),{status:403});
+ if(b.action==='leave-parent-message'){
+  const departmentId=String(req.user.department_id||req.user.academic_department_id||'');
+  if(!departmentId)throw Object.assign(new Error('Assign this HOD to a department first.'),{status:403});
+  const application=await M('leave_applications').findOne({
+   _id:String(b.applicationId||''),department_id:departmentId,applicant_role:'student',
+   status:'pending',current_stage:'hod',duration_days:{$gt:2},
+  }).lean();
+  if(!application)throw Object.assign(new Error('This extended leave request is not available for parent-message preparation.'),{status:403});
+  const studentName=String(application.applicant_name||'the student').slice(0,100);
+  const details={studentName,startDate:application.start_date,endDate:application.end_date,durationDays:application.duration_days,reason:String(application.reason||'').slice(0,1000)};
+  const fallback=`Dear Parent/Guardian of ${studentName},\n\nI hope you are well. We are writing regarding ${studentName}'s leave request from ${details.startDate} to ${details.endDate} (${details.durationDays} days). The reason provided is: ${details.reason}\n\nIf you have any concerns or would like to discuss how we can support ${studentName}, please contact the Head of Department. Thank you for your understanding.\n\nBest regards,\nHead of Department`;
+  try{
+   const result=await generateAI({
+    system:'Write a short, respectful, supportive message to the parent or guardian about the supplied student leave request. Use only the supplied dates, duration and reason. Do not blame, threaten, invent context, imply the leave was approved, or claim anyone has already been contacted. Invite the parent to discuss any concerns with the HOD. Return JSON only as {"message": string}.',
+    prompt:JSON.stringify(details),json:true,maxChars:1800,maxOutputTokens:350,
+   });
+   const message=String(JSON.parse(result.content)?.message||'').trim();
+   data={success:true,provider:result.provider,message:message.slice(0,1800)||fallback};
+  }catch(aiError){
+   data={success:true,provider:'rules-fallback',message:fallback,warning:aiError instanceof Error?'AI unavailable; a standard message was prepared.':'AI unavailable; a standard message was prepared.'};
+  }
+  break;
+ }
  const campusThreshold=Number((await M('latecomer_settings').findOne({setting_key:'campus'}).lean())?.weekly_threshold||3);
  const students=(Array.isArray(b.students)?b.students:[]).slice(0,100).map((item,index)=>({index,count:Math.max(0,Math.floor(Number(item?.count)||0)),studentName:String(item?.studentName||'the student').trim().slice(0,100),departmentName:String(item?.departmentName||'your department').trim().slice(0,100)}));
  if(!students.length){data={success:true,classifications:[],provider:'rules'};break;}

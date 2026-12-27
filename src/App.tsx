@@ -340,7 +340,7 @@ export default function App() {
             )}
             {page === 'substitutes' && role && ['staff','hod'].includes(role) && <SubstituteManagementPage role={role} />}
             {page === 'salaries' && role && ['staff','campus_admin','super_admin'].includes(role) && <SalaryPage role={role} />}
-            {page === 'leaves' && role && ['staff','hod','campus_admin','super_admin'].includes(role) && <LeavePage user={user} />}
+            {page === 'leaves' && role && ['student','staff','hod','campus_admin','super_admin'].includes(role) && <LeavePage user={user} />}
             {page === 'scholarships' && role && ['student','staff','hod','campus_admin','super_admin'].includes(role) && <ScholarshipPage role={role} />}
             {page === 'mentor-connect' && role && ['super_admin','campus_admin','hod','staff','student'].includes(role) && <MentorConnectPage role={role} />}
 

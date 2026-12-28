@@ -34,6 +34,16 @@ export function getLeavePeriodRange(period, date) {
   };
 }
 
+function leaveReasonCategory(value) {
+  const reason = String(value || '').trim().toLowerCase();
+  if (!reason) return 'Unspecified';
+  if (/\b(health|medical|sick|illness|doctor|hospital|surgery|treatment|fever)\b/.test(reason)) return 'Health / medical';
+  if (/\b(family|parent|child|caregiving|bereavement|marriage|wedding)\b/.test(reason)) return 'Family / caregiving';
+  if (/\b(exam|examination|academic|study|course|college|university|education)\b/.test(reason)) return 'Academic';
+  if (/\b(personal|urgent|emergency|travel|religious|function)\b/.test(reason)) return 'Personal';
+  return 'Other';
+}
+
 export function summarizeLeaveApplications(applications, departmentNames, from, to) {
   const departments = new Map();
 
@@ -54,7 +64,7 @@ export function summarizeLeaveApplications(applications, departmentNames, from, 
       departments.set(departmentKey, department);
     }
 
-    const reason = String(application.reason || '').trim() || 'No reason provided';
+    const reason = leaveReasonCategory(application.reason);
     let reasonSummary = department.reasons.get(reason);
     if (!reasonSummary) {
       reasonSummary = { reason, applications: 0, days: 0 };

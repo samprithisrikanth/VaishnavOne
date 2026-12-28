@@ -84,6 +84,7 @@ router.get('/stats', async (req, res) => {
     const { from, to } = getLeavePeriodRange(period, date);
     const applications = await Leaves.find({
       status: 'approved',
+      applicant_role: 'student',
       start_date: { $lte: to },
       end_date: { $gte: from },
     }).select('department_id reason start_date end_date duration_days').lean();

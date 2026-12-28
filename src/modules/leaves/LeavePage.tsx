@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { CalendarDays, Copy, FileText, RefreshCw, Send, Settings2, Sparkles } from 'lucide-react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { BarChart3, Building2, CalendarCheck2, CalendarDays, Clock3, Copy, FileText, RefreshCw, Send, Settings2, Sparkles } from 'lucide-react';
 import type { User } from '@/types';
 import { api } from '@/lib/api';
 import { toast } from '@/lib/toast';
+import { ReportChart } from '@/components/ui/ReportChart';
+import { StatCard } from '@/components/ui/StatCard';
 
 type LeaveType = { id: string; code: string; name: string; applies_to: string; is_active?: boolean; paid?: boolean; requires_document?: boolean };
 type Decision = { action: string; actor_id: string; actor_name: string; actor_role: string; remarks?: string; at: string };
@@ -96,7 +98,7 @@ export function LeavePage({ user }: { user: User }) {
   const exportStatistics = () => {
     if (!report) return;
     const escape = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
-    const rows = [['Department', 'Reason', 'Applications', 'Leave days']];
+    const rows = [['Department', 'Reason category', 'Applications', 'Leave days']];
     report.departments.forEach(department => department.reasons.forEach(reason => rows.push([
       department.department, reason.reason, String(reason.applications), String(reason.days),
     ])));
@@ -107,19 +109,47 @@ export function LeavePage({ user }: { user: User }) {
   if (admin) {
     const totalApplications = report?.departments.reduce((total, item) => total + item.applications, 0) || 0;
     const totalDays = report?.departments.reduce((total, item) => total + item.days, 0) || 0;
+    const reasonTotals = new Map<string, number>();
+    report?.departments.forEach(department => department.reasons.forEach(reason => {
+      reasonTotals.set(reason.reason, (reasonTotals.get(reason.reason) || 0) + reason.applications);
+    }));
+    const departmentChart = (report?.departments || [])
+      .map(item => ({ label: item.department, value: item.days }))
+      .sort((a, b) => b.value - a.value)
+      .slice(0, 8);
+    const reasonChart = [...reasonTotals]
+      .map(([label, value]) => ({ label, value }))
+      .sort((a, b) => b.value - a.value)
+      .slice(0, 6);
     return <main className="space-y-5">
-      <header className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-2xl font-bold text-slate-900">Leave Statistics</h1><p className="mt-1 text-sm text-slate-600">Approved leave totals by department and reason. Individual applications are not shown.</p></div><button onClick={() => void load()} className={secondary} type="button" aria-label="Refresh leave statistics"><RefreshCw size={16}/></button></header>
-      <section className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-4">
-        <label className="text-sm font-medium text-slate-700">Report period<select className={`${field} mt-1`} value={reportPeriod} onChange={event => setReportPeriod(event.target.value as 'week' | 'month')}><option value="week">Weekly</option><option value="month">Monthly</option></select></label>
-        <label className="text-sm font-medium text-slate-700">{reportPeriod === 'week' ? 'Choose a date in the week' : 'Report month'}<input type={reportPeriod === 'week' ? 'date' : 'month'} className={`${field} mt-1`} value={reportPeriod === 'week' ? reportDate : reportDate.slice(0, 7)} onChange={event => setReportDate(reportPeriod === 'week' ? event.target.value : `${event.target.value}-01`)}/></label>
-        {report && <p className="pb-2 text-sm text-slate-500">{dateLabel(report.from)} – {dateLabel(report.to)}</p>}
+      <header className="flex flex-wrap items-center justify-between gap-3 border-l-4 border-violet-600 pl-4">
+        <div><h1 className="text-2xl font-bold text-slate-900">Student Leave Overview</h1><p className="mt-1 text-sm text-slate-600">Campus-wide approved leave trends by department and reason. No letters or individual applications are displayed.</p></div>
+        <button onClick={() => void load()} className={secondary} type="button" aria-label="Refresh leave statistics"><RefreshCw size={16}/>Refresh</button>
+      </header>
+      <section className="flex flex-wrap items-end justify-between gap-4 rounded-2xl border border-violet-200 bg-violet-50/60 p-4 sm:p-5">
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="text-sm font-medium text-slate-700">Report period<select className={`${field} mt-1 min-w-36`} value={reportPeriod} onChange={event => setReportPeriod(event.target.value as 'week' | 'month')}><option value="week">Weekly</option><option value="month">Monthly</option></select></label>
+          <label className="text-sm font-medium text-slate-700">{reportPeriod === 'week' ? 'Choose a date in the week' : 'Report month'}<input type={reportPeriod === 'week' ? 'date' : 'month'} className={`${field} mt-1`} value={reportPeriod === 'week' ? reportDate : reportDate.slice(0, 7)} onChange={event => setReportDate(reportPeriod === 'week' ? event.target.value : `${event.target.value}-01`)}/></label>
+          {report && <p className="pb-2 text-sm font-medium text-violet-900">{dateLabel(report.from)} – {dateLabel(report.to)}</p>}
+        </div>
         <button type="button" onClick={exportStatistics} disabled={!report?.departments.length} className={`${secondary} disabled:opacity-50`}>Export statistics CSV</button>
       </section>
-      <section className="grid gap-3 sm:grid-cols-2"><div className="rounded-xl border border-violet-200 bg-violet-50 p-4"><p className="text-sm text-violet-800">Approved leave applications</p><p className="mt-1 text-2xl font-bold">{totalApplications}</p></div><div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4"><p className="text-sm text-emerald-900">Leave days taken</p><p className="mt-1 text-2xl font-bold">{totalDays}</p></div></section>
-      {report?.departments.length ? report.departments.map(department => <section key={department.department} className="overflow-hidden rounded-xl border border-violet-200 bg-white">
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-violet-100 bg-violet-50/70 px-4 py-3"><h2 className="font-semibold text-violet-950">{department.department}</h2><p className="text-sm text-slate-600">{department.applications} application{department.applications === 1 ? '' : 's'} · {department.days} day{department.days === 1 ? '' : 's'}</p></header>
-        <div className="overflow-x-auto"><table className="w-full min-w-[460px] text-left text-sm"><thead className="text-slate-500"><tr><th className="p-3">Reason</th><th className="p-3">Applications</th><th className="p-3">Leave days</th></tr></thead><tbody>{department.reasons.map((item, index) => <tr key={`${item.reason}-${index}`} className="border-t border-slate-100"><td className="p-3">{item.reason}</td><td className="p-3">{item.applications}</td><td className="p-3">{item.days}</td></tr>)}</tbody></table></div>
-      </section>) : <p className="rounded-xl bg-slate-50 p-6 text-center text-sm text-slate-500">{report ? 'No approved leave was recorded for this period.' : 'Loading leave statistics…'}</p>}
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard label="Approved requests" value={totalApplications} icon={CalendarCheck2} color="navy" subtitle="Student leave in this period"/>
+        <StatCard label="Leave days taken" value={totalDays} icon={Clock3} color="teal" subtitle="Days overlapping the selected period"/>
+        <StatCard label="Departments affected" value={report?.departments.filter(item => item.department !== 'Unassigned').length || 0} icon={Building2} color="sky" subtitle="With approved student leave"/>
+        <StatCard label="Average days per request" value={totalApplications ? (totalDays / totalApplications).toFixed(1) : '0.0'} icon={BarChart3} color="amber" subtitle="Across approved requests"/>
+      </section>
+      {report?.departments.length ? <>
+        <section className="grid gap-4 xl:grid-cols-2">
+          <ReportChart title="Leave days by department" description="Departments with the most approved student leave days in this period." unit=" days" rows={departmentChart}/>
+          <ReportChart title="Leave reason categories" description="Broad categories inferred from approved requests, not the letter text." unit=" requests" rows={reasonChart}/>
+        </section>
+        <section className="overflow-hidden rounded-2xl border border-violet-200 bg-white shadow-sm">
+          <header className="border-b border-violet-100 bg-violet-50/70 px-4 py-4 sm:px-5"><h2 className="font-semibold text-violet-950">Department breakdown</h2><p className="mt-1 text-sm text-slate-600">Approved request totals and broad reason categories. Leave letters and personal details are excluded.</p></header>
+          <div className="overflow-x-auto"><table className="w-full min-w-[560px] text-left text-sm"><thead className="bg-white text-xs uppercase tracking-wide text-slate-500"><tr><th className="p-3 sm:p-4">Department / reason category</th><th className="p-3 text-right sm:p-4">Requests</th><th className="p-3 text-right sm:p-4">Leave days</th></tr></thead><tbody>{report.departments.map(department => <Fragment key={department.department}><tr className="border-t border-slate-100 bg-slate-50/70"><td className="p-3 font-semibold text-slate-900 sm:p-4">{department.department}</td><td className="p-3 text-right font-semibold tabular-nums sm:p-4">{department.applications}</td><td className="p-3 text-right font-semibold tabular-nums sm:p-4">{department.days}</td></tr>{department.reasons.map((item, index) => <tr key={`${item.reason}-${index}`} className="border-t border-slate-50"><td className="py-2 pl-7 pr-3 text-slate-600 sm:pl-9">↳ {item.reason}</td><td className="p-3 text-right tabular-nums text-slate-600">{item.applications}</td><td className="p-3 text-right tabular-nums text-slate-600">{item.days}</td></tr>)}</Fragment>)}</tbody></table></div>
+        </section>
+      </> : <section className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center"><CalendarDays className="mx-auto h-8 w-8 text-slate-400"/><p className="mt-3 font-semibold text-slate-800">{report ? 'No approved student leave for this period' : 'Loading leave statistics…'}</p><p className="mt-1 text-sm text-slate-500">{report ? 'Try selecting another week or month to view department statistics.' : 'Department statistics will appear here when ready.'}</p></section>}
     </main>;
   }
 

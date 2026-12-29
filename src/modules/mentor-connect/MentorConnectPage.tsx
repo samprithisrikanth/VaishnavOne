@@ -1,3 +1,4 @@
+import { Loader } from '@/components/ui/Loader';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { RefreshCw, UsersRound } from 'lucide-react';
 import { api } from '@/lib/api';
@@ -94,7 +95,7 @@ export function MentorConnectPage({ role }: { role: Role }) {
     {loadError ? <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900">
       <p>MentorConnect could not load. {loadError}</p>
       <button className={action + ' mt-3'} onClick={() => void load()}>Retry</button>
-    </div> : !data && <p role="status" className="text-sm text-slate-500">Loading mentor data…</p>}
+    </div> : !data && <p role="status" className="text-sm text-slate-500"><Loader /></p>}
     {tab === 'meetings' && <MentorMeetings role={role} />}
     {data && tab === 'progress' && <MentorProgress role={role} staff={data.staff} />}
     {role === 'staff' && tab === 'notes' && <MentorPrivateNotes />}

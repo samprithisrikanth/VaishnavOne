@@ -446,3 +446,91 @@ test('canteen staff can see and mark their own notifications', async () => {
   assert.equal((await call('canteen_staff',url)).data[0].is_read,true);
   assert.equal((await call('student',url)).data.length,0);
 });
+
+test('Today scopes classes, requests, private updates and announcements by role', async () => {
+  await call(null, '/today', undefined, 401);
+  await call('student', '/today', undefined, 403);
+  await call('staff', '/today?order=7', undefined, 400);
+  const now = new Date(Date.now() + 1000).toISOString();
+  const slot = { ...cohort, day_order: 6, period_start: 4, period_end: 5, status: 'active' };
+  await modelFor('academic_timetables').insertMany([
+    { ...slot, created_by: 'staff', course: 'My lecture' },
+    { ...slot, created_by: 'hod', course: 'Department lecture' },
+    { ...slot, created_by: 'other', department_id: 'other-dept', course: 'Private lecture' },
+    { ...slot, created_by: 'staff', course: 'Cancelled lecture', status: 'cancelled' },
+  ]);
+  await modelFor('event_notifications').create({ user_id: 'hod', title: 'HOD only', created_at: now });
+  await modelFor('official_information').create({
+    department_id: 'other-dept', audience: 'department', title: 'Other department', status: 'published', created_at: now,
+  });
+  const before = await call('staff', '/today');
+  const beforeHod = await call('hod', '/today');
+  await modelFor('visitors').create({ department_id: 'dept', person_to_meet_id: 'cover', status: 'pending_approval' });
+  const staff = await call('staff', '/today?order=6');
+  const hod = await call('hod', '/today?order=6');
+  assert.equal(staff.visits, before.visits);
+  assert.equal(hod.visits, beforeHod.visits + 1);
+  assert.ok(staff.classes.some(c => c.course === 'My lecture'));
+  assert.ok(!staff.classes.some(c => c.course === 'Department lecture'));
+  assert.ok(hod.classes.some(c => c.course === 'Department lecture'));
+  for (const view of [staff, hod]) {
+    assert.ok(!view.classes.some(c => ['Private lecture', 'Cancelled lecture'].includes(c.course)));
+    assert.ok(!view.notices.some(n => n.title === 'Other department'));
+    assert.ok(!view.substitutions.some(row => 'reason' in row));
+    assert.equal(view.dayOrder, 6);
+  }
+  assert.ok(hod.notifications.some(n => n.title === 'HOD only'));
+  assert.ok(!staff.notifications.some(n => n.title === 'HOD only'));
+  assert.ok(!(await call('staff', '/today?order=1')).classes.some(c => c.course === 'My lecture'));
+});
+
+test('Today shows upcoming campus activity and provides only aggregate leave and cover data to admins', async () => {
+  const booking = { requested_by: 'staff', hall_id: 'hall', status: 'approved', start_time: '10:00', end_time: '11:00' };
+  await modelFor('hall_bookings').insertMany([
+    { ...booking, booking_date: dateIn(1), event_name: 'Tomorrow workshop' },
+    { ...booking, booking_date: dateIn(-1), event_name: 'Past workshop' },
+  ]);
+  const campus = await call('campus_admin', '/today');
+  const admin = await call('super_admin', '/today');
+  assert.equal(admin.students, await User.countDocuments({ role: 'student', is_active: true }));
+  assert.equal(admin.staff, await User.countDocuments({ role: { $in: ['staff', 'hod'] }, is_active: true }));
+  assert.ok(admin.departments >= 1);
+  assert.equal(typeof campus.coverPending, 'number');
+  for (const view of [campus, admin]) {
+    assert.ok(view.agenda.some(item => item.title === 'Tomorrow workshop' && item.venue === 'Auditorium'));
+    assert.ok(!view.agenda.some(item => item.title === 'Past workshop'));
+    assert.equal(typeof view.leaves, 'number');
+    assert.ok(!('substitutions' in view || 'classes' in view));
+  }
+});
+
+test('Today separates pending leave approvals and respects delegated campus permissions', async () => {
+  const pending = { department_id: 'dept', status: 'pending', applicant_role: 'student', applicant_id: 'student' };
+  const before = await call('hod', '/today');
+  const beforeStaff = await call('staff', '/today');
+  await modelFor('leave_applications').insertMany([
+    { ...pending, duration_days: 1, current_stage: 'department_staff' },
+    { ...pending, duration_days: 4, current_stage: 'hod' },
+    { ...pending, duration_days: 1, current_stage: 'hod', applicant_role: 'staff', applicant_id: 'staff' },
+    { ...pending, department_id: 'other', duration_days: 5, current_stage: 'hod' },
+  ]);
+  const hod = await call('hod', '/today');
+  const staff = await call('staff', '/today');
+  assert.equal(hod.staffLeaves, before.staffLeaves + 1);
+  assert.equal(hod.studentLeaves, before.studentLeaves + 1);
+  assert.equal(staff.studentLeaves, beforeStaff.studentLeaves + 1);
+  assert.equal(staff.staffLeaves, 0);
+
+  for (const name of ['event_management_settings', 'classroom_settings']) {
+    await modelFor(name).updateOne({ setting_key: 'platform' },
+      { $set: { settings: { campus_admin_permissions: { view_all: false } } } }, { upsert: true });
+  }
+  await modelFor('events').create({ title: 'Restricted event', event_date: dateIn(1), status: 'approved' });
+  const campus = await call('campus_admin', '/today');
+  const superAdmin = await call('super_admin', '/today');
+  assert.equal(campus.canViewEvents, false);
+  assert.equal(campus.proposals, null);
+  assert.equal(campus.rooms, null);
+  assert.ok(!campus.agenda.some(item => item.type === 'events'));
+  assert.ok(superAdmin.agenda.some(item => item.title === 'Restricted event'));
+});

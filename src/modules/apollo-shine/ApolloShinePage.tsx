@@ -1,3 +1,4 @@
+import { Loader } from '@/components/ui/Loader';
 import { useCallback, useEffect, useState } from "react";
 import {
   Bell,
@@ -246,7 +247,7 @@ function EntryPass({
     );
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center vo-scrim vo-popup p-4"
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -1711,7 +1712,7 @@ export function ApolloShinePage({
 
       {detailsRequest && isStudent && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center vo-scrim vo-popup p-4"
           onClick={(event) => {
             if (event.target === event.currentTarget) setDetailsRequest(null);
           }}
@@ -1833,7 +1834,7 @@ export function ApolloShinePage({
       )}
       {reviewRequest && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center vo-scrim vo-popup p-4"
           onClick={(event) => {
             if (event.target === event.currentTarget) setReviewRequest(null);
           }}
@@ -2171,8 +2172,7 @@ function AnnouncementList({
 function Loading() {
   return (
     <div className="flex items-center justify-center gap-2 px-5 py-10 text-sm text-slate-500">
-      <Loader2 size={17} className="animate-spin text-violet-700" />
-      Loading Apollo Shine…
+      <Loader />
     </div>
   );
 }

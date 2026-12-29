@@ -1,3 +1,4 @@
+import { Loader } from '@/components/ui/Loader';
 import { useEffect, useState } from 'react';
 import {
   Users,
@@ -127,8 +128,7 @@ export function EventTeamRegistration({
   if (loading) {
     return (
       <div className="flex items-center justify-center gap-2 py-10 text-slate-500">
-        <Loader2 className="h-5 w-5 animate-spin" />
-        Loading team data...
+        <Loader />
       </div>
     );
   }

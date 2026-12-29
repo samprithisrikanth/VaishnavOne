@@ -12,11 +12,11 @@ export function StatusBadge({ status }: { status: ComplaintStatus }) {
     'Pending Verification': { container: 'bg-violet-50 text-violet-700', dot: 'bg-violet-400' },
     Resolved:             { container: 'bg-emerald-50 text-emerald-700', dot: 'bg-emerald-400' },
   };
-  const { container, dot } = map[status];
+  const { container, dot } = map[status] ?? map.Pending;
   return (
     <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${container}`}>
       <span className={`h-1.5 w-1.5 rounded-full shrink-0 ${dot}`} />
-      {status}
+      {status || 'Unknown'}
     </span>
   );
 }
@@ -28,11 +28,11 @@ export function PriorityBadge({ priority }: { priority: Priority }) {
     High:   { container: 'bg-orange-50 text-orange-700',  dot: 'bg-orange-400' },
     Urgent: { container: 'bg-rose-50 text-rose-700',      dot: 'bg-rose-500', pulse: true },
   };
-  const { container, dot, pulse } = map[priority];
+  const { container, dot, pulse } = map[priority] ?? map.Low;
   return (
     <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${container}`}>
       <span className={`h-1.5 w-1.5 rounded-full shrink-0 ${dot} ${pulse ? 'animate-pulse' : ''}`} />
-      {priority}
+      {priority || 'Unspecified'}
     </span>
   );
 }

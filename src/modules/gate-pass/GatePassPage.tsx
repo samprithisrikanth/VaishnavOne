@@ -1,3 +1,4 @@
+import { Loader } from '@/components/ui/Loader';
 import {
   useCallback,
   useEffect,
@@ -118,7 +119,7 @@ function QRDisplay({
   }, [qr]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center vo-scrim vo-popup p-4">
       <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-lg font-bold text-slate-900">
@@ -768,9 +769,8 @@ export function GatePassPage({
 
         {loading ? (
           <div className="flex items-center justify-center rounded-xl border border-slate-200 bg-white p-10">
-            <Loader2 className="h-6 w-6 animate-spin text-brand-600" />
             <span className="ml-2 text-sm text-slate-500">
-              Loading requests...
+              <Loader />
             </span>
           </div>
         ) : requests.length === 0 ? (

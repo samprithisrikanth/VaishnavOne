@@ -1,3 +1,4 @@
+import { Loader } from '@/components/ui/Loader';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Award, BarChart3, BookOpen, Check, ChevronDown, ExternalLink, Link, RefreshCw, Search, Sparkles, X } from 'lucide-react';
 import type { Role } from '@/types';
@@ -152,7 +153,7 @@ export function ScholarshipPage({ role }: { role: Role }) {
       {nav('opportunities','Opportunities')}{admin && <button type="button" className={tab === 'edit' && !editing ? primary : secondary} onClick={() => startEdit()}>Add scholarship</button>}{nav('participation',role === 'student' ? 'My history' : 'Participation & reports')}
       {tab === 'detail' && nav('detail','Scholarship details')}
     </nav>
-    {!data && <p className="text-sm text-slate-600">Loading scholarship workspace…</p>}
+    {!data && <p className="text-sm text-slate-600"><Loader /></p>}
     {tab === 'opportunities' && <section className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-semibold text-violet-950">{admin ? 'All opportunities' : 'Published opportunities'}</h2>{admin && <select aria-label="Filter by status" className={field + ' !w-auto'} value={filter} onChange={e => setFilter(e.target.value)}>{['all','pending','approved','published','rejected'].map(s => <option key={s} value={s}>{s === 'all' ? 'All statuses' : labels[s]}</option>)}</select>}</div>
       {visible.length ? <div className="grid gap-3 md:grid-cols-2">{visible.map(a => <article key={a.id} className="space-y-3 rounded-2xl border border-violet-200 bg-white p-4 shadow-sm">

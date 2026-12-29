@@ -1,3 +1,4 @@
+import { Loader } from '@/components/ui/Loader';
 import { useEffect, useMemo, useState } from 'react';
 import {
   ShieldCheck,
@@ -1150,8 +1151,7 @@ async function handleCreateEventAccount(event: React.FormEvent<HTMLFormElement>)
 
           {eventAccountsLoading ? (
             <div className="flex items-center gap-2 py-6 text-sm text-slate-500">
-              <Loader2 className="h-4 w-4 animate-spin" />
-              Loading programmes and accounts...
+              <Loader />
             </div>
           ) : academicProgrammes.length === 0 ? (
             <p className="text-sm text-slate-500 py-4">
@@ -1741,8 +1741,7 @@ function AssignModal({
 
       {loading ? (
         <div className="flex items-center justify-center gap-2 py-8 text-sm text-slate-500">
-          <Loader2 className="h-4 w-4 animate-spin" />
-          Loading assignment details...
+          <Loader />
         </div>
       ) : departments.length === 0 ? (
         <p className="py-6 text-center text-sm text-slate-500">

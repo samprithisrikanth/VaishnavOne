@@ -1,5 +1,6 @@
+import { Loader } from '@/components/ui/Loader';
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Bell, CalendarClock, Loader2, Save, ShieldCheck } from "lucide-react";
+import { Bell, CalendarClock, Save, ShieldCheck } from "lucide-react";
 import { api } from "@/lib/api";
 import { toast } from "@/lib/toast";
 import { ReportChart } from "@/components/ui/ReportChart";
@@ -230,8 +231,7 @@ export function EventAdminWorkspace({
   if (loading)
     return (
       <div className="card flex items-center gap-2 p-5 text-sm text-slate-500">
-        <Loader2 className="h-4 w-4 animate-spin" />
-        Loading event oversight…
+        <Loader />
       </div>
     );
   const notificationOptions: [

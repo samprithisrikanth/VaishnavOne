@@ -1,3 +1,4 @@
+import { Loader } from '@/components/ui/Loader';
 import { useRef, useState } from 'react';
 import { api } from '@/lib/api';
 
@@ -23,7 +24,7 @@ export function HodYearAllocations({ revision }: { revision: number }) {
       className={'rounded-lg border px-4 py-2 text-sm font-semibold ' + (year === i + 1 ? 'border-violet-700 bg-violet-700 text-white' : 'border-violet-200 bg-white text-violet-800')}
       onClick={() => void select(i + 1)}>Year {label}</button>)}</div>
     {!year && <p className="text-sm text-slate-500">Select a year to load students and mentors.</p>}
-    {loading && <p role="status">Loading allocations…</p>}
+    {loading && <p role="status"><Loader /></p>}
     {error && <p role="alert" className="text-sm text-red-700">{error} <button onClick={() => void select(year)}>Retry</button></p>}
     {!loading && !error && year > 0 && (rows.length ? <div className="overflow-x-auto rounded-lg border border-slate-200">
       <table className="w-full text-left text-sm"><thead className="bg-violet-50"><tr><th className="p-3">Student</th><th className="p-3">Mentor</th></tr></thead>

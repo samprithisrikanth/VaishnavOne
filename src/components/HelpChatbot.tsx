@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { MessageCircle, X, Send, Loader2 } from 'lucide-react';
@@ -12,14 +13,12 @@ export function HelpChatbot({ role, currentModule }: { role: string; currentModu
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  function toggleChat() {
-    if (open) {
-      setOpen(false);
-      return;
-    }
-
-    setOpen(true);
-  }
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(false); };
+    window.addEventListener('keydown', close);
+    return () => window.removeEventListener('keydown', close);
+  }, [open]);
 
   async function sendMessage(value = input) {
     const text = value.trim().slice(0, 1000);
@@ -59,9 +58,16 @@ export function HelpChatbot({ role, currentModule }: { role: string; currentModu
   }
 
   return (
-    <div className="fixed bottom-5 right-5 z-[100]">
-      {open && (
-        <section className="mb-3 flex h-[min(560px,76vh)] w-[min(380px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-[0_24px_64px_rgba(30,17,45,0.2)]">
+    <>
+      <button onClick={() => setOpen(!open)} aria-label={open ? 'Close help assistant' : 'Open help assistant'}
+        title="Campus help" aria-expanded={open}
+        className="mr-1 flex items-center gap-2 rounded-xl p-2 text-brand-700 transition hover:bg-brand-100 sm:bg-brand-50 sm:px-3">
+        <MessageCircle size={18} />
+        <span className="hidden text-xs font-semibold sm:inline">Campus help</span>
+      </button>
+      {open && createPortal(<>
+        <button className="vo-menu-scrim fixed inset-0 z-[9997]" aria-label="Dismiss chat" onClick={() => setOpen(false)} />
+        <section aria-label="Campus help" className="animate-scale-in fixed right-4 top-[70px] z-[9998] flex h-[min(560px,calc(100dvh-90px))] w-[min(380px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-[0_24px_64px_rgba(30,17,45,0.2)]">
           <header className="flex items-center justify-between bg-[#7650A8] px-4 py-3 text-white">
             <div className="flex items-center gap-2">
               <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white/15"><MessageCircle size={20} /></span>
@@ -87,7 +93,7 @@ export function HelpChatbot({ role, currentModule }: { role: string; currentModu
                 <div className={`max-w-[88%] whitespace-pre-wrap rounded-2xl px-3 py-2 text-sm leading-relaxed ${message.role === 'user' ? 'rounded-br-sm bg-[#7650A8] text-white' : 'rounded-bl-sm border border-slate-200 bg-white text-slate-700'}`}>{message.content}</div>
               </div>
             ))}
-            {busy && <div className="flex items-center gap-2 text-xs text-slate-500"><Loader2 size={14} className="animate-spin" /> Thinking…</div>}
+            {busy && <div className="flex items-center gap-2 text-xs text-slate-500"><Loader2 size={14} className="animate-spin" aria-label="Preparing response" /></div>}
             {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">{error}</p>}
           </div>
 
@@ -97,15 +103,7 @@ export function HelpChatbot({ role, currentModule }: { role: string; currentModu
           </form>
           <p className="bg-white px-3 pb-2 text-[10px] text-slate-400">Guidance only. The assistant cannot approve requests or change records.</p>
         </section>
-      )}
-      <div className="flex items-end justify-end">
-        <button onClick={toggleChat} aria-label={open ? 'Close help assistant' : 'Open help assistant'} aria-expanded={open} className="relative flex items-center gap-2.5 rounded-full border border-white/15 bg-[#281640] px-4 py-3 pl-5 text-white shadow-[0_12px_28px_rgba(40,22,64,0.28)] transition hover:-translate-y-0.5 hover:bg-[#392258] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-2">
-          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white/12">
-            {open ? <X size={17} /> : <MessageCircle size={17} />}
-          </span>
-          <span className="pr-1 text-sm font-semibold">{open ? 'Close assistant' : 'Campus help'}</span>
-        </button>
-      </div>
-    </div>
+      </>, document.body)}
+    </>
   );
 }

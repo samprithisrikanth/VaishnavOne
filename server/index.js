@@ -29,6 +29,7 @@ import substituteRoutes from './routes/substitutes.js';
 import leaveRoutes from './routes/leaves.js';
 import scholarshipRoutes from './routes/scholarships.js';
 import mentorConnectRoutes from './routes/mentorConnect.js';
+import todayRoutes from './routes/today.js';
 import visitorRoutes from './routes/visitors.js';
 import { startLibraryReminderSchedule } from './services/libraryReminders.js';
 import { startMentorReminderSchedule } from './services/mentorMeetings.js';
@@ -65,6 +66,7 @@ app.use('/api', (req, res, next) => {
   }
   next();
 });
+app.use('/api/today', todayRoutes);
 app.use('/api/medical', medicalRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/academics', academicRoutes);

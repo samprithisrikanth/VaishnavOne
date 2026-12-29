@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 
 export type PageId =
+  | 'today'
   | 'my-profile'
   | 'super-admin'
   | 'user-management'
@@ -75,7 +76,31 @@ export const STUDENT_NAV_GROUPS = [
   { label: 'Notices', icon: Megaphone, items: ['official-information'] },
 ] as const satisfies ReadonlyArray<{ label: string; icon: LucideIcon; items: readonly PageId[] }>;
 
+type NavGroup = { label: string; icon: LucideIcon; items: readonly PageId[] };
+
+export function groupsFor(role: Role): readonly NavGroup[] | undefined {
+  if (role === 'student') return STUDENT_NAV_GROUPS;
+  const faculty = role === 'staff' || role === 'hod';
+  if (!faculty && role !== 'super_admin' && role !== 'campus_admin') return;
+  return [
+    { label: 'Today', icon: Sun, items: ['today'] },
+    { label: 'Study', icon: BookOpen, items: faculty
+      ? ['academic-hub', 'scholarships', 'mentor-connect']
+      : ['scholarships', 'mentor-connect'] },
+    { label: 'Campus', icon: Building2, items: faculty
+      ? ['library', 'canteen', 'analytics', 'classrooms', 'events', 'apollo-shine']
+      : role === 'super_admin'
+        ? ['analytics', 'events', 'hall-booking', 'classrooms', 'canteen', 'apollo-shine', 'library']
+        : ['analytics', 'events', 'hall-booking', 'classrooms', 'apollo-shine', 'library', 'latecomers'] },
+    { label: 'Requests', icon: ClipboardList, items: faculty
+      ? ['staff-complaints', 'hall-booking', 'substitutes', 'leaves', 'gate-pass', 'latecomers']
+      : ['admin-complaints', 'leaves'] },
+    { label: 'Notices', icon: Megaphone, items: ['official-information'] },
+  ];
+}
+
 export const NAV_ITEMS: NavItem[] = [
+  { id: 'today', label: 'Today', icon: Sun, roles: ['staff', 'hod', 'campus_admin', 'super_admin'] },
   { id: 'campus-admin', label: 'My Dashboard', icon: LayoutDashboard, roles: ['campus_admin'] },
   // Super Admin
   {
@@ -196,7 +221,7 @@ export const NAV_ITEMS: NavItem[] = [
   { id: 'substitutes', label: 'Staff Substitute Management', icon: UsersRound, roles: ['staff', 'hod'] },
   { id: 'leaves', label: 'Leave Management', icon: CalendarDays, roles: ['student', 'staff', 'hod', 'campus_admin', 'super_admin'] },
   { id: 'scholarships', label: 'Scholarships', icon: GraduationCap, roles: ['student', 'staff', 'hod', 'campus_admin', 'super_admin'] },
-  { id: 'mentor-connect', label: 'MentorConnect', icon: UsersRound, roles: ['super_admin', 'campus_admin', 'hod', 'staff', 'student'] },
+  { id: 'mentor-connect', label: 'Mentor Connect', icon: UsersRound, roles: ['super_admin', 'campus_admin', 'hod', 'staff', 'student'] },
 
   // Gate Pass
   {
@@ -248,10 +273,11 @@ export const NAV_ITEMS: NavItem[] = [
 ];
 
 export const PAGE_TITLES: Record<PageId, string> = {
+  today: 'Today',
   'my-profile':       'My Profile',
-  'super-admin':      'Account Management',
+  'super-admin':      'Admin tools',
   'user-management':  'User Management',
-  'campus-admin':     'Account Management',
+  'campus-admin':     'Admin tools',
   'admin-complaints': 'Complaint Management',
   student:            'My Complaints',
   'official-information': 'Official Announcements',
@@ -268,7 +294,7 @@ export const PAGE_TITLES: Record<PageId, string> = {
   substitutes:        'Staff Substitute Management',
   leaves:             'Leave Management',
   scholarships:       'Scholarship Management',
-  'mentor-connect':   'MentorConnect',
+  'mentor-connect':   'Mentor Connect',
   'gate-pass':        'Gate Pass Management',
   events:             'College Event Management',
   latecomers:         'Recurring Latecomers',

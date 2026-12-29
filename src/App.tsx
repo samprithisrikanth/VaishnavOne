@@ -1,45 +1,47 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import type { Complaint, Role, User } from '@/types';
 
+import { Loader } from '@/components/ui/Loader';
+import { Today } from '@/pages/Today';
 import { LoginScreen } from '@/components/LoginScreen';
 import { Sidebar, Topbar } from '@/components/Layout';
 import { NAV_ITEMS, type PageId } from '@/nav';
-
-import { StudentDashboard } from '@/pages/StudentDashboard';
-import { AIAssistant } from '@/pages/AIAssistant';
-import { StaffDashboard } from '@/pages/StaffDashboard';
-import { AdminDashboard } from '@/pages/AdminDashboard';
-import { AnalyticsDashboard } from '@/pages/AnalyticsDashboard';
-import { SuperAdminDashboard } from '@/pages/SuperAdminDashboard';
-import { AdminHome } from '@/pages/AdminHome';
-import { MaintenanceDashboard } from '@/pages/MaintenanceDashboard';
-import { SecurityDashboard } from '@/pages/SecurityDashboard';
-import { VisitorApprovalPage } from '@/modules/security/VisitorManagement';
 
 import { getCurrentProfile, signOut } from '@/lib/auth';
 import { canAccessModule } from '@/lib/permissions';
 import { api } from '@/lib/api';
 import { getUnionComplaints } from '@/lib/complaints';
 
-import { HallBookingPage } from '@/modules/hall-booking/HallBookingPage';
-import { ClassroomPage } from '@/modules/classrooms/ClassroomPage';
-import { GatePassPage } from '@/modules/gate-pass/GatePassPage';
-import { LatecomerPage } from '@/modules/latecomers/LatecomerPage';
-import { EventsPage } from '@/modules/events/EventsPage';
-import { HelpChatbot } from '@/components/HelpChatbot';
 import { ToastHost } from '@/components/ui/ToastHost';
-import { OfficialInformationPage } from '@/modules/official-information/OfficialInformationPage';
-import { MeetingAnnouncementsPage } from '@/modules/meeting-announcements/MeetingAnnouncementsPage';
-import { ApolloShinePage } from '@/modules/apollo-shine/ApolloShinePage';
-import { AcademicPage } from '@/modules/academics/AcademicPage';
-import { LibraryPage } from '@/modules/library/LibraryPage';
-import { CanteenPage } from '@/modules/canteen/CanteenPage';
-import { StudentProfilePage } from '@/modules/student-profile/StudentProfilePage';
-import { MyProfilePage } from '@/modules/profile/MyProfilePage';
-import { SubstituteManagementPage } from '@/modules/substitutes/SubstituteManagementPage';
-import { LeavePage } from '@/modules/leaves/LeavePage';
-import { MentorConnectPage } from '@/modules/mentor-connect/MentorConnectPage';
-import { ScholarshipPage } from '@/modules/scholarships/ScholarshipPage';
+
+// Keep the sign-in screen and Today light. Load module code on first visit.
+const StudentDashboard = lazy(() => import('@/pages/StudentDashboard').then(m => ({ default: m.StudentDashboard })));
+const AIAssistant = lazy(() => import('@/pages/AIAssistant').then(m => ({ default: m.AIAssistant })));
+const StaffDashboard = lazy(() => import('@/pages/StaffDashboard').then(m => ({ default: m.StaffDashboard })));
+const AdminDashboard = lazy(() => import('@/pages/AdminDashboard').then(m => ({ default: m.AdminDashboard })));
+const AnalyticsDashboard = lazy(() => import('@/pages/AnalyticsDashboard').then(m => ({ default: m.AnalyticsDashboard })));
+const SuperAdminDashboard = lazy(() => import('@/pages/SuperAdminDashboard').then(m => ({ default: m.SuperAdminDashboard })));
+const AdminHome = lazy(() => import('@/pages/AdminHome').then(m => ({ default: m.AdminHome })));
+const MaintenanceDashboard = lazy(() => import('@/pages/MaintenanceDashboard').then(m => ({ default: m.MaintenanceDashboard })));
+const SecurityDashboard = lazy(() => import('@/pages/SecurityDashboard').then(m => ({ default: m.SecurityDashboard })));
+const VisitorApprovalPage = lazy(() => import('@/modules/security/VisitorManagement').then(m => ({ default: m.VisitorApprovalPage })));
+const HallBookingPage = lazy(() => import('@/modules/hall-booking/HallBookingPage').then(m => ({ default: m.HallBookingPage })));
+const ClassroomPage = lazy(() => import('@/modules/classrooms/ClassroomPage').then(m => ({ default: m.ClassroomPage })));
+const GatePassPage = lazy(() => import('@/modules/gate-pass/GatePassPage').then(m => ({ default: m.GatePassPage })));
+const LatecomerPage = lazy(() => import('@/modules/latecomers/LatecomerPage').then(m => ({ default: m.LatecomerPage })));
+const EventsPage = lazy(() => import('@/modules/events/EventsPage').then(m => ({ default: m.EventsPage })));
+const OfficialInformationPage = lazy(() => import('@/modules/official-information/OfficialInformationPage').then(m => ({ default: m.OfficialInformationPage })));
+const MeetingAnnouncementsPage = lazy(() => import('@/modules/meeting-announcements/MeetingAnnouncementsPage').then(m => ({ default: m.MeetingAnnouncementsPage })));
+const ApolloShinePage = lazy(() => import('@/modules/apollo-shine/ApolloShinePage').then(m => ({ default: m.ApolloShinePage })));
+const AcademicPage = lazy(() => import('@/modules/academics/AcademicPage').then(m => ({ default: m.AcademicPage })));
+const LibraryPage = lazy(() => import('@/modules/library/LibraryPage').then(m => ({ default: m.LibraryPage })));
+const CanteenPage = lazy(() => import('@/modules/canteen/CanteenPage').then(m => ({ default: m.CanteenPage })));
+const StudentProfilePage = lazy(() => import('@/modules/student-profile/StudentProfilePage').then(m => ({ default: m.StudentProfilePage })));
+const MyProfilePage = lazy(() => import('@/modules/profile/MyProfilePage').then(m => ({ default: m.MyProfilePage })));
+const SubstituteManagementPage = lazy(() => import('@/modules/substitutes/SubstituteManagementPage').then(m => ({ default: m.SubstituteManagementPage })));
+const LeavePage = lazy(() => import('@/modules/leaves/LeavePage').then(m => ({ default: m.LeavePage })));
+const MentorConnectPage = lazy(() => import('@/modules/mentor-connect/MentorConnectPage').then(m => ({ default: m.MentorConnectPage })));
+const ScholarshipPage = lazy(() => import('@/modules/scholarships/ScholarshipPage').then(m => ({ default: m.ScholarshipPage })));
 
 export default function App({ initialResetToken = '' }: { initialResetToken?: string }) {
   const [user, setUser] = useState<User | null>(null);
@@ -56,7 +58,7 @@ export default function App({ initialResetToken = '' }: { initialResetToken?: st
 
   // Load complaints for roles that need the overview
   useEffect(() => {
-    if (!user || !['campus_admin', 'super_admin'].includes(user.role)) return;
+    if (!user || !['campus_admin', 'super_admin'].includes(user.role) || !['admin-complaints', 'analytics'].includes(page)) return;
     let active = true;
     void (async () => {
       try {
@@ -67,7 +69,7 @@ export default function App({ initialResetToken = '' }: { initialResetToken?: st
       }
     })();
     return () => { active = false; };
-  }, [user]);
+  }, [user, page]);
 
   // Auth state
   useEffect(() => {
@@ -193,16 +195,7 @@ export default function App({ initialResetToken = '' }: { initialResetToken?: st
     />;
   }
 
-  if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F3F0F7]">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-[#7650A8] mx-auto mb-4" />
-          <p className="text-sm text-[#786D83]">Loading VaishnavOne...</p>
-        </div>
-      </div>
-    );
-  }
+  if (loading) return <Loader screen />;
 
   if (!user || !role) {
     return <LoginScreen onLogin={login} />;
@@ -211,7 +204,7 @@ export default function App({ initialResetToken = '' }: { initialResetToken?: st
   return (
     <>
       <ToastHost />
-    <div className="flex h-screen overflow-hidden bg-[#F8F7FB]">
+    <div className="flex h-screen h-[100dvh] overflow-hidden bg-[#F8F7FB]">
       <Sidebar
         user={user}
         activePage={page}
@@ -222,6 +215,7 @@ export default function App({ initialResetToken = '' }: { initialResetToken?: st
 
       <div className="flex-1 flex flex-col min-w-0">
         <Topbar
+          key={user.id}
           user={user}
           activePage={page}
           onLogout={logout}
@@ -230,161 +224,163 @@ export default function App({ initialResetToken = '' }: { initialResetToken?: st
           onNavigatePassword={() => { setProfileSection('password'); setProfileNavigationRequest((request) => request + 1); setPage('my-profile'); }}
         />
 
-        <main className="flex-1 overflow-y-auto px-4 py-5 sm:px-7 sm:py-7 lg:px-8">
-          <div className="mx-auto min-h-full max-w-[1440px] animate-fade-in">
+        <main key={[user.id, page].join("-")} className="workspace-main flex-1 overflow-y-auto px-4 py-5 sm:px-7 sm:py-7 lg:px-8">
+          <Suspense fallback={<div className="grid min-h-[55vh] place-items-center"><Loader /></div>}>
+            <div className="mx-auto min-h-full max-w-[1440px] vo-page">
+              {page === 'today' && <Today user={user} onNavigate={setPage} />}
 
-            {/* ── Super Admin ─────────────────────────────────────────── */}
-            {page === 'super-admin' && role === 'super_admin' && (
-              <AdminHome user={user} />
-            )}
+              {/* ── Super Admin ─────────────────────────────────────────── */}
+              {page === 'super-admin' && role === 'super_admin' && (
+                <AdminHome user={user} />
+              )}
 
-            {page === 'user-management' && role === 'super_admin' && (
-              <SuperAdminDashboard />
-            )}
+              {page === 'user-management' && role === 'super_admin' && (
+                <SuperAdminDashboard />
+              )}
 
-            {page === 'my-profile' && role && (
-              <MyProfilePage user={user} onUserUpdate={setUser} onLogout={() => void logout()} initialSection={profileSection} navigationRequest={profileNavigationRequest} />
-            )}
+              {page === 'my-profile' && role && (
+                <MyProfilePage user={user} onUserUpdate={setUser} onLogout={() => void logout()} initialSection={profileSection} navigationRequest={profileNavigationRequest} />
+              )}
 
-            {/* ── Campus Admin overview ────────────────────────────────── */}
-            {page === 'campus-admin' && role === 'campus_admin' && (
-              <AdminHome user={user} />
-            )}
+              {/* ── Campus Admin overview ────────────────────────────────── */}
+              {page === 'campus-admin' && role === 'campus_admin' && (
+                <AdminHome user={user} />
+              )}
 
-            {page === 'admin-complaints' && role && ['campus_admin', 'super_admin'].includes(role) && (
-              <AdminDashboard
-                complaints={complaints}
-                onUpdateComplaint={updateComplaint}
-                view="complaints"
-              />
-            )}
-
-            {/* ── Student: my complaints ───────────────────────────────── */}
-            {page === 'student' && role === 'student' && (
-              <StudentDashboard
-                studentId={user.id}
-                studentName={user.name}
-              />
-            )}
-
-            {page === 'official-information' && (
-              <OfficialInformationPage user={user} />
-            )}
-
-            {page === 'meeting-announcements' && role && ['campus_admin', 'super_admin'].includes(role) && (
-              <MeetingAnnouncementsPage user={user} />
-            )}
-
-            {page === 'student-profile' && role === 'student' && (
-              <StudentProfilePage user={user} />
-            )}
-
-            {page === 'academic-hub' && role && ['staff','hod'].includes(role) && (
-              <AcademicPage user={user} />
-            )}
-
-            {page === 'library' && role && (
-              <LibraryPage user={user} onNavigate={setPage} />
-            )}
-            {page === 'library-add-book' && ['librarian', 'campus_admin', 'super_admin'].includes(role) && (
-              <LibraryPage user={user} view="add-book" onNavigate={setPage} />
-            )}
-            {['canteen','canteen-cafeteria','canteen-foodies-gram'].includes(page) && role && ['student', 'staff', 'hod', 'campus_admin', 'super_admin', 'canteen_staff'].includes(role) && (
-              <CanteenPage key={page} user={user} initialOutlet={page==='canteen-cafeteria'?'cafeteria':page==='canteen-foodies-gram'?'foodies-gram':undefined} />
-            )}
-
-            {/* ── AI Complaint Assistant ───────────────────────────────── */}
-            {page === 'ai-assistant' && (
-              <AIAssistant role={role!} />
-            )}
-
-            {/* ── Staff / HOD: complaints ──────────────────────────────── */}
-            {page === 'staff-complaints' &&
-              (role === 'staff' || role === 'hod') && (
-                <StaffDashboard
-                  staffId={user.id}
-                  staffName={user.name}
-                  role={role === 'hod' ? 'hod' : 'staff'}
+              {page === 'admin-complaints' && role && ['campus_admin', 'super_admin'].includes(role) && (
+                <AdminDashboard
+                  complaints={complaints}
+                  onUpdateComplaint={updateComplaint}
+                  view="complaints"
                 />
               )}
 
-            {/* ── Maintenance: assigned complaints ────────────────────── */}
-            {page === 'maintenance' && role === 'maintenance' && (
-              <MaintenanceDashboard
-                userId={user.id}
-                userName={user.name}
-              />
-            )}
+              {/* ── Student: my complaints ───────────────────────────────── */}
+              {page === 'student' && role === 'student' && (
+                <StudentDashboard
+                  studentId={user.id}
+                  studentName={user.name}
+                />
+              )}
 
-            {/* ── Security: gate pass scanner ──────────────────────────── */}
-            {page === 'security' && role === 'security' && (
-              <SecurityDashboard />
-            )}
-            {page === 'visitor-approvals' && role && ['staff', 'hod', 'campus_admin', 'super_admin'].includes(role) && (
-              <VisitorApprovalPage user={user} />
-            )}
+              {page === 'official-information' && (
+                <OfficialInformationPage user={user} />
+              )}
 
-            {/* ── Analytics ────────────────────────────────────────────── */}
-            {page === 'analytics' && role && (
-              <AnalyticsDashboard
-                complaints={complaints}
-                role={role}
-                departmentId={user.department}
-              />
-            )}
+              {page === 'meeting-announcements' && role && ['campus_admin', 'super_admin'].includes(role) && (
+                <MeetingAnnouncementsPage user={user} />
+              )}
 
-            {/* ── Hall Booking ─────────────────────────────────────────── */}
-            {page === 'hall-booking' && role && canAccessModule(role, 'hall-booking', 'view') && (
-              <HallBookingPage userId={user.id} role={role} />
-            )}
+              {page === 'student-profile' && role === 'student' && (
+                <StudentProfilePage user={user} />
+              )}
 
-            {/* ── Classroom Management ─────────────────────────────────── */}
-            {page === 'classrooms' && role && canAccessModule(role, 'classrooms', 'view') && (
-              <ClassroomPage role={role} />
-            )}
-            {page === 'substitutes' && role && ['staff','hod'].includes(role) && <SubstituteManagementPage role={role} />}
-            {page === 'leaves' && role && ['student','staff','hod','campus_admin','super_admin'].includes(role) && <LeavePage user={user} />}
-            {page === 'scholarships' && role && ['student','staff','hod','campus_admin','super_admin'].includes(role) && <ScholarshipPage role={role} />}
-            {page === 'mentor-connect' && role && ['super_admin','campus_admin','hod','staff','student'].includes(role) && <MentorConnectPage role={role} />}
+              {page === 'academic-hub' && role && ['staff','hod'].includes(role) && (
+                <AcademicPage user={user} />
+              )}
 
-            {/* ── Gate Pass ────────────────────────────────────────────── */}
-            {page === 'gate-pass' && (
-              <GatePassPage userId={user.id} userName={user.name} userShift={user.shift} role={role} />
-            )}
+              {page === 'library' && role && (
+                <LibraryPage user={user} onNavigate={setPage} />
+              )}
+              {page === 'library-add-book' && ['librarian', 'campus_admin', 'super_admin'].includes(role) && (
+                <LibraryPage user={user} view="add-book" onNavigate={setPage} />
+              )}
+              {['canteen','canteen-cafeteria','canteen-foodies-gram'].includes(page) && role && ['student', 'staff', 'hod', 'campus_admin', 'super_admin', 'canteen_staff'].includes(role) && (
+                <CanteenPage key={page} user={user} initialOutlet={page==='canteen-cafeteria'?'cafeteria':page==='canteen-foodies-gram'?'foodies-gram':undefined} />
+              )}
 
-            {/* ── Latecomer Management ─────────────────────────────────── */}
-            {page === 'latecomers' && (
-              <LatecomerPage userId={user.id} role={role} />
-            )}
+              {/* ── AI Complaint Assistant ───────────────────────────────── */}
+              {page === 'ai-assistant' && (
+                <AIAssistant role={role!} />
+              )}
 
-            {/* ── Events ───────────────────────────────────────────────── */}
-            {page === 'events' && (
-              <EventsPage role={role} userName={user.name} />
-            )}
+              {/* ── Staff / HOD: complaints ──────────────────────────────── */}
+              {page === 'staff-complaints' &&
+                (role === 'staff' || role === 'hod') && (
+                  <StaffDashboard
+                    staffId={user.id}
+                    staffName={user.name}
+                    role={role === 'hod' ? 'hod' : 'staff'}
+                  />
+                )}
 
-            {page === 'apollo-shine' && ['student', 'staff'].includes(role) && (
-              <ApolloShinePage user={user} />
-            )}
-            {page === 'apollo-shine' && role === 'hod' && (
-              <ApolloShinePage user={user} view="announcements" />
-            )}
-            {page === 'apollo-shine' && ['campus_admin', 'super_admin'].includes(role) && (
-              <ApolloShinePage user={user} view="medicine-stocks" />
-            )}
-            {page === 'health-care' && role === 'apollo_caretaker' && (
-              <ApolloShinePage user={user} view="health-care" />
-            )}
-            {page === 'apollo-updates' && role === 'apollo_caretaker' && (
-              <ApolloShinePage user={user} view="updates" />
-            )}
-            {page === 'apollo-medicine-stocks' && role === 'apollo_caretaker' && (
-              <ApolloShinePage user={user} view="medicine-stocks" />
-            )}
+              {/* ── Maintenance: assigned complaints ────────────────────── */}
+              {page === 'maintenance' && role === 'maintenance' && (
+                <MaintenanceDashboard
+                  userId={user.id}
+                  userName={user.name}
+                />
+              )}
 
-          </div>
+              {/* ── Security: gate pass scanner ──────────────────────────── */}
+              {page === 'security' && role === 'security' && (
+                <SecurityDashboard />
+              )}
+              {page === 'visitor-approvals' && role && ['staff', 'hod', 'campus_admin', 'super_admin'].includes(role) && (
+                <VisitorApprovalPage user={user} />
+              )}
+
+              {/* ── Analytics ────────────────────────────────────────────── */}
+              {page === 'analytics' && role && (
+                <AnalyticsDashboard
+                  complaints={complaints}
+                  role={role}
+                  departmentId={user.department}
+                />
+              )}
+
+              {/* ── Hall Booking ─────────────────────────────────────────── */}
+              {page === 'hall-booking' && role && canAccessModule(role, 'hall-booking', 'view') && (
+                <HallBookingPage userId={user.id} role={role} />
+              )}
+
+              {/* ── Classroom Management ─────────────────────────────────── */}
+              {page === 'classrooms' && role && canAccessModule(role, 'classrooms', 'view') && (
+                <ClassroomPage role={role} />
+              )}
+              {page === 'substitutes' && role && ['staff','hod'].includes(role) && <SubstituteManagementPage role={role} />}
+              {page === 'leaves' && role && ['student','staff','hod','campus_admin','super_admin'].includes(role) && <LeavePage user={user} />}
+              {page === 'scholarships' && role && ['student','staff','hod','campus_admin','super_admin'].includes(role) && <ScholarshipPage role={role} />}
+              {page === 'mentor-connect' && role && ['super_admin','campus_admin','hod','staff','student'].includes(role) && <MentorConnectPage role={role} />}
+
+              {/* ── Gate Pass ────────────────────────────────────────────── */}
+              {page === 'gate-pass' && (
+                <GatePassPage userId={user.id} userName={user.name} userShift={user.shift} role={role} />
+              )}
+
+              {/* ── Latecomer Management ─────────────────────────────────── */}
+              {page === 'latecomers' && (
+                <LatecomerPage userId={user.id} role={role} />
+              )}
+
+              {/* ── Events ───────────────────────────────────────────────── */}
+              {page === 'events' && (
+                <EventsPage role={role} userName={user.name} />
+              )}
+
+              {page === 'apollo-shine' && ['student', 'staff'].includes(role) && (
+                <ApolloShinePage user={user} />
+              )}
+              {page === 'apollo-shine' && role === 'hod' && (
+                <ApolloShinePage user={user} view="announcements" />
+              )}
+              {page === 'apollo-shine' && ['campus_admin', 'super_admin'].includes(role) && (
+                <ApolloShinePage user={user} view="medicine-stocks" />
+              )}
+              {page === 'health-care' && role === 'apollo_caretaker' && (
+                <ApolloShinePage user={user} view="health-care" />
+              )}
+              {page === 'apollo-updates' && role === 'apollo_caretaker' && (
+                <ApolloShinePage user={user} view="updates" />
+              )}
+              {page === 'apollo-medicine-stocks' && role === 'apollo_caretaker' && (
+                <ApolloShinePage user={user} view="medicine-stocks" />
+              )}
+
+            </div>
+          </Suspense>
         </main>
       </div>
-      {!['apollo_caretaker', 'librarian'].includes(role) && <HelpChatbot role={role} currentModule={String(page)} />}
     </div>
     </>
   );

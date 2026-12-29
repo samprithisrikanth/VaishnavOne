@@ -1,3 +1,4 @@
+import { Loader } from '@/components/ui/Loader';
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import {
@@ -1005,8 +1006,7 @@ export function EventsPage({ role, userName = "Student" }: EventsPageProps) {
                     </h3>
                     {historyLoading ? (
                       <div className="flex items-center gap-2 py-5 text-sm text-violet-800">
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                        Loading history…
+                        <Loader />
                       </div>
                     ) : historyError ? (
                       <p className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">
@@ -1477,8 +1477,7 @@ export function EventsPage({ role, userName = "Student" }: EventsPageProps) {
 
                 {loading ? (
                   <div className="flex items-center justify-center gap-2 py-16 text-slate-500">
-                    <Loader2 className="h-5 w-5 animate-spin" />
-                    Loading events...
+                    <Loader />
                   </div>
                 ) : filteredEvents.length === 0 ? (
                   <div className="flex flex-col items-center justify-center py-16 text-center">
@@ -1988,8 +1987,7 @@ export function EventsPage({ role, userName = "Student" }: EventsPageProps) {
 
         {participantsLoading ? (
           <div className="flex items-center justify-center gap-2 py-12 text-slate-500">
-            <Loader2 className="h-5 w-5 animate-spin" />
-            Loading participants...
+            <Loader />
           </div>
         ) : (
           <>
@@ -2175,8 +2173,7 @@ export function EventsPage({ role, userName = "Student" }: EventsPageProps) {
       >
         {historyLoading ? (
           <div className="flex items-center justify-center gap-2 py-10 text-slate-500">
-            <Loader2 className="h-5 w-5 animate-spin" />
-            Loading...
+            <Loader />
           </div>
         ) : historyError ? (
           <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">

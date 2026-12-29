@@ -1,3 +1,4 @@
+import { Loader } from '@/components/ui/Loader';
 import { useEffect, useState } from 'react';
 import {
   Bell,
@@ -107,7 +108,7 @@ export function EventNotificationsPanel({ onClose }: EventNotificationsProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-end bg-black/40 p-4"
+      className="fixed inset-0 z-50 flex items-start justify-end vo-scrim vo-popup p-4"
       onClick={onClose}
     >
       <div
@@ -159,8 +160,7 @@ export function EventNotificationsPanel({ onClose }: EventNotificationsProps) {
         <div className="max-h-[calc(100vh-180px)] overflow-y-auto">
           {loading ? (
             <div className="flex items-center justify-center gap-2 py-10 text-slate-500">
-              <Loader2 className="h-4 w-4 animate-spin" />
-              Loading...
+              <Loader />
             </div>
           ) : error ? (
             <div className="p-4 text-sm text-red-600">{error}</div>

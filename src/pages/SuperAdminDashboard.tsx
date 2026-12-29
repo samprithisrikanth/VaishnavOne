@@ -1,3 +1,4 @@
+import { Loader } from '@/components/ui/Loader';
 import { useEffect, useState } from 'react';
 import {
   Plus,
@@ -345,8 +346,7 @@ export function SuperAdminDashboard() {
         {/* Table */}
         {loading ? (
           <div className="flex items-center justify-center gap-2 py-16 text-slate-500">
-            <Loader2 className="h-5 w-5 animate-spin" />
-            Loading users...
+            <Loader />
           </div>
         ) : (
           <div className="mt-4 overflow-x-auto rounded-xl border border-slate-200">
@@ -448,7 +448,7 @@ export function SuperAdminDashboard() {
       {/* Edit Role Modal */}
       {editTarget && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center vo-scrim vo-popup p-4"
           onClick={() => setEditTarget(null)}
         >
           <div
@@ -534,7 +534,7 @@ export function SuperAdminDashboard() {
       {/* Create User Modal */}
       {showCreate && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center vo-scrim vo-popup p-4"
           onClick={() => setShowCreate(false)}
         >
           <div

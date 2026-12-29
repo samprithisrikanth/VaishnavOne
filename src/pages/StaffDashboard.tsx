@@ -1,3 +1,4 @@
+import { Loader } from '@/components/ui/Loader';
 
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -272,8 +273,7 @@ export function StaffDashboard({
 
         {loading ? (
           <div className="py-12 flex justify-center items-center gap-2 text-sm text-slate-500">
-            <Loader2 className="h-5 w-5 animate-spin" />
-            {isHod ? "Loading department complaints..." : "Loading assigned complaints..."}
+            <Loader />
           </div>
         ) : filtered.length === 0 ? (
           <div className="py-12 text-center text-slate-400 text-sm">

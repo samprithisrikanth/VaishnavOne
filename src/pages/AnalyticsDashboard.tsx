@@ -1,3 +1,4 @@
+import { Loader } from '@/components/ui/Loader';
 
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -447,7 +448,7 @@ export function AnalyticsDashboard({
 
         {departmentLoading ? (
           <p className="text-sm text-slate-400 py-5 text-center">
-            Loading department data...
+            <Loader />
           </p>
         ) : departmentPerformance.length === 0 ? (
           <p className="text-sm text-slate-400 py-5 text-center">

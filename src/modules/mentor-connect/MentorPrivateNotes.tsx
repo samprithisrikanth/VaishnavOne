@@ -1,3 +1,4 @@
+import { Loader } from '@/components/ui/Loader';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { toast } from '@/lib/toast';
@@ -51,7 +52,7 @@ export function MentorPrivateNotes() {
         <p className="text-sm text-slate-600">Your confidential mentoring notes and follow-ups.</p></div>
       <button className={button} onClick={() => setEditing(!editing)}>{editing ? 'Close form' : 'Add note'}</button>
     </header>
-    {loading && <p role="status" className="text-sm text-slate-600">Loading notes…</p>}
+    {loading && <p role="status" className="text-sm text-slate-600"><Loader /></p>}
     {error && <div role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-900">{error} <button className={button} onClick={() => void load()}>Retry</button></div>}
     {editing && <form className="grid gap-3 rounded-xl border border-amber-200 bg-amber-50/50 p-4 sm:grid-cols-2" onSubmit={e => { e.preventDefault(); void save(); }}>
       <label className="text-sm">Meeting<select className={field} required value={meeting} onChange={e => { setMeeting(e.target.value); setStudent(''); }}>

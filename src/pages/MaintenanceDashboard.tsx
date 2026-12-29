@@ -1,3 +1,4 @@
+import { Loader } from '@/components/ui/Loader';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Wrench,
@@ -175,8 +176,7 @@ async function handleUpdate() {
 
         {loading ? (
           <div className="flex items-center justify-center gap-2 py-16 text-slate-500">
-            <Loader2 className="h-5 w-5 animate-spin" />
-            Loading complaints...
+            <Loader />
           </div>
         ) : filtered.length === 0 ? (
           <div className="flex flex-col items-center py-16 text-center">
@@ -280,7 +280,7 @@ async function handleUpdate() {
       {/* Update status modal */}
       {updateTarget && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center vo-scrim vo-popup p-4"
           onClick={() => setUpdateTarget(null)}
         >
           <div

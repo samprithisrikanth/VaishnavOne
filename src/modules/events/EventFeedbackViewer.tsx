@@ -1,5 +1,6 @@
+import { Loader } from '@/components/ui/Loader';
 import { useEffect, useState } from 'react';
-import { Star, Loader2, MessageSquare, TrendingUp } from 'lucide-react';
+import { Star, MessageSquare, TrendingUp } from 'lucide-react';
 import { getEventFeedbackSummary } from '@/lib/events';
 import type { CampusEvent, FeedbackSummary, FeedbackRating } from './event.types';
 
@@ -30,8 +31,7 @@ export function EventFeedbackViewer({ event }: EventFeedbackViewerProps) {
   if (loading) {
     return (
       <div className="flex items-center justify-center gap-2 py-8 text-slate-500">
-        <Loader2 className="h-4 w-4 animate-spin" />
-        Loading feedback...
+        <Loader />
       </div>
     );
   }

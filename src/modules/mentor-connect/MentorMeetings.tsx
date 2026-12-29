@@ -1,3 +1,4 @@
+import { Loader } from '@/components/ui/Loader';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { toast } from '@/lib/toast';
@@ -41,7 +42,7 @@ export function MentorMeetings({ role }: { role: Role }) {
   const visible = meetings.filter(m => filter === 'all' || (filter === 'upcoming' ? ['scheduled','rescheduled'].includes(m.status) : m.status === filter));
   return <div className="space-y-5">
     {loadError && <div role="alert" className="rounded-lg bg-red-50 p-4 text-sm text-red-900">{loadError} <button className={secondary} onClick={() => void load()}>Retry</button></div>}
-    {!loaded && !loadError && <p role="status" className="text-sm text-slate-600">Loading meetings and mentees…</p>}
+    {!loaded && !loadError && <p role="status" className="text-sm text-slate-600"><Loader /></p>}
     {loaded && role === 'staff' && <form className="space-y-3 rounded-xl border border-violet-200 bg-violet-50/50 p-5" onSubmit={e => {
       e.preventDefault(); void run(async () => { await api.mentors.post('/meetings', { ...form, academic_year: year, student_ids: selected }); setForm(blank); setSelected([]); }, 'Meeting scheduled.');
     }}>

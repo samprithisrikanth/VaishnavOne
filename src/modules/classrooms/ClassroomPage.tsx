@@ -1,3 +1,4 @@
+import { Loader } from '@/components/ui/Loader';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -551,7 +552,7 @@ export function ClassroomPage({ role }: Props) {
           <h2 className="text-lg font-semibold text-slate-900">Total Campus Classrooms</h2>
           <p className="mt-1 text-sm text-slate-600">Complete list of classrooms and learning spaces created for this campus.</p>
         </div>
-        {loading ? <div className="p-10 text-center text-sm text-slate-500">Loading classrooms...</div> : campusClassrooms.length === 0 ? <div className="p-10 text-center text-sm text-slate-500">No classrooms have been created yet.</div> : <div className="space-y-5 p-5">
+        {loading ? <div className="p-10 text-center text-sm text-slate-500"><Loader /></div> : campusClassrooms.length === 0 ? <div className="p-10 text-center text-sm text-slate-500">No classrooms have been created yet.</div> : <div className="space-y-5 p-5">
           {!selectedCampusBlock ? <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{[...new Set(campusClassrooms.map((room) => room.building))].sort().map((block, index) => {
             const roomsInBlock = campusClassrooms.filter((room) => room.building === block);
             const blockTones = ['border-violet-200 bg-violet-50 text-violet-950', 'border-sky-200 bg-sky-50 text-sky-950', 'border-emerald-200 bg-emerald-50 text-emerald-950', 'border-amber-200 bg-amber-50 text-amber-950', 'border-rose-200 bg-rose-50 text-rose-950', 'border-teal-200 bg-teal-50 text-teal-950'];
@@ -675,8 +676,7 @@ export function ClassroomPage({ role }: Props) {
       {/* Room list */}
       {loading ? (
         <div className="rounded-xl border border-violet-100 bg-white p-12 text-center text-sm text-slate-500">
-          <RefreshCw className="animate-spin mx-auto mb-2 text-slate-400" size={22} />
-          Loading classrooms...
+          <Loader />
         </div>
       ) : filteredClassrooms.length === 0 ? (
         <div className="rounded-xl border border-violet-100 bg-white p-12 text-center">

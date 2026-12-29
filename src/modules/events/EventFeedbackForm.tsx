@@ -1,3 +1,4 @@
+import { Loader } from '@/components/ui/Loader';
 import { useState } from 'react';
 import { Star, MessageSquare, Loader2, CheckCircle2 } from 'lucide-react';
 import { submitEventFeedback, getMyEventFeedback } from '@/lib/events';
@@ -73,8 +74,7 @@ export function EventFeedbackForm({ event, onClose }: EventFeedbackFormProps) {
   if (checkingExisting) {
     return (
       <div className="flex items-center justify-center gap-2 py-10 text-slate-500">
-        <Loader2 className="h-5 w-5 animate-spin" />
-        Loading...
+        <Loader />
       </div>
     );
   }

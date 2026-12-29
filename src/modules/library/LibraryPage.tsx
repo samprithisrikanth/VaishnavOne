@@ -1,3 +1,4 @@
+import { Loader } from '@/components/ui/Loader';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Archive, BookOpen, Check, Clock3, Loader2, Plus, RefreshCw, Search, Users, X } from 'lucide-react';
 import type { Role, User } from '@/types';
@@ -323,4 +324,4 @@ function PanelTitle({ title, subtitle }: { title: string; subtitle?: string }) {
 function Status({ status }: { status: string }) { const classes = status === 'borrowed' ? 'bg-blue-50 text-blue-700' : status === 'overdue' || status === 'rejected' ? 'bg-rose-50 text-rose-700' : status === 'returned' || status === 'approved' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'; return <span className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold capitalize ${classes}`}>{status === 'overdue' ? <Clock3 size={13}/> : null}{status}</span>; }
 function ReviewActions({ id, saving, note, onNote, onApprove, onReject }: { id: string; saving: boolean; note: string; onNote: (value: string) => void; onApprove: () => void; onReject: () => void }) { return <div className="flex flex-wrap items-end gap-2 border-t border-violet-100 pt-3"><label className="min-w-[220px] flex-1 text-xs font-medium text-slate-600">Review note (optional)<input value={note} onChange={(e) => onNote(e.target.value)} className={`${control} mt-1`}/></label><button disabled={saving} onClick={onReject} className={`${button} border border-rose-200 bg-white text-rose-700 hover:bg-rose-50`}><X size={15}/>Reject</button><button disabled={saving} onClick={onApprove} className={`${button} bg-violet-700 text-white hover:bg-violet-800`}><Check size={15}/>Approve</button></div>; }
 function Empty({ children }: { children: string }) { return <p className="px-4 py-12 text-center text-sm text-slate-500">{children}</p>; }
-function Loading() { return <p className="flex items-center justify-center gap-2 px-4 py-12 text-sm text-slate-500"><Loader2 size={17} className="animate-spin text-violet-700"/>Loading Library…</p>; }
+function Loading() { return <p className="flex items-center justify-center gap-2 px-4 py-12 text-sm text-slate-500"><Loader /></p>; }

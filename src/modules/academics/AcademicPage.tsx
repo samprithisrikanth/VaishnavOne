@@ -1,3 +1,4 @@
+import { Loader } from '@/components/ui/Loader';
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   BookOpen,
@@ -1672,7 +1673,7 @@ export function AcademicPage({
 
               {editingCell && (
                 <div
-                  className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4"
+                  className="fixed inset-0 z-50 flex items-center justify-center vo-scrim vo-popup p-4"
                   role="presentation"
                   onMouseDown={(event) => {
                     if (event.target === event.currentTarget && !saving)
@@ -2873,8 +2874,7 @@ function Empty({ children }: { children: string }) {
 function Loading() {
   return (
     <p className="flex items-center justify-center gap-2 px-4 py-10 text-sm text-slate-500">
-      <Loader2 size={16} className="animate-spin text-violet-700" />
-      Loading Academic Hub…
+      <Loader />
     </p>
   );
 }

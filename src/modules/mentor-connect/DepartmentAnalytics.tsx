@@ -1,3 +1,4 @@
+import { Loader } from '@/components/ui/Loader';
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { ReportChart } from '@/components/ui/ReportChart';
@@ -21,7 +22,7 @@ export function DepartmentAnalytics() {
         <p className="text-sm text-slate-600">College mentoring activity by department.</p></div>
       <button className="rounded-lg border border-violet-200 px-3 py-2 text-sm text-violet-800" onClick={() => void load()}>Refresh</button>
     </header>
-    {loading && <p role="status">Loading analytics…</p>}
+    {loading && <p role="status"><Loader /></p>}
     {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
     {!loading && !error && rows.length > 0 && <div className="grid gap-3 lg:grid-cols-2">
       <ReportChart title="Meetings by department" rows={rows.map(d => ({ label: d.department_name, value: d.meetings }))}/>

@@ -1,3 +1,4 @@
+import { Loader } from '@/components/ui/Loader';
 import { useCallback, useEffect, useState } from 'react';
 import { MessageCircle, RefreshCw } from 'lucide-react';
 import { api } from '@/lib/api';
@@ -68,7 +69,7 @@ export function AnonymousFeedbackPage() {
         </button>
       </header>
       {error && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
-      {loading ? <p className="py-8 text-center text-sm text-slate-500">Loading feedback and suggestions…</p> : <>
+      {loading ? <p className="py-8 text-center text-sm text-slate-500"><Loader /></p> : <>
         <section className="space-y-3">
           <h2 className="font-semibold text-violet-950">Anonymous feedback</h2>
           {feedback.length ? <div className="divide-y divide-violet-100 rounded-xl border border-violet-100">

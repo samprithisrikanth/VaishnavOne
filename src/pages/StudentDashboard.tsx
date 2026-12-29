@@ -1,3 +1,4 @@
+import { Loader } from '@/components/ui/Loader';
 import { useEffect, useMemo, useState } from 'react';
 import {
   ClipboardList,
@@ -570,7 +571,7 @@ export function StudentDashboard({
 
         {loading ? (
           <div className="py-12 text-center text-slate-500 text-sm">
-            Loading your complaints...
+            <Loader />
           </div>
         ) : loadError ? (
           <div className="py-8 text-center text-red-600 text-sm">

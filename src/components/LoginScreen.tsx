@@ -1,10 +1,10 @@
 import { useRef, useState, type FormEvent } from 'react';
+import { Loader } from '@/components/ui/Loader';
 import { api } from '@/lib/api';
 import {
   ArrowRight,
   Eye,
   EyeOff,
-  Loader2,
   Mail,
   Lock,
   ShieldCheck,
@@ -351,10 +351,7 @@ export function LoginScreen({ onLogin, resetToken, onResetComplete, onResetCance
                 "
               >
                 {loading ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Please wait...
-                  </>
+                  <Loader />
                 ) : (
                   <>
                     {mode === 'login' ? 'Sign in to workspace' : mode === 'forgot' ? 'Send reset link' : 'Reset password'}

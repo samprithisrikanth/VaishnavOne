@@ -1,3 +1,4 @@
+import { Loader } from '@/components/ui/Loader';
 import { ReportChart } from '@/components/ui/ReportChart';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -477,9 +478,8 @@ export function LatecomerPage({ userId, role }: LatecomerPageProps) {
   if (loading) {
     return (
       <div className="flex min-h-60 items-center justify-center">
-        <RefreshCw className="h-5 w-5 animate-spin text-slate-500" />
         <span className="ml-2 text-sm text-slate-500">
-          Loading latecomer records...
+          <Loader />
         </span>
       </div>
     );

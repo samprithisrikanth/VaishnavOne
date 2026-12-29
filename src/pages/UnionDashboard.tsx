@@ -1,3 +1,4 @@
+import { Loader } from '@/components/ui/Loader';
 import { useEffect, useMemo, useState } from 'react';
 import {
   Users,
@@ -1208,7 +1209,7 @@ const metrics = actionPayload?.metrics as
 
         {resolutionLoading && resolutionVerifications.length === 0 ? (
           <p className="text-sm text-slate-500 py-6 text-center">
-            Loading pending resolutions...
+            <Loader />
           </p>
         ) : resolutionVerifications.length === 0 ? (
           <p className="text-sm text-slate-500 py-6 text-center">
@@ -1381,7 +1382,7 @@ const metrics = actionPayload?.metrics as
         )}
 
         {approvalLoading && representationApprovals.length === 0 ? (
-          <p className="text-sm text-slate-500 py-6 text-center">Loading representation records...</p>
+          <p className="text-sm text-slate-500 py-6 text-center"><Loader /></p>
         ) : representationApprovals.length === 0 ? (
           <p className="text-sm text-slate-500 py-6 text-center">
             No representation drafts have been registered yet. Newly generated drafts will appear here.
@@ -2110,7 +2111,7 @@ onReject={() => {
 
       {/* Complaint Rejection Dialog */}
 {rejectingComplaint && (
-  <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4">
+  <div className="fixed inset-0 z-[100] flex items-center justify-center vo-scrim vo-popup p-4">
     <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
       <div className="flex items-center gap-2">
         <XCircle className="h-5 w-5 text-red-600" />

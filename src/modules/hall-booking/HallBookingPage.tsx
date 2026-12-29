@@ -1,3 +1,4 @@
+import { Loader } from '@/components/ui/Loader';
 
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
@@ -41,7 +42,7 @@ interface Props {
 }
 
 function formatTime(value: string) {
-  return value.slice(0, 5);
+  return value?.slice(0, 5) || '—';
 }
 
 export function HallBookingPage({ userId, role }: Props) {
@@ -391,8 +392,7 @@ export function HallBookingPage({ userId, role }: Props) {
   if (loading) {
     return (
       <div className="flex items-center justify-center gap-3 py-24 text-slate-500">
-        <div className="h-5 w-5 animate-spin rounded-full border-2 border-brand-600 border-t-transparent" />
-        Loading Hall Booking...
+        <Loader />
       </div>
     );
   }

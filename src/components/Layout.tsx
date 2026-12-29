@@ -1,10 +1,12 @@
+import { HelpChatbot } from "@/components/HelpChatbot";
+import { Loader } from '@/components/ui/Loader';
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Menu, X, LogOut, Bell, Flower2, ChevronRight, UserRound, KeyRound, ChevronDown } from "lucide-react";
 import type { User } from "@/types";
 import { ROLE_LABELS } from "@/types";
 import type { PageId, NavItem } from "@/nav";
-import { NAV_ITEMS, PAGE_TITLES, STUDENT_NAV_GROUPS } from "@/nav";
+import { NAV_ITEMS, PAGE_TITLES, groupsFor } from "@/nav";
 import { Avatar } from "@/components/ui/Badges";
 import { api } from "@/lib/api";
 
@@ -23,62 +25,18 @@ export function Sidebar({
   mobileOpen: boolean;
   setMobileOpen: (v: boolean) => void;
 }) {
-  const [expandedStudentGroup, setExpandedStudentGroup] = useState("Today");
+  const groups = groupsFor(user.role);
+  const currentGroup = groups?.find(group => group.items.includes(activePage))?.label;
+  const [expandedGroup, setExpandedGroup] = useState(currentGroup);
+  useEffect(() => setExpandedGroup(currentGroup), [activePage, currentGroup]);
   useEffect(() => {
-    const activeGroup = STUDENT_NAV_GROUPS.find((group) => group.items.some((itemId) => itemId === activePage));
-    if (activeGroup) setExpandedStudentGroup(activeGroup.label);
-  }, [activePage]);
-  const adminOrder: PageId[] =
-    user.role === "campus_admin"
-      ? [
-          "campus-admin",
-          "analytics",
-          "admin-complaints",
-          "events",
-          "hall-booking",
-          "classrooms",
-          // "canteen",
-          "apollo-shine",
-          "library",
-          "latecomers",
-          "leaves",
-          "scholarships",
-          "mentor-connect",
-        ]
-      : [
-          "super-admin",
-          "analytics",
-          "admin-complaints",
-          "events",
-          "hall-booking",
-          "classrooms",
-          "canteen",
-          "apollo-shine",
-          "library",
-          "leaves",
-          "scholarships",
-          "mentor-connect",
-        ];
+    if (!mobileOpen) return;
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') setMobileOpen(false); };
+    window.addEventListener('keydown', escape);
+    return () => window.removeEventListener('keydown', escape);
+  }, [mobileOpen, setMobileOpen]);
   const isAdmin = user.role === "campus_admin" || user.role === "super_admin";
-  const items = isAdmin
-    ? adminOrder.flatMap((id) => {
-        const item = NAV_ITEMS.find((entry) => entry.id === id);
-        if (!item) return [];
-        return [
-          {
-            ...item,
-            label:
-              id === "campus-admin"
-                ? "My Dashboard"
-                : id === "canteen"
-                  ? "Canteen Management"
-                  : id === "apollo-shine"
-                    ? "Apollo Shine"
-                    : item.label,
-          },
-        ];
-      })
-    : NAV_ITEMS.filter((i) => i.roles.includes(user.role));
+  const items = NAV_ITEMS.filter(item => item.roles.includes(user.role));
 
   const renderNavItem = (item: NavItem) => {
     const Icon = item.icon;
@@ -92,9 +50,9 @@ export function Sidebar({
         }}
         aria-current={active ? "page" : undefined}
         className={`
-          group relative w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium
+          group relative w-full flex items-center gap-2 px-2 py-1.5 rounded-xl text-[13px] font-medium
           transition-all duration-150
-          ${active ? "bg-white/12 text-white shadow-sm ring-1 ring-white/10" : "text-brand-300 hover:bg-white/7 hover:text-white"}
+          ${active ? "bg-white/[0.12] text-white shadow-sm ring-1 ring-white/10" : "text-brand-200 hover:bg-white/10 hover:text-white"}
         `}
       >
         {active && <span className="absolute left-0 top-2 bottom-2 w-0.5 rounded-full bg-accent-300" />}
@@ -112,7 +70,7 @@ export function Sidebar({
       {/* Mobile overlay */}
       {mobileOpen && (
         <div
-          className="fixed inset-0 z-30 bg-brand-950/60 backdrop-blur-sm lg:hidden"
+          className="fixed inset-0 z-30 vo-scrim lg:hidden"
           onClick={() => setMobileOpen(false)}
         />
       )}
@@ -121,9 +79,9 @@ export function Sidebar({
         className={`
           fixed lg:static z-40 inset-y-0 left-0 w-64
           flex flex-col
-          bg-[#241538] text-brand-100 shadow-[8px_0_32px_rgba(31,18,47,0.08)]
-          transition-transform duration-300 ease-in-out
-          ${mobileOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}
+          workspace-sidebar text-brand-100 shadow-[8px_0_32px_rgba(31,18,47,0.08)]
+          transition-[transform,visibility] duration-300 ease-in-out
+          ${mobileOpen ? "translate-x-0" : "-translate-x-full invisible lg:visible lg:translate-x-0"}
         `}
       >
         {/* Logo */}
@@ -151,29 +109,42 @@ export function Sidebar({
         </div>
 
         {/* Nav */}
-        <nav className="flex-1 px-3 py-5 space-y-1 overflow-y-auto">
-          <div className="flex items-center justify-between px-3 mb-3">
-            <p className="text-[10px] font-semibold text-brand-400 uppercase tracking-[0.16em]">
-              Workspace
-            </p>
-            <span className="rounded-full bg-white/8 px-2 py-0.5 text-[10px] font-medium text-brand-300">
-              {user.role === "student" ? "5 sections" : `${items.length} tools`}
-            </span>
-          </div>
-          {user.role === "student" ? STUDENT_NAV_GROUPS.map((group) => {
+        <nav aria-label="Workspace" className="flex-1 px-3 py-6 space-y-1.5 overflow-y-auto">
+          <p className="px-4 mb-4 text-[10px] font-semibold text-brand-300 uppercase tracking-[0.18em]">
+            Workspace
+          </p>
+          {groups ? groups.map((group) => {
             const GroupIcon = group.icon;
-            const expanded = expandedStudentGroup === group.label;
-            const groupItems = group.items.flatMap((id) => {
-              const item = NAV_ITEMS.find((entry) => entry.id === id && entry.roles.includes("student"));
-              return item ? [item] : [];
-            });
-            return <section key={group.label} className="space-y-1">
-              <button type="button" aria-expanded={expanded} onClick={() => setExpandedStudentGroup(expanded ? "" : group.label)} className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-semibold transition ${expanded ? "bg-white/8 text-white" : "text-brand-200 hover:bg-white/7 hover:text-white"}`}>
-                <GroupIcon className="h-[17px] w-[17px] text-brand-300" strokeWidth={2}/>
+            const direct = group.items[0] === "today";
+            const expanded = !direct && expandedGroup === group.label;
+            const selected = currentGroup === group.label;
+            return <section key={group.label}>
+              <button
+                type="button"
+                aria-expanded={direct ? undefined : expanded}
+                aria-current={direct && selected ? "page" : undefined}
+                onClick={() => {
+                  if (direct) {
+                    setExpandedGroup(undefined);
+                    onNavigate("today");
+                    setMobileOpen(false);
+                  } else setExpandedGroup(expanded ? undefined : group.label);
+                }}
+                className={"vo-section flex w-full items-center gap-3.5 rounded-xl px-4 py-3.5 text-left text-sm font-semibold " +
+                  (selected ? "vo-selected" : expanded ? "bg-white/10 text-white" : "text-brand-100")}>
+                <GroupIcon className="h-[19px] w-[19px]" strokeWidth={1.9} />
                 <span className="flex-1">{group.label}</span>
-                <ChevronDown className={`h-4 w-4 transition-transform ${expanded ? "rotate-180" : ""}`}/>
+                {!direct && <ChevronDown className={"h-4 w-4 opacity-75 transition-transform " + (expanded ? "rotate-180" : "")}/>}
               </button>
-              {expanded && <div className="ml-3 space-y-1 border-l border-white/10 pl-2">{groupItems.map(renderNavItem)}</div>}
+              {expanded && <div className="vo-submenu ml-6 mt-1.5 space-y-0.5 border-l border-white/15 pl-1.5">
+                {group.items.map(id => {
+                  const item = items.find(entry => entry.id === id);
+                  if (!item) return null;
+                  if (isAdmin && id === "canteen") return renderNavItem({ ...item, label: "Canteen Management" });
+                  if (isAdmin && id === "apollo-shine") return renderNavItem({ ...item, label: "Apollo Shine" });
+                  return renderNavItem(item);
+                })}
+              </div>}
             </section>;
           }) : items.map(renderNavItem)}
         </nav>
@@ -321,7 +292,7 @@ export function Topbar({
   }
 
   return (
-    <header className="h-[76px] bg-white/90 backdrop-blur-sm border-b border-slate-200/80 flex items-center justify-between px-4 sm:px-7 shrink-0">
+    <header className="relative z-20 h-[76px] bg-white/90 backdrop-blur-sm border-b border-slate-200/80 flex items-center justify-between px-4 sm:px-7 shrink-0">
       {/* Left */}
       <div className="flex items-center gap-3">
         <button
@@ -336,7 +307,7 @@ export function Topbar({
           <div className="h-7 w-7 rounded-lg bg-brand-600 flex items-center justify-center">
             <Flower2 className="h-4 w-4 text-white" strokeWidth={1.8} />
           </div>
-          <span className="text-sm font-bold text-brand-900 tracking-tight">
+          <span className="text-sm font-bold text-brand-900 tracking-tight max-[360px]:hidden">
             VaishnavOne
           </span>
         </div>
@@ -357,13 +328,15 @@ export function Topbar({
             </span>
           </div>
           <p className="mt-0.5 text-xs text-slate-400">
-            VaishnavOne · Campus operations
+            {ROLE_LABELS[user.role]} · VaishnavOne
           </p>
         </div>
       </div>
 
       {/* Right */}
       <div className="flex items-center gap-1">
+        {!["apollo_caretaker", "librarian"].includes(user.role) &&
+          <HelpChatbot role={user.role} currentModule={activePage} />}
         {/* Notification bell */}
         {user.role !== "apollo_caretaker" &&
           user.notificationPreferences?.in_app_enabled !== false && (
@@ -386,7 +359,7 @@ export function Topbar({
                   <>
                     <button
                       aria-label="Close notifications"
-                      className="fixed inset-0 z-[9998] bg-slate-900/10"
+                      className="fixed inset-0 z-[9998] vo-menu-scrim"
                       onClick={() => setNotifOpen(false)}
                     />
                     <div className="fixed right-4 top-16 z-[9999] w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl animate-scale-in">
@@ -401,7 +374,7 @@ export function Topbar({
                       <div className="max-h-96 divide-y divide-slate-100 overflow-y-auto">
                         {notifLoading && (
                           <p className="px-4 py-5 text-center text-xs text-slate-400">
-                            Loading notifications…
+                            <Loader />
                           </p>
                         )}
                         {!notifLoading && notifications.length === 0 && (
@@ -487,17 +460,17 @@ export function Topbar({
                                     : undefined
             }
           />
-          <div className="hidden sm:block leading-tight">
-            <p className="text-sm font-semibold text-slate-900">{user.name}</p>
-            <p className="text-xs text-slate-400">
+          <div className="hidden sm:block leading-tight max-w-[150px]">
+            <p className="truncate text-sm font-semibold text-slate-900">{user.name}</p>
+            <p className="truncate text-xs text-slate-400">
               {ROLE_LABELS[user.role] ?? user.role}
             </p>
           </div>
           <ChevronDown className={`hidden sm:block h-4 w-4 text-slate-400 transition-transform ${userOpen ? "rotate-180" : ""}`}/>
         </button>
         {userOpen && createPortal(<>
-          <button aria-label="Close user menu" className="fixed inset-0 z-[9997]" onClick={() => setUserOpen(false)}/>
-          <div role="menu" className="fixed right-3 top-[66px] z-[9999] w-56 overflow-hidden rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl sm:right-5">
+          <button aria-label="Close user menu" className="fixed inset-0 z-[9997] vo-menu-scrim" onClick={() => setUserOpen(false)}/>
+          <div role="menu" className="animate-scale-in fixed right-3 top-[66px] z-[9999] w-56 overflow-hidden rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl sm:right-5">
             <button role="menuitem" onClick={() => { setUserOpen(false); onNavigateProfile(); }} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium text-slate-700 hover:bg-violet-50 hover:text-violet-800"><UserRound size={17}/>Profile</button>
             <button role="menuitem" onClick={() => { setUserOpen(false); onNavigatePassword(); }} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium text-slate-700 hover:bg-violet-50 hover:text-violet-800"><KeyRound size={17}/>Password</button>
             <div className="my-1 border-t border-slate-100"/>

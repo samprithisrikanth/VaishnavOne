@@ -188,6 +188,7 @@ const api:any={
     post:async(path:string,body:any={})=>request(`/medical${path}`,{method:'POST',body:JSON.stringify(body)}),
     patch:async(path:string,body:any={})=>request(`/medical${path}`,{method:'PATCH',body:JSON.stringify(body)}),
   },
+  today:(order: number | undefined, signal: AbortSignal) => request('/today' + (order === undefined ? '' : '?order=' + order), { signal }),
   from:(table:string)=>new Query(table), auth,
   rpc:async(name:string,args:any={})=>{try{const r=await request(`/rpc/${name}`,{method:'POST',body:JSON.stringify(args)});return {data:r.data,error:null};}catch(e){return errorResult(e);}},
   functions:{invoke:async(name:string,{body}:any={})=>{try{const r=await request(`/functions/${name}`,{method:'POST',body:JSON.stringify(body||{})});return {data:r.data,error:null};}catch(e){return errorResult(e);}}},

@@ -70,6 +70,7 @@ const auth = {
   async requestPasswordReset(email:string){try{return {data:await request('/auth/forgot-password',{method:'POST',body:JSON.stringify({email})}),error:null};}catch(e){return errorResult(e);}},
   async resetPassword(token:string,password:string){try{return {data:await request('/auth/reset-password',{method:'POST',body:JSON.stringify({token,password})}),error:null};}catch(e){return errorResult(e);}},
   async getDepartments(){try{return await request('/auth/departments');}catch(e){throw e;}},
+  async getMyProfile(){return request('/auth/me');},
   async updateMyProfile(body:any){try{return {data:await request('/auth/me/profile',{method:'PATCH',body:JSON.stringify(body)}),error:null};}catch(e){return errorResult(e);}},
   async changeMyPassword(body:any){try{return {data:await request('/auth/me/password',{method:'PATCH',body:JSON.stringify(body)}),error:null};}catch(e){return errorResult(e);}},
   async createUser(body:any){try{return {data:await request('/auth/users',{method:'POST',body:JSON.stringify(body)}),error:null};}catch(e){return errorResult(e);}},

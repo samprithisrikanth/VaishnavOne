@@ -45,6 +45,18 @@ export type ComplaintStatus =
 
 export type Priority = 'Low' | 'Medium' | 'High' | 'Urgent';
 
+export interface NotificationPreferences {
+  in_app_enabled?: boolean;
+  email_enabled?: boolean;
+  work_assignment_enabled?: boolean;
+  new_order_enabled?: boolean;
+  book_return_enabled?: boolean;
+  overdue_enabled?: boolean;
+  gate_pass_enabled?: boolean;
+  latecomer_enabled?: boolean;
+  authorization_enabled?: boolean;
+}
+
 export type SimilarityStatus =
   | 'unreviewed'
   | 'suggested'
@@ -71,7 +83,10 @@ export interface User {
   designation?: string;
   createdAt?: string;
   isActive?: boolean;
-  notificationPreferences?: { in_app_enabled?: boolean };
+  notificationPreferences?: NotificationPreferences;
+  lastLoginAt?: string;
+  loginHistory?: { logged_in_at?: string; user_agent?: string }[];
+  securityActivityHistory?: { action?: string; created_at?: string }[];
 }
 
 export interface ComplaintHistoryEntry {

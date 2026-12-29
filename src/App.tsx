@@ -45,6 +45,7 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState<PageId>('my-profile');
   const [profileSection, setProfileSection] = useState<'profile' | 'password'>('profile');
+  const [profileNavigationRequest, setProfileNavigationRequest] = useState(0);
   const [passwordResetToken, setPasswordResetToken] = useState(() => new URLSearchParams(window.location.search).get('resetToken') || '');
   const [complaints, setComplaints] = useState<Complaint[]>([]);
   const [mobileNav, setMobileNav] = useState(false);
@@ -232,8 +233,8 @@ export default function App() {
           activePage={page}
           onLogout={logout}
           onMenu={() => setMobileNav(true)}
-          onNavigateProfile={() => { setProfileSection('profile'); setPage('my-profile'); }}
-          onNavigatePassword={() => { setProfileSection('password'); setPage('my-profile'); }}
+          onNavigateProfile={() => { setProfileSection('profile'); setProfileNavigationRequest((request) => request + 1); setPage('my-profile'); }}
+          onNavigatePassword={() => { setProfileSection('password'); setProfileNavigationRequest((request) => request + 1); setPage('my-profile'); }}
         />
 
         <main className="flex-1 overflow-y-auto px-4 py-5 sm:px-7 sm:py-7 lg:px-8">
@@ -249,7 +250,7 @@ export default function App() {
             )}
 
             {page === 'my-profile' && role && (
-              <MyProfilePage user={user} onUserUpdate={setUser} onLogout={() => void logout()} initialSection={profileSection} />
+              <MyProfilePage user={user} onUserUpdate={setUser} onLogout={() => void logout()} initialSection={profileSection} navigationRequest={profileNavigationRequest} />
             )}
 
             {/* ── Campus Admin overview ────────────────────────────────── */}

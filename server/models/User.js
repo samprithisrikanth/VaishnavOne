@@ -25,6 +25,9 @@ const userSchema = new mongoose.Schema({
   is_active: { type: Boolean, default: true },
   created_at: { type: String, default: () => new Date().toISOString() },
   updated_at: { type: String, default: () => new Date().toISOString() },
+  last_login_at: { type: String, default: null },
+  login_history: { type: [mongoose.Schema.Types.Mixed], default: () => [] },
+  security_activity_history: { type: [mongoose.Schema.Types.Mixed], default: () => [] },
 }, { timestamps: false, collection: 'users', versionKey: false, strict: 'throw' });
 
 userSchema.index({ role: 1, department_id: 1, is_active: 1 });

@@ -11,9 +11,9 @@
 ## Workflow routing
 
 - Complaints: submitter's assigned department → HOD queue → HOD assigns an active same-department staff/maintenance user → assignee updates Assigned → In Progress → Pending Verification with a resolution note → HOD/Campus Admin verifies → requester receives the final status notification.
-- Events: Event Coordinator/Staff submits to HOD → HOD approval sends to Campus Admin → Campus Admin final approval publishes and notifies students. HOD-created proposals enter the Campus Admin stage.
+- Events go to Campus Admin or Super Admin for review, including AI-assisted proposals. Approval publishes the event and notifies the target audience.
 - Gate passes: student submits canonical `departure_at` and `expected_return_at` timestamps → same-department HOD/Campus Admin reviews → approved pass issues QR → Security verifies campus exit and later return.
-- Hall booking: user submits date/time, hall and participant count → server checks capacity and overlaps with bookings/events → HOD/Campus Admin reviews → requester is notified. Approval rechecks conflicts.
+- Hall booking requests go through capacity and overlap checks before Campus Admin or Super Admin review. Approval rechecks conflicts and notifies the requester.
 - Latecomers: Security/authorized staff records arrival and ID-card state; record scope follows student department.
 
 ## AI and evidence

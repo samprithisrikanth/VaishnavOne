@@ -178,6 +178,10 @@ export const collectionDefinitions = {
     fields: fields({ text: ['request_id', 'verified_by', 'action', 'verification_method', 'verification_note', 'verified_at'], number: ['latitude', 'longitude'] }),
     indexes: [{ fields: { request_id: 1, verified_at: 1 } }],
   },
+  visitors: {
+    fields: fields({ text: ['visitor_full_name','mobile_number','email_address','category','reason','person_to_meet_id','person_to_meet_name','person_to_meet_role','department_id','visit_date','purpose','vehicle_registration_number','status','registered_by','registered_by_name','reviewed_by','reviewed_by_name','reviewed_at','decision_remarks','checked_in_by','checked_in_by_name','checked_in_at','checked_out_by','checked_out_by_name','checked_out_at'], number: ['number_of_visitors'] }),
+    indexes: [{ fields: { visit_date: 1, status: 1 } }, { fields: { person_to_meet_id: 1, status: 1, visit_date: 1 } }, { fields: { department_id: 1, status: 1, visit_date: 1 } }, { fields: { mobile_number: 1, created_at: -1 } }],
+  },
   hall_bookings: {
     fields: fields({ text: ['hall_id', 'requested_by', 'event_title', 'event_name', 'chief_guest', 'purpose', 'booking_date', 'date', 'start_time', 'end_time', 'status', 'reviewed_by', 'reviewed_at', 'review_comment', 'department_id'], number: ['participants', 'capacity'] }),
     indexes: [{ fields: { hall_id: 1, booking_date: 1, status: 1, start_time: 1, end_time: 1 } }, { fields: { requested_by: 1, created_at: -1 } }],

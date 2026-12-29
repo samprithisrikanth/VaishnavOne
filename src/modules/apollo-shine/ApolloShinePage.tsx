@@ -1496,8 +1496,8 @@ export function ApolloShinePage({
             ) : (
               <div className="divide-y divide-violet-100 bg-white">
                 {inside.map((record) => {
-                  const disabled =
-                    actionId === record.id || !!record.visit_disposition;
+                  const resting = record.visit_disposition === "resting_at_apollo_shine";
+                  const disabled = actionId === record.id || (!!record.visit_disposition && !resting);
                   return (
                     <article
                       key={record.id}
@@ -1527,14 +1527,14 @@ export function ApolloShinePage({
                             {record.visit_exit_at
                               ? `; exit time ${formatDate(record.visit_exit_at)}`
                               : ""}
-                            . Actions are locked.
+                            {resting ? ". Record the departure when the student leaves." : "."}
                           </p>
                         )}
                       </div>
                       <div className="flex flex-wrap gap-2">
                         <button
                           type="button"
-                          disabled={disabled}
+                          disabled={disabled || resting}
                           onClick={() =>
                             void checkOut(record, "resting_at_apollo_shine")
                           }

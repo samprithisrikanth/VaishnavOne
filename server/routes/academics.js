@@ -369,7 +369,7 @@ router.post('/assignments/:id/submission', allowed('student'), asyncRoute(async 
   const Submission = modelFor('academic_assignment_submissions');
   const current = await Submission.findOne({ assignment_id: String(assignment._id), student_id: req.user.id });
   const fields = { assignment_id: String(assignment._id), student_id: req.user.id, student_name: student.full_name, student_email: student.email, attachments, status: 'submitted', submitted_at: now, department_id: assignment.department_id, updated_at: now };
-  const saved = current ? await Submission.findByIdAndUpdate(current._id, { $set: fields }, { new: true }) : await Submission.create({ ...fields, created_at: now });
+  const saved = current ? await Submission.findByIdAndUpdate(current._id, { $set: fields }, { returnDocument: 'after' }) : await Submission.create({ ...fields, created_at: now });
   res.status(current ? 200 : 201).json({ data: clean(saved) });
 }));
 

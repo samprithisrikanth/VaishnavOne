@@ -14,6 +14,7 @@ import { SuperAdminDashboard } from '@/pages/SuperAdminDashboard';
 import { AdminHome } from '@/pages/AdminHome';
 import { MaintenanceDashboard } from '@/pages/MaintenanceDashboard';
 import { SecurityDashboard } from '@/pages/SecurityDashboard';
+import { VisitorApprovalPage } from '@/modules/security/VisitorManagement';
 
 import { getCurrentProfile, signOut } from '@/lib/auth';
 import { canAccessModule } from '@/lib/permissions';
@@ -40,13 +41,13 @@ import { LeavePage } from '@/modules/leaves/LeavePage';
 import { MentorConnectPage } from '@/modules/mentor-connect/MentorConnectPage';
 import { ScholarshipPage } from '@/modules/scholarships/ScholarshipPage';
 
-export default function App() {
+export default function App({ initialResetToken = '' }: { initialResetToken?: string }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState<PageId>('my-profile');
   const [profileSection, setProfileSection] = useState<'profile' | 'password'>('profile');
   const [profileNavigationRequest, setProfileNavigationRequest] = useState(0);
-  const [passwordResetToken, setPasswordResetToken] = useState(() => new URLSearchParams(window.location.search).get('resetToken') || '');
+  const [passwordResetToken, setPasswordResetToken] = useState(initialResetToken);
   const [complaints, setComplaints] = useState<Complaint[]>([]);
   const [mobileNav, setMobileNav] = useState(false);
   const authRevision = useRef(0);
@@ -184,19 +185,11 @@ export default function App() {
       onLogin={login}
       resetToken={passwordResetToken}
       onResetComplete={() => {
-        const url = new URL(window.location.href);
-        url.searchParams.delete('resetToken');
-        window.history.replaceState({}, '', url.toString());
         setPasswordResetToken('');
         setUser(null);
         void logout();
       }}
-      onResetCancel={() => {
-        const url = new URL(window.location.href);
-        url.searchParams.delete('resetToken');
-        window.history.replaceState({}, '', url.toString());
-        setPasswordResetToken('');
-      }}
+      onResetCancel={() => setPasswordResetToken('')}
     />;
   }
 
@@ -326,6 +319,9 @@ export default function App() {
             {/* ── Security: gate pass scanner ──────────────────────────── */}
             {page === 'security' && role === 'security' && (
               <SecurityDashboard />
+            )}
+            {page === 'visitor-approvals' && role && ['staff', 'hod', 'campus_admin', 'super_admin'].includes(role) && (
+              <VisitorApprovalPage user={user} />
             )}
 
             {/* ── Analytics ────────────────────────────────────────────── */}

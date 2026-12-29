@@ -20,7 +20,7 @@ export async function runLibraryReminders(now = new Date()) {
     const claimed = await Loan.findOneAndUpdate(
       { _id: loan._id, status: { $in: ['borrowed', 'overdue'] }, last_reminder_date: { $ne: today } },
       { $set: { last_reminder_date: today, updated_at: now.toISOString() } },
-      { new: true },
+      { returnDocument: 'after' },
     );
     if (!claimed) continue;
     const dueLabel = new Date(loan.due_at).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium' });

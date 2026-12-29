@@ -219,7 +219,7 @@ router.patch('/:id/cancel', async (req, res) => {
   try {
     const existing = await Leaves.findOne({ _id: req.params.id, applicant_id: req.user.id, status: 'pending' }).select('current_stage department_id').lean();
     if (!existing) return res.status(409).json({ error: 'Only your pending leave applications can be cancelled.' });
-    const row = await Leaves.findOneAndUpdate({ _id: req.params.id, applicant_id: req.user.id, status: 'pending' }, { $set: { status: 'cancelled', current_stage: 'closed', updated_at: new Date().toISOString() }, $push: { approval_history: { action: 'cancelled', actor_id: req.user.id, actor_name: req.user.name, actor_role: req.user.role, remarks: String(req.body?.remarks || '').slice(0, 1000), at: new Date().toISOString() } } }, { new: true });
+    const row = await Leaves.findOneAndUpdate({ _id: req.params.id, applicant_id: req.user.id, status: 'pending' }, { $set: { status: 'cancelled', current_stage: 'closed', updated_at: new Date().toISOString() }, $push: { approval_history: { action: 'cancelled', actor_id: req.user.id, actor_name: req.user.name, actor_role: req.user.role, remarks: String(req.body?.remarks || '').slice(0, 1000), at: new Date().toISOString() } } }, { returnDocument: 'after' });
     if (!row) return res.status(409).json({ error: 'Only your pending leave applications can be cancelled.' });
     await DateClaims.deleteMany({ leave_id: String(row._id) });
     await notify([row.applicant_id, ...await approverIds(existing.current_stage, existing.department_id)], 'Leave request cancelled', `${row.applicant_name} · ${row.leave_type} · ${row.start_date}`, `leave:${row._id}:cancelled`);
@@ -247,11 +247,11 @@ router.patch('/:id/review', async (req, res) => {
       await session.withTransaction(async () => {
         if (status === 'approved' && row.applicant_role === 'staff') {
           const balanceFilter = { staff_id: row.applicant_id, leave_type: row.leave_type, year: row.start_date.slice(0, 4), remaining: { $gte: Number(row.duration_days) } };
-          const balance = await Balances.findOneAndUpdate(balanceFilter, { $inc: { used: Number(row.duration_days), remaining: -Number(row.duration_days) }, $set: { updated_by: req.user.id, updated_at: now }, $push: { history: { action: 'leave_approved', leave_id: String(row._id), amount: row.duration_days, by: req.user.id, at: now } } }, { new: true, session });
+          const balance = await Balances.findOneAndUpdate(balanceFilter, { $inc: { used: Number(row.duration_days), remaining: -Number(row.duration_days) }, $set: { updated_by: req.user.id, updated_at: now }, $push: { history: { action: 'leave_approved', leave_id: String(row._id), amount: row.duration_days, by: req.user.id, at: now } } }, { returnDocument: 'after', session });
           const hasBalance = await Balances.exists({ staff_id: row.applicant_id, leave_type: row.leave_type, year: row.start_date.slice(0, 4) }).session(session);
           if (hasBalance && !balance) throw error('Insufficient leave balance for this request.', 409);
         }
-        saved = await Leaves.findOneAndUpdate({ _id: row._id, status: 'pending', current_stage: row.current_stage }, { $set: update, $push: { approval_history: decision } }, { new: true, session });
+        saved = await Leaves.findOneAndUpdate({ _id: row._id, status: 'pending', current_stage: row.current_stage }, { $set: update, $push: { approval_history: decision } }, { returnDocument: 'after', session });
         if (!saved) throw error('This request was updated by another approver. Refresh and try again.', 409);
       });
     } finally { await session.endSession(); }
@@ -282,7 +282,7 @@ router.patch('/types/:id', async (req, res) => {
     if (update.name !== undefined && (update.name.length < 2 || update.name.length > 100)) throw error('Leave type name is invalid.');
     if (update.applies_to && !['all', 'student', 'staff'].includes(update.applies_to)) throw error('Leave type audience is invalid.');
     update.updated_by = req.user.id; update.updated_at = new Date().toISOString();
-    const row = await Types.findByIdAndUpdate(req.params.id, { $set: update }, { new: true });
+    const row = await Types.findByIdAndUpdate(req.params.id, { $set: update }, { returnDocument: 'after' });
     if (!row) throw error('Leave type not found.', 404);
     res.json({ data: clean(row) });
   } catch (e) { replyError(res, e); }
@@ -302,7 +302,7 @@ router.post('/balances', async (req, res) => {
     if (allocated < used) throw error(`Allocated days cannot be below already used leave (${used}).`);
     const now = new Date().toISOString();
     const update = { staff_id: String(staff._id), staff_name: staff.full_name, department_id: department(staff), leave_type: filter.leave_type, year, allocated, used, remaining: allocated - used, updated_by: req.user.id, updated_at: now };
-    const row = await Balances.findOneAndUpdate(filter, { $set: update, ...(current ? { $push: { history: { action: 'balance_updated', allocated, by: req.user.id, at: now } } } : { $setOnInsert: { created_at: now, history: [] } }) }, { upsert: true, new: true });
+    const row = await Balances.findOneAndUpdate(filter, { $set: update, ...(current ? { $push: { history: { action: 'balance_updated', allocated, by: req.user.id, at: now } } } : { $setOnInsert: { created_at: now, history: [] } }) }, { upsert: true, returnDocument: 'after' });
     res.json({ data: clean(row) });
   } catch (e) { replyError(res, e.code === 11000 ? error('Balance was changed concurrently. Refresh and retry.', 409) : e); }
 });

@@ -175,7 +175,7 @@ router.post('/requests/:id/staff-review', role('staff'), async (req, res) => {
   const record = await MedicalRequest().findOneAndUpdate(
     { _id: req.params.id, department_id: departmentId, status: 'PENDING_STAFF_APPROVAL' },
     { $set: update, $push: { approval_history: { action: decision === 'approve' ? 'Staff approved request; entry pass issued' : 'Staff rejected request', actor_id: req.user.id, actor_name: req.user.name, status, remarks, at: timestamp } } },
-    { new: true },
+    { returnDocument: 'after' },
   );
   if (!record) {
     const scopedRecord = await MedicalRequest().exists({ _id: req.params.id, department_id: departmentId });
@@ -203,7 +203,7 @@ router.get('/requests/:id/pass', role('student'), async (req, res) => {
   const record = await MedicalRequest().findOneAndUpdate(
     { _id: request._id, student_id: req.user.id, status: { $in: ['ENTRY_APPROVED', 'PENDING_CARETAKER_APPROVAL'] }, staff_reviewed_by: { $exists: true, $ne: null } },
     { $set: { entry_pass_code_hash: passCodeHash(code), entry_pass_code_expires_at: expiresAt, entry_pass_code_attempts: 0 } },
-    { new: true },
+    { returnDocument: 'after' },
   ).select('_id');
   if (!record) return res.status(409).json({ error: 'This entry pass is no longer active. Refresh your requests and try again.' });
   res.json({ data: { request_code: request.request_code, otp: code, expires_at: expiresAt } });
@@ -239,7 +239,7 @@ router.post('/check-in', role('apollo_caretaker'), async (req, res) => {
   const record = await MedicalRequest().findOneAndUpdate(
     { entry_pass_code_hash: passCodeHash(code), entry_pass_code_expires_at: { $gt: timestamp }, entry_pass_code_attempts: { $lt: 10 }, status: { $in: ['ENTRY_APPROVED', 'PENDING_CARETAKER_APPROVAL'] }, staff_reviewed_by: { $exists: true, $ne: null }, checked_in_at: null },
     { $set: { status: 'CHECKED_IN', checked_in_at: timestamp, updated_at: timestamp }, $unset: { entry_pass_code_hash: 1, entry_pass_code_expires_at: 1, entry_pass_code_attempts: 1 }, $push: { approval_history: { action: 'Caretaker verified staff approval and checked student in', actor_id: req.user.id, actor_name: req.user.name, status: 'CHECKED_IN', at: timestamp } } },
-    { new: true },
+    { returnDocument: 'after' },
   );
   if (!record) return res.status(409).json({ error: 'This pass is already used or the request is no longer approved for entry.' });
   await notifyUser(record.student_id, 'Apollo Shine check-in recorded', `Your visit ${record.request_code} has been checked in.`);
@@ -251,16 +251,18 @@ router.post('/requests/:id/check-out', role('apollo_caretaker'), async (req, res
   if (!['sent_home', 'resting_at_apollo_shine', 'emergency_transfer'].includes(disposition)) return res.status(400).json({ error: 'Choose whether the student is resting, sent home, or transferred for emergency care.' });
   const note = String(req.body?.note || '').trim().slice(0, 500);
   if (disposition === 'emergency_transfer' && !note) return res.status(400).json({ error: 'Enter the destination or emergency transfer details.' });
-  const currentVisit = await MedicalRequest().findById(req.params.id).select('status checked_in_at visit_disposition').lean();
-  if (!currentVisit || currentVisit.status !== 'CHECKED_IN' || currentVisit.visit_disposition) return res.status(409).json({ error: 'A care outcome has already been recorded for this visit, or the student is no longer checked in.' });
   const timestamp = now();
   const exitAt = new Date(timestamp);
   const staying = disposition === 'resting_at_apollo_shine';
   const labels = { sent_home: 'Student sent home', resting_at_apollo_shine: 'Student resting in Apollo Shine bed', emergency_transfer: 'Student transferred for emergency care' };
   const record = await MedicalRequest().findOneAndUpdate(
-    { _id: req.params.id, status: 'CHECKED_IN', checked_in_at: { $ne: null }, $or: [{ visit_disposition: { $exists: false } }, { visit_disposition: null }] },
+    {
+      _id: req.params.id, status: 'CHECKED_IN', checked_in_at: { $ne: null },
+      // Resting keeps a visit open. Only the first departure can close it.
+      visit_disposition: staying ? null : { $in: [null, 'resting_at_apollo_shine'] },
+    },
     { $set: { ...(staying ? {} : { status: 'COMPLETED', checked_out_at: exitAt.toISOString(), visit_exit_at: exitAt.toISOString() }), visit_disposition: disposition, visit_disposition_note: note, visit_disposition_by: req.user.id, visit_disposition_by_name: req.user.name, visit_disposition_at: timestamp, updated_at: timestamp }, ...(staying ? { $unset: { visit_exit_at: 1, checked_out_at: 1 } } : {}), $push: { approval_history: { action: labels[disposition], actor_id: req.user.id, actor_name: req.user.name, status: staying ? 'CHECKED_IN' : 'COMPLETED', remarks: note, at: timestamp } } },
-    { new: true },
+    { returnDocument: 'after' },
   );
   if (!record) return res.status(409).json({ error: 'A care outcome has already been recorded for this visit, or the student is no longer checked in.' });
   await notifyUser(record.student_id, staying ? 'Apollo Shine rest recorded' : 'Apollo Shine visit updated', staying ? `Your caretaker recorded that you are resting in an Apollo Shine bed. You remain checked in.` : `${labels[disposition]}.${note ? ` ${note}` : ''}`);
@@ -296,7 +298,7 @@ router.patch('/medicine-stocks/:id/caretaker-update', role('apollo_caretaker'), 
   const updated = await MedicineStock().findOneAndUpdate(
     { _id: req.params.id, stock_status: stock.stock_status },
     { $set: { stock_status: nextStatus, expiry_date: expiry, updated_by: req.user.id, updated_by_name: req.user.name, updated_at: now(), ...(nextStatus === 'out_of_stock' && !wasOut ? { out_of_stock_reported_at: now() } : {}) } },
-    { new: true },
+    { returnDocument: 'after' },
   );
   if (!updated) return res.status(409).json({ error: 'Medicine stock changed while saving. Refresh and try again.' });
   if (nextStatus === 'out_of_stock' && !wasOut) {
@@ -313,7 +315,7 @@ router.post('/medicine-stocks/:id/restock', role('campus_admin'), async (req, re
   const stock = await MedicineStock().findOneAndUpdate(
     { _id: req.params.id, stock_status: 'out_of_stock' },
     { $set: { stock_status: 'awaiting_caretaker_confirmation', restocked_quantity: quantity, restocked_at: `${restockedAt}T00:00:00.000Z`, restocked_by: req.user.id, restocked_by_name: req.user.name, updated_by: req.user.id, updated_by_name: req.user.name, updated_at: now() } },
-    { new: true },
+    { returnDocument: 'after' },
   );
   if (!stock) return res.status(409).json({ error: 'This medicine is not awaiting restocking. Refresh the list before recording a restock.' });
   const caretakers = await User.find({ role: 'apollo_caretaker', is_active: { $ne: false } }).select('_id').lean();
@@ -327,7 +329,7 @@ router.post('/medicine-stocks/:id/confirm-restock', role('apollo_caretaker'), as
   const stock = await MedicineStock().findOneAndUpdate(
     { _id: req.params.id, stock_status: 'awaiting_caretaker_confirmation', restocked_quantity: { $gt: 0 }, restocked_at: { $exists: true, $ne: null } },
     [{ $set: { stock_status: 'in_stock', quantity: '$restocked_quantity', confirmed_at: timestamp, confirmed_by: req.user.id, confirmed_by_name: req.user.name, updated_by: req.user.id, updated_by_name: req.user.name, updated_at: timestamp } }],
-    { new: true },
+    { returnDocument: 'after' },
   );
   if (!stock) return res.status(409).json({ error: 'No pending restock was found to confirm.' });
   const admins = await User.find({ role: 'campus_admin', is_active: { $ne: false } }).select('_id').lean();
@@ -430,7 +432,7 @@ router.post('/announcements/:id/review', role('campus_admin'), async (req, res) 
   const announcement = await Announcement().findOneAndUpdate(
     { _id: req.params.id, approval_status: 'pending' },
     { $set: { approval_status: approvalStatus, reviewed_by: req.user.id, reviewer_name: req.user.name || req.user.full_name || 'Campus Admin', review_remarks: remarks, reviewed_at: timestamp, updated_by: req.user.id, updated_at: timestamp } },
-    { new: true },
+    { returnDocument: 'after' },
   );
   if (!announcement) {
     const exists = await Announcement().exists({ _id: req.params.id });

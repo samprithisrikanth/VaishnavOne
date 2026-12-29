@@ -26,6 +26,7 @@ const identities = [
   { id: `apollo-test-staff-${suffix}`, full_name: 'Apollo Workflow Test Staff', role: 'staff', department_id: departmentId },
   { id: `apollo-test-staff-other-${suffix}`, full_name: 'Apollo Workflow Other Staff', role: 'staff', department_id: `other-${suffix}` },
   { id: `apollo-test-caretaker-${suffix}`, full_name: 'Apollo Workflow Test Caretaker', role: 'apollo_caretaker', department_id: null },
+  { id: `apollo-test-admin-${suffix}`, full_name: 'Apollo Workflow Test Admin', role: 'campus_admin', department_id: null },
 ];
 const ids = identities.map((item) => item.id);
 const tokens = Object.fromEntries(identities.map((item) => [item.id, jwt.sign({ sub: item.id, role: item.role }, process.env.JWT_SECRET, { expiresIn: '20m' })]));
@@ -114,9 +115,18 @@ async function main() {
     result = await call(base, caretakerId, '/medical/check-in', { method: 'POST', body: { otp: passCode } });
     assert.equal(result.status, 409, 'entry pass cannot check in twice');
     result = await call(base, caretakerId, `/medical/requests/${requestId}/check-out`, { method: 'POST', body: {} });
+    assert.equal(result.status, 400, 'check-out requires a care outcome');
+    const rest = { method: 'POST', body: { disposition: 'resting_at_apollo_shine' } };
+    result = await call(base, caretakerId, `/medical/requests/${requestId}/check-out`, rest);
+    assert.equal(result.status, 200);
+    assert.equal(result.body.data.status, 'CHECKED_IN');
+    assert.ok(!result.body.data.checked_out_at);
+    result = await call(base, caretakerId, `/medical/requests/${requestId}/check-out`, rest);
+    assert.equal(result.status, 409, 'rest can only be recorded once');
+    result = await call(base, caretakerId, `/medical/requests/${requestId}/check-out`, { method: 'POST', body: { disposition: 'sent_home' } });
     assert.equal(result.status, 200, `caretaker check-out: ${result.body.error || result.status}`);
     assert.equal(result.body.data.status, 'COMPLETED');
-    result = await call(base, caretakerId, `/medical/requests/${requestId}/check-out`, { method: 'POST', body: {} });
+    result = await call(base, caretakerId, `/medical/requests/${requestId}/check-out`, { method: 'POST', body: { disposition: 'sent_home' } });
     assert.equal(result.status, 409, 'duplicate check-out is rejected');
 
     result = await call(base, caretakerId, '/private/unrelated-admin-data');
@@ -128,6 +138,11 @@ async function main() {
     result = await call(base, caretakerId, '/medical/announcements', { method: 'POST', body: { title: 'Workflow test checkup', description: 'Temporary healthcare announcement.', category: 'Gynaecologist Visit', event_date: eventDate, event_time: '10:30', venue: 'Apollo Shine test room', audience: 'department', department_ids: [departmentId] } });
     assert.equal(result.status, 201, `caretaker announcement: ${result.body.error || result.status}`);
     const announcementId = result.body.data.id;
+    assert.equal(result.body.data.approval_status, 'pending');
+    result = await call(base, studentId, '/medical/announcements');
+    assert.equal(result.body.data.some(row => row.id === announcementId), false, 'pending notices are hidden');
+    result = await call(base, identities[5].id, `/medical/announcements/${announcementId}/review`, { method: 'POST', body: { decision: 'approve' } });
+    assert.equal(result.status, 200, 'campus administrator can approve a notice');
     result = await call(base, studentId, '/medical/announcements');
     assert.equal(result.status, 200);
     assert.equal(result.body.data.length, 1, 'target department student can see announcement');

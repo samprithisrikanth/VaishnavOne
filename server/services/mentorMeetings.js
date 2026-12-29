@@ -30,7 +30,7 @@ export async function reserveMeeting(id, token, participants, times) {
       await Slots.findOneAndUpdate(
         { _id: key, reservations: { $not: { $elemMatch: { meeting_id: { $ne: id }, start: { $lt: times.end_time }, end: { $gt: times.start_time } } } } },
         { $setOnInsert: { participant_id: participant, date: times.date, created_at: new Date().toISOString() }, $push: { reservations: { meeting_id: id, token, start: times.start_time, end: times.end_time } } },
-        { upsert: true, new: true },
+        { upsert: true, returnDocument: 'after' },
       );
     }
   } catch (error) {

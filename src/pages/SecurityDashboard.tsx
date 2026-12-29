@@ -8,10 +8,12 @@ import {
   Clock,
   LogIn,
   LogOut,
+  UsersRound,
 } from 'lucide-react';
 import { Html5Qrcode } from 'html5-qrcode';
 import { api } from '@/lib/api';
 import { PageHeader, StatCard } from '@/components/ui/StatCard';
+import { VisitorManagement } from '@/modules/security/VisitorManagement';
 
 interface ScanRecord {
   id: string;
@@ -51,6 +53,7 @@ export function SecurityDashboard() {
   const [historyDate, setHistoryDate] = useState('');
   const [historyStudent, setHistoryStudent] = useState('');
   const [historyStatus, setHistoryStatus] = useState('all');
+  const [activeModule, setActiveModule] = useState<'gate-pass' | 'visitors'>('visitors');
 
   const loadGatePassHistory = useCallback(async () => {
     const result = await api.functions.invoke('gate-pass-history') as { data?: { success?: boolean; records?: GatePassHistoryRecord[] }; error?: { message?: string } | null };
@@ -275,6 +278,11 @@ export function SecurityDashboard() {
 
   return (
     <div className="space-y-6">
+      <nav aria-label="Security modules" className="flex flex-wrap gap-2 rounded-2xl border border-violet-100 bg-white p-2">
+        <button type="button" onClick={() => setActiveModule('gate-pass')} aria-pressed={activeModule === 'gate-pass'} className={`rounded-xl px-4 py-2.5 text-sm font-semibold ${activeModule === 'gate-pass' ? 'bg-violet-700 text-white' : 'text-violet-800 hover:bg-violet-50'}`}><span className="inline-flex items-center gap-2"><ScanLine size={16}/>Gate Pass</span></button>
+        <button type="button" onClick={() => { if (scanning) void stopScanner(); setActiveModule('visitors'); }} aria-pressed={activeModule === 'visitors'} className={`rounded-xl px-4 py-2.5 text-sm font-semibold ${activeModule === 'visitors' ? 'bg-violet-700 text-white' : 'text-violet-800 hover:bg-violet-50'}`}><span className="inline-flex items-center gap-2"><UsersRound size={16}/>Visitors</span></button>
+      </nav>
+      {activeModule === 'visitors' ? <VisitorManagement /> : <>
       <PageHeader
         title="Gate Pass Scanner"
         subtitle="Scan student QR codes to verify gate pass approval at entry/exit points."
@@ -492,6 +500,7 @@ export function SecurityDashboard() {
           )}
         </div>
       </div>
+      </>}
     </div>
   );
 }

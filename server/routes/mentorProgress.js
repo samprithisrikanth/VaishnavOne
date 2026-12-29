@@ -140,7 +140,7 @@ router.put('/meetings/:id/attendance', async (req, res) => {
     const m = await ownedMeeting(req), student = String(req.body.student_id || ''), status = req.body.status;
     if (m.status === 'cancelled' || !m.student_ids.includes(student) || !['Present','Absent','On Leave','Rescheduled'].includes(status)) fail('Choose an attendee and valid attendance status.');
     const attendance = [...(m.attendance || []).filter(a => a.student_id !== student), { student_id: student, status, marked_by: req.user.id, marked_at: new Date().toISOString() }];
-    const updated = await Meetings.findOneAndUpdate({ _id: m._id, version: m.version }, { $set: { attendance, updated_at: new Date().toISOString() }, $inc: { version: 1 } }, { new: true });
+    const updated = await Meetings.findOneAndUpdate({ _id: m._id, version: m.version }, { $set: { attendance, updated_at: new Date().toISOString() }, $inc: { version: 1 } }, { returnDocument: 'after' });
     if (!updated) fail('Meeting changed. Refresh and retry.', 409);
     await audit(req.user, 'attendance_marked', m, student, status);
     res.json({ data: clean(updated) });
@@ -170,7 +170,7 @@ router.post('/meetings/:id/notes', async (req, res) => {
 router.patch('/notes/:id/complete', async (req, res) => {
   try {
     if (req.user.role !== 'staff') fail('Only the author can complete a follow-up.', 403);
-    const note = await Notes.findOneAndUpdate({ _id: req.params.id, mentor_id: req.user.id, follow_up_status: 'pending' }, { $set: { follow_up_status: 'completed', completed_at: new Date().toISOString(), updated_at: new Date().toISOString() } }, { new: true });
+    const note = await Notes.findOneAndUpdate({ _id: req.params.id, mentor_id: req.user.id, follow_up_status: 'pending' }, { $set: { follow_up_status: 'completed', completed_at: new Date().toISOString(), updated_at: new Date().toISOString() } }, { returnDocument: 'after' });
     if (!note) fail('Pending follow-up not found.', 404);
     await audit(req.user, 'follow_up_completed', { _id: note.meeting_id, mentor_id: note.mentor_id, department_id: note.department_id }, note.student_id, 'completed');
     res.json({ data: clean(note) });

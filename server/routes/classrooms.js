@@ -300,7 +300,7 @@ router.put('/settings', async (req, res) => {
     ensure(Number.isInteger(settings.default_period_minutes) && settings.default_period_minutes >= 30 && settings.default_period_minutes <= 180, 'Class period length must be between 30 and 180 minutes.');
     ensure(['prevent', 'warn'].includes(settings.conflict_policy), 'Choose a valid conflict policy.');
     const now = new Date().toISOString();
-    const saved = await M('classroom_settings').findOneAndUpdate({ setting_key: 'platform' }, { $set: { settings, updated_by: req.user.id, updated_at: now }, $setOnInsert: { setting_key: 'platform', created_at: now } }, { new: true, upsert: true });
+    const saved = await M('classroom_settings').findOneAndUpdate({ setting_key: 'platform' }, { $set: { settings, updated_by: req.user.id, updated_at: now }, $setOnInsert: { setting_key: 'platform', created_at: now } }, { returnDocument: 'after', upsert: true });
     await audit(req.user, 'settings_updated', 'settings', 'platform', 'Updated system-wide classroom settings.', settings);
     res.json({ data: clean(saved) });
   } catch (error) { res.status(error.status || 400).json({ error: error.message }); }

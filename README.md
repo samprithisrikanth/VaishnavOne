@@ -90,7 +90,7 @@ The frontend permission map is retained, and the API independently checks authen
 
 ## Local setup
 
-Requirements: Node.js 20+, npm, and a running MongoDB instance (local MongoDB or MongoDB Atlas).
+Use Node.js 20.19 or newer, npm, and MongoDB. Leave approvals use transactions, so run a replica set or MongoDB Atlas.
 
 ### 1. Configure the frontend
 
@@ -188,7 +188,7 @@ Existing live Supabase records and password credentials have not been copied. Ex
 
 ## Password recovery and account provisioning
 
-The login screen provides a **Forgot password?** flow. Reset links are one-time use and expire after 30 minutes. Student self-registration is disabled in both the login screen and API; Campus Admin and Super Admin provision student accounts.
+**Forgot password?** works for every active account on any email domain. Enter the sign-in email stored in `users.email`. Personal contact emails are unverified and cannot receive recovery links. Each link works once, expires after 30 minutes and is replaced by the next request. Changing or resetting a password invalidates earlier sessions. A signed-in password change gives the current browser a replacement session.
 
 Configure the server-side SMTP settings in `server/.env` (or the API service's production environment):
 
@@ -201,11 +201,21 @@ SMTP_SECURE=false
 SMTP_USER=your-college-email@example.edu
 SMTP_PASS=
 SMTP_FROM=VaishnavOne <your-college-email@example.edu>
-CAMPUS_EMAIL_DOMAIN=example.edu
 ```
 
-For Gmail, enable 2-Step Verification and enter the generated app password in `SMTP_PASS`; do not use or commit your regular mailbox password. Set `CAMPUS_EMAIL_DOMAIN` to the exact allowed registered-account email domain (without `@`), or leave it blank to allow resets for accounts on any domain. Keep SMTP credentials only in `server/.env` or the API host's secret environment variables. After configuring them, restart/redeploy the API. The password-reset request response does not disclose whether an email is registered.
-Password-reset links use the first configured `CLIENT_ORIGIN` (then `APP_URL` as a fallback). In production, localhost URLs are ignored; configure at least one deployed frontend URL in either setting.
+For Gmail, enable 2-Step Verification and use a generated app password. Keep all mail credentials in the API environment. Use port 587 with STARTTLS or port 465 with implicit TLS.
+
+On [Render free web services](https://render.com/docs/free), outbound SMTP ports are blocked. The API also supports [Resend over HTTPS](https://resend.com/docs/api-reference/emails/send-email). To opt in, set both `RESEND_API_KEY` and `RESEND_FROM` on the API using a verified sender domain. Leave both empty for SMTP. Configuring only one disables recovery. No automatic switch to another provider takes place.
+
+Set `APP_URL` to the public frontend origin that uses this API, and include it in the comma-separated `CLIENT_ORIGIN` list. The first eligible origin in that list is a fallback. Production requires HTTPS. For local development with a separate database, set both values to `http://localhost:5173`. Use a publicly reachable frontend for links opened on other devices.
+
+Deploy the frontend first and then the API. The frontend must serve the app at `/workspace` and pass API requests to the correct `VITE_API_URL`. New links put the token in the URL fragment. The workspace also accepts older query links. Clear any obsolete email-domain setting. There is no account migration.
+
+An HTTP 202 response acknowledges the request and keeps account status private. It does not confirm delivery. Check API logs for `Reset mail failed` and use the provider's delivery records for inbox issues. A failed send clears the associated token. The in-memory attempt limits apply per API process. Use a shared limiter across replicas.
+
+### Run local workflow tests
+
+After installing both sets of dependencies with `npm ci` and `npm --prefix server ci`, run `npm --prefix server test` from the repository root. The suite downloads a MongoDB binary on first use, starts a temporary local replica set, creates test accounts, and substitutes local mail transports. It does not use the configured campus database or send mail. Run `npm run typecheck`, `npm run build` and `npm run lint` separately.
 
 ## AI configuration
 
@@ -269,7 +279,7 @@ The API keys stay on the server and are never sent to the browser. AI features:
 - Complaint Intelligence: category, priority, summary, department suggestion and similar-category counts. AI suggestions do not automatically approve or assign complaints.
 - Campus Assistant: role-filtered, small live context for the current app question; last four chat messages only; no stored chat transcript.
 - Campus Insights: aggregate-only summaries for Super Admin, Campus Admin and HOD.
-- Smart Event Creator: drafts an event, returns available halls for the chosen time and capacity, submits an event for review, and can export a poster as SVG. The event is not published until final approval. The standard event workflow routes proposals to Campus Admin; the AI create endpoint currently sends Staff and Event Coordinator proposals through HOD review first.
+- Smart Event Creator drafts an event, checks available halls, submits the proposal for administrator approval and can export a poster as SVG.
 
 Token controls: user message max 1,200 characters, compact history max four messages, bounded task-specific output budgets, and capped role-filtered server context. If both providers fail, the AI endpoints return an availability error; complaint records can still be created with manually entered category and priority.
 
@@ -320,9 +330,9 @@ For a clean operational database, use `npm run bootstrap:admin` and create campu
 ## Approval workflow routing
 
 - **Complaints:** Student/Staff submits in their assigned department → that department's HOD receives the request → HOD assigns an active same-department Staff/Maintenance user → assignee moves it from Assigned to In Progress and then Pending Verification with a resolution note → HOD/Campus Admin verifies or returns it → requester and assignee receive notifications.
-- **Events:** Proposals in the standard event workflow go to Campus Admin for approval. HODs are notified about department events; approval publishes the event to its configured student audience. The AI event-create endpoint currently places Staff and Event Coordinator proposals into HOD review first, then Campus Admin review; HOD-created AI proposals go to Campus Admin directly.
+- **Events** use the same administrator approval queue for standard and AI-assisted proposals. Approval publishes the event to its configured audience and notifies the relevant HODs.
 - **Gate passes:** Student submits with a reason, destination, departure and expected-return timestamps → own-department HOD or Campus Admin reviews → approved request can issue a short-lived QR → Security verifies movement → campus exit and return are tracked separately.
-- **Hall bookings:** User submits a request with date/time and participant count → server checks hall capacity and overlapping requests/events → HOD/Campus Admin approves or rejects → requester is notified. The approval endpoint rechecks conflicts before confirming.
+- **Hall bookings** require a date, time and participant count. The API checks capacity and overlapping bookings or events. Campus Admin or Super Admin reviews pending requests. Approval rechecks conflicts and notifies the requester.
 - **Latecomers:** Security records the student's arrival and ID-card handover state → the record is scoped to the student's department → authorized staff/HODs can acknowledge returned cards, and recurring weekly arrivals appear for HOD follow-up and campus monitoring.
 - **Canteen orders:** Student selects available items and pays by cash or UPI directly at the counter → canteen staff accepts the pre-order → staff records cash or verifies the student's UPI reference → staff marks the paid order ready → student collects it and confirms receipt. No payment gateway is used; the student receives the unique pickup token when placing the order.
 - **Anonymous feedback and student suggestions:** Students submit anonymous feedback or suggestions → Campus Admin and Super Admin review them under Complaint Management → Feedback & suggestions; HODs review them under Department Complaints → Feedback & suggestions, scoped to their department for suggestions.

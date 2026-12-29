@@ -11,6 +11,7 @@ const userSchema = new mongoose.Schema({
   designation: { type: String, default: null, trim: true },
   notification_preferences: { type: mongoose.Schema.Types.Mixed, default: () => ({ in_app_enabled: true }) },
   password_hash: { type: String, required: true, select: false },
+  session_version: { type: Number, default: 0, select: false },
   password_reset_token_hash: { type: String, select: false },
   password_reset_expires_at: { type: Date, select: false },
   role: { type: String, enum: ['super_admin','campus_admin','hod','staff','student','security','maintenance','event_coordinator','apollo_caretaker','librarian','canteen_staff'], required: true },

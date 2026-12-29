@@ -29,8 +29,6 @@ services:
         sync: false
       - key: SMTP_FROM
         sync: false
-      - key: CAMPUS_EMAIL_DOMAIN
-        sync: false
       - key: UPLOAD_DIR
         value: uploads
 

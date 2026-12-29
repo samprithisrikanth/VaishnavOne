@@ -38,6 +38,7 @@ export type PageId =
   | 'staff-complaints'
   | 'maintenance'
   | 'security'
+  | 'visitor-approvals'
   | 'analytics'
   | 'hall-booking'
   | 'classrooms'
@@ -158,9 +159,15 @@ export const NAV_ITEMS: NavItem[] = [
   // Security: gate pass scanning
   {
     id: 'security',
-    label: 'Gate Pass Scanner',
+    label: 'Security',
     icon: ScanLine,
     roles: ['security'],
+  },
+  {
+    id: 'visitor-approvals',
+    label: 'Visitor Approvals',
+    icon: UsersRound,
+    roles: ['staff', 'hod', 'campus_admin', 'super_admin'],
   },
 
   // Analytics
@@ -254,6 +261,7 @@ export const PAGE_TITLES: Record<PageId, string> = {
   'staff-complaints': 'Complaints',
   maintenance:        'Assigned Complaints',
   security:           'Gate Pass Scanner',
+  'visitor-approvals': 'Visitor Approvals',
   analytics:          'Campus Pulse Analytics',
   'hall-booking':     'Hall Booking',
   classrooms:         'Classroom Information Management',

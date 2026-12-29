@@ -24,7 +24,7 @@ async function getOwned(req) {
   return m;
 }
 async function saveVersion(m, changes) {
-  const updated = await Meetings.findOneAndUpdate({ _id: m._id, version: m.version }, { $set: { ...changes, updated_at: new Date().toISOString() }, $inc: { version: 1 } }, { new: true });
+  const updated = await Meetings.findOneAndUpdate({ _id: m._id, version: m.version }, { $set: { ...changes, updated_at: new Date().toISOString() }, $inc: { version: 1 } }, { returnDocument: 'after' });
   if (!updated) fail('Meeting changed. Refresh and try again.', 409);
   return updated;
 }

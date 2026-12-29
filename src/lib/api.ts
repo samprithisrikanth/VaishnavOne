@@ -72,7 +72,13 @@ const auth = {
   async getDepartments(){try{return await request('/auth/departments');}catch(e){throw e;}},
   async getMyProfile(){return request('/auth/me');},
   async updateMyProfile(body:any){try{return {data:await request('/auth/me/profile',{method:'PATCH',body:JSON.stringify(body)}),error:null};}catch(e){return errorResult(e);}},
-  async changeMyPassword(body:any){try{return {data:await request('/auth/me/password',{method:'PATCH',body:JSON.stringify(body)}),error:null};}catch(e){return errorResult(e);}},
+  async changeMyPassword(body: {current_password: string; new_password: string}) {
+    try {
+      const data = await request('/auth/me/password', { method: 'PATCH', body: JSON.stringify(body) });
+      saveSession(data.session);
+      return {data, error: null};
+    } catch(e) { return errorResult(e); }
+  },
   async createUser(body:any){try{return {data:await request('/auth/users',{method:'POST',body:JSON.stringify(body)}),error:null};}catch(e){return errorResult(e);}},
   async signOut(){clearSession();notify('SIGNED_OUT',null);return {error:null};},
   async getUser(){try{if(!token())return {data:{user:null},error:null};const r=await request('/auth/me');return {data:{user:{id:r.user.id,email:r.user.email,user_metadata:{full_name:r.user.full_name}}},error:null};}catch(e:any){if(e.status===401){clearSession();return {data:{user:null},error:null};}return {data:{user:null},error:e};}},
@@ -92,6 +98,11 @@ const listeners=new Set<(event:string,session:any)=>void>();
 function notify(event:string,session:any){listeners.forEach(fn=>fn(event,session));}
 
 const api:any={
+  visitors:{
+    get:async(path:string)=>request(`/security${path}`),
+    post:async(path:string,body:any={})=>request(`/security${path}`,{method:'POST',body:JSON.stringify(body)}),
+    patch:async(path:string,body:any={})=>request(`/security${path}`,{method:'PATCH',body:JSON.stringify(body)}),
+  },
   eventManagement:{
     get:async(path:string)=>request(`/event-management${path}`),
     post:async(path:string,body:any={})=>request(`/event-management${path}`,{method:'POST',body:JSON.stringify(body)}),

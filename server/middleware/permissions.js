@@ -21,7 +21,7 @@ const rules = {
   event_registrations: { read: ['super_admin','campus_admin','hod','staff','student','event_coordinator'], write: ['super_admin','campus_admin','hod','staff','student','event_coordinator'] },
   event_team_members: { read: ['super_admin','campus_admin','hod','staff','student','event_coordinator'], write: ['super_admin','campus_admin','staff','student','event_coordinator'] },
   event_feedback: { read: ['super_admin','campus_admin','hod','staff','student','event_coordinator'], write: ['super_admin','campus_admin','student'] },
-  event_notifications: { read: ['super_admin','campus_admin','hod','staff','student','security','maintenance','event_coordinator','librarian'], write: ['super_admin','campus_admin','hod','staff','student','security','maintenance','event_coordinator','librarian'] },
+  event_notifications: { read: ['super_admin','campus_admin','hod','staff','student','security','maintenance','event_coordinator','librarian','canteen_staff'], write: ['super_admin','campus_admin','hod','staff','student','security','maintenance','event_coordinator','librarian','canteen_staff'] },
   complaint_attachments: { read: ['super_admin','campus_admin','hod','staff','student','maintenance'], write: ['super_admin','campus_admin','hod','staff','student','maintenance'] },
   resolution_verifications: { read: ['super_admin','campus_admin','hod','staff','student','maintenance'], write: ['super_admin','campus_admin','hod','staff','student','maintenance'] },
   representation_approvals: { read: ['super_admin','campus_admin','hod','staff'], write: ['super_admin','campus_admin','hod','staff'] },

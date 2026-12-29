@@ -1,3 +1,4 @@
+import { createCampusEvent } from './operations.js';
 import { Router } from 'express';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -36,7 +37,7 @@ router.post('/complaint/create', async(req,res,next)=>{
   const uploadRoot=path.resolve(process.env.UPLOAD_DIR||'uploads','complaint-evidence');
   const verifiedAttachments=attachments.map((file)=>{
     const storagePath=String(file.storage_path||'').replace(/\\/g,'/');
-    if(!storagePath||storagePath.includes('..')||path.isAbsolute(storagePath))throw Object.assign(new Error('An evidence attachment path is invalid.'),{status:400});
+    if(!storagePath.startsWith(`${req.user.id}/`)||storagePath.split('/').some(part=>!part||part==='.'||part==='..')||path.isAbsolute(storagePath))throw Object.assign(new Error('An evidence attachment path is invalid.'),{status:400});
     const diskPath=path.resolve(uploadRoot,storagePath);
     if(!diskPath.startsWith(uploadRoot+path.sep)||!fs.existsSync(diskPath))throw Object.assign(new Error('An evidence file is missing. Upload it again before submitting.'),{status:400});
     return {complaint_id:null,file_name:String(file.file_name||'evidence').slice(0,180),storage_path:storagePath,mime_type:String(file.mime_type||'application/octet-stream').slice(0,100),size_bytes:fs.statSync(diskPath).size,uploaded_by:req.user.id};
@@ -60,30 +61,23 @@ router.post('/complaint/create', async(req,res,next)=>{
   res.status(201).json({data:{id:String(complaint._id),code:complaint.code,status:complaint.status}});
  }catch(e){next(e);}
 });
-router.post('/event/create', roles('super_admin','campus_admin','hod','staff','event_coordinator'), async(req,res,next)=>{
- try{
-  const b=req.body||{}, title=String(b.title||'').trim(), date=String(b.eventDate||''), start=String(b.startTime||''), end=String(b.endTime||''), capacity=Number(b.capacity||0);
-  const departmentId=req.user.department_id||req.user.academic_department_id||b.departmentId||null;
-  if(!title||!date||!start||!end||end<=start||!Number.isInteger(capacity)||capacity<1)return res.status(400).json({error:'Complete the event title, date, time and capacity.'});
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!/^\d{2}:\d{2}$/.test(start)||!/^\d{2}:\d{2}$/.test(end))return res.status(400).json({error:'Enter a valid event date and time.'});
-  if(new Date(`${date}T${start}:00+05:30`)<=new Date())return res.status(400).json({error:'Event must be scheduled in the future (India time).'});
-  if(['hod','staff','event_coordinator'].includes(req.user.role)&&!departmentId)return res.status(400).json({error:'Assign this account to a department before creating an event.'});
-  const hallId=String(b.venueId||'');
-  if(!hallId)return res.status(400).json({error:'Select a suitable hall before submitting the event.'});
-  const hall=await M('campus_halls').findById(hallId);
-  if(!hall||hall.is_active===false||capacity>Number(hall.capacity))return res.status(400).json({error:'Selected hall is unavailable or too small.'});
-  const bookingConflict=await M('hall_bookings').findOne({hall_id:hallId,booking_date:date,status:{$in:['approved','pending']},start_time:{$lt:end},end_time:{$gt:start}});
-  const eventConflict=await M('events').findOne({venue_id:hallId,event_date:date,status:{$in:['approved','pending_admin','pending_hod']},start_time:{$lt:end},end_time:{$gt:start}});
-  if(bookingConflict||eventConflict)return res.status(409).json({error:'The selected hall has a time conflict. Choose another hall or time.'});
-  const now=new Date().toISOString(), createdByHod=req.user.role==='hod';
-  const requiresHodReview=['staff','event_coordinator'].includes(req.user.role);
-  const status=requiresHodReview?'pending_hod':'pending_admin';
-  const event=await M('events').create({title,category:String(b.category||'Other'),description:String(b.description||'').slice(0,3000),objectives:Array.isArray(b.objectives)?b.objectives.slice(0,8):[],event_date:date,start_time:start,end_time:end,venue_id:hallId,capacity,registration_type:'individual',min_team_size:1,max_team_size:1,created_by:req.user.id,department_id:departmentId,status,approval_status:'pending',hod_approval_status:requiresHodReview?'pending':'approved',campus_approval_status:'pending',published:false,created_at:now,updated_at:now});
-  const reviewers=requiresHodReview?await User.find({role:'hod',is_active:true,department_id:departmentId}).select('_id').lean():await User.find({role:{$in:['campus_admin','super_admin']},is_active:true}).select('_id').lean();
-  if(reviewers.length)await M('event_notifications').insertMany(reviewers.map(x=>({event_id:String(event._id),user_id:String(x._id),title:requiresHodReview?'AI event awaiting HOD review':'AI event awaiting Campus Admin approval',message:`${title} requires your review.`,is_read:false,created_at:now})));
-  await M('event_notifications').create({event_id:String(event._id),user_id:req.user.id,title:'Event proposal submitted',message:`${title} has been submitted for ${requiresHodReview?'HOD':'Campus Admin'} approval.`,is_read:false,created_at:now});
-  res.status(201).json({data:{id:String(event._id),status:event.status,title:event.title}});
- }catch(e){next(e);}
+router.post('/event/create', roles('super_admin','campus_admin','hod','staff','event_coordinator'), async (req, res, next) => {
+  try {
+    const body = req.body || {};
+    const admin = ['super_admin', 'campus_admin'].includes(req.user.role);
+    const department = req.user.department_id || req.user.academic_department_id || (admin ? body.departmentId : null);
+    if (!department && !admin) return res.status(400).json({error: 'A department is required for this event.'});
+    const event = await createCampusEvent({
+      p_title: body.title, p_event_date: body.eventDate, p_start_time: body.startTime, p_end_time: body.endTime,
+      p_capacity: body.capacity, p_venue_id: String(body.venueId || ''), p_category: body.category,
+      p_description: String(body.description || '').slice(0,3000), p_objectives: body.objectives,
+      p_department_id: department, p_department_scope: department ? 'department' : 'all',
+    }, req.user);
+    res.status(201).json({ data: { id: String(event._id), status: event.status, title: event.title } });
+  } catch (error) {
+    if (error.status || error.name !== 'Error') return next(error);
+    res.status(400).json({ error: error.message });
+  }
 });
 
 router.post('/event/draft', roles('super_admin','campus_admin','hod','staff','event_coordinator'), async(req,res,next)=>{

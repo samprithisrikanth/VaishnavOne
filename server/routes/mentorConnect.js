@@ -73,7 +73,7 @@ router.put('/settings', async (req, res) => {
     if (req.user.role !== 'super_admin') fail('Only Super Admin can change allocation rules.', 403);
     const max = Number(req.body.max_mentees), distribution = req.body.distribution;
     if (!Number.isInteger(max) || max < 1 || max > 500 || !['equal', 'capacity'].includes(distribution)) fail('Enter a valid capacity and distribution rule.');
-    const result = await Settings.findOneAndUpdate({ key: 'platform' }, { $set: { max_mentees: max, distribution, updated_by: req.user.id, updated_at: new Date().toISOString() } }, { upsert: true, new: true });
+    const result = await Settings.findOneAndUpdate({ key: 'platform' }, { $set: { max_mentees: max, distribution, updated_by: req.user.id, updated_at: new Date().toISOString() } }, { upsert: true, returnDocument: 'after' });
     res.json({ data: clean(result) });
   } catch (e) { handle(res, e); }
 });
@@ -87,7 +87,7 @@ async function assign(student, mentor, actor, max, replace = false) {
   for (let slot = 1; slot <= max; slot++) {
     try {
       if (existing) {
-        const updated = await Allocation.findOneAndUpdate({ _id: existing._id, mentor_id: existing.mentor_id }, { $set: { mentor_id: mentorId, mentor_name: mentor.full_name, slot, updated_by: actor.id, updated_at: now }, $push: { history } }, { new: true });
+        const updated = await Allocation.findOneAndUpdate({ _id: existing._id, mentor_id: existing.mentor_id }, { $set: { mentor_id: mentorId, mentor_name: mentor.full_name, slot, updated_by: actor.id, updated_at: now }, $push: { history } }, { returnDocument: 'after' });
         if (!updated) fail('Allocation changed. Refresh and retry.', 409);
         return clean(updated);
       }

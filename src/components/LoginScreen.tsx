@@ -19,6 +19,7 @@ import type { User as AppUser } from '@/types';
 
 type AuthMode = 'login' | 'forgot' | 'reset';
 
+const showDemoAccess = import.meta.env.DEV || import.meta.env.VITE_SHOW_DEMO_ACCESS === 'true';
 const demoRoles = ['Student', 'Staff', 'HOD', 'Librarian', 'Canteen Staff', 'Event Coordinator', 'Apollo Shine Caretaker', 'Maintenance Staff', 'Security', 'Super Admin', 'Campus Admin'];
 const demoEmails: Record<string, string> = {
   Student: 'student.cs.demo@demo.vaishnavone.test',
@@ -80,6 +81,10 @@ export function LoginScreen({ onLogin, resetToken, onResetComplete, onResetCance
     }
     if (mode === 'reset' && password.length < 8) {
       setError('New password must contain at least 8 characters.');
+      return;
+    }
+    if (mode === 'reset' && new TextEncoder().encode(password).length > 72) {
+      setError('Please shorten your password. It can contain up to 72 UTF-8 bytes.');
       return;
     }
     if (mode === 'reset' && password !== confirmPassword) {
@@ -227,7 +232,7 @@ export function LoginScreen({ onLogin, resetToken, onResetComplete, onResetCance
                 {mode === 'login'
                   ? 'Sign in to access your VaishnavOne dashboard.'
                   : mode === 'forgot'
-                    ? 'Enter your registered email and we will send a reset link if an account exists.'
+                    ? 'Enter the email you use to sign in. We’ll send a one-time link if your account is active.'
                     : 'Choose a new password for your VaishnavOne account.'}
               </p>
             </div>
@@ -255,7 +260,7 @@ export function LoginScreen({ onLogin, resetToken, onResetComplete, onResetCance
 
             {/* Form */}
             <form onSubmit={handleSubmit} className="space-y-4">
-              {mode === 'login' && <div className="rounded-lg border border-[#E2DCEB] bg-[#F7F1FA] p-3">
+              {mode === 'login' && showDemoAccess && <div className="rounded-lg border border-[#E2DCEB] bg-[#F7F1FA] p-3">
                 <label htmlFor="demo-role" className="mb-1.5 block text-sm font-semibold text-[#463750]">Demo role</label>
                 <select id="demo-role" value={demoRole} onChange={e => { setDemoRole(e.target.value); setEmail(demoEmails[e.target.value] || ''); }} className="h-11 w-full rounded-lg border border-[#E2DCEB] bg-white px-3 text-sm text-[#30243D]">
                   <option value="">Select a demo role...</option>
@@ -276,7 +281,7 @@ export function LoginScreen({ onLogin, resetToken, onResetComplete, onResetCance
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="name@college.edu"
+                    placeholder="name@example.com"
                     autoComplete="email"
                     required
                     disabled={loading}

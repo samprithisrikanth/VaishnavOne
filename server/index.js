@@ -7,9 +7,10 @@ import morgan from 'morgan';
 import path from 'node:path';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
-import multer from 'multer';
+import { pathToFileURL } from 'node:url';
+import { uploadHandler } from './routes/uploads.js';
 import authRoutes from './routes/auth.js';
-import dataRoutes from './routes/data.js';
+import dataRoutes, { scopeFor } from './routes/data.js';
 import operationRoutes from './routes/operations.js';
 import { authenticate } from './middleware/auth.js';
 import { answerAppHelp } from './services/aiAssistant.js';
@@ -28,20 +29,27 @@ import substituteRoutes from './routes/substitutes.js';
 import leaveRoutes from './routes/leaves.js';
 import scholarshipRoutes from './routes/scholarships.js';
 import mentorConnectRoutes from './routes/mentorConnect.js';
+import visitorRoutes from './routes/visitors.js';
 import { startLibraryReminderSchedule } from './services/libraryReminders.js';
 import { startMentorReminderSchedule } from './services/mentorMeetings.js';
 import { modelFor } from './models/Record.js';
 import { ensureDemoCanteenStaff } from './services/canteenStaffBootstrap.js';
 
-const app=express();
+export const app=express();
+if (process.env.RENDER === 'true') app.set('trust proxy', 1);
 const PORT=Number(process.env.PORT||5000);
 const uploadDir=path.resolve(process.env.UPLOAD_DIR||'uploads');
 fs.mkdirSync(uploadDir,{recursive:true});
 app.use(helmet({crossOriginResourcePolicy:{policy:'cross-origin'}}));
 app.use(cors({origin:(process.env.CLIENT_ORIGIN||'http://localhost:5173').split(',').map(x=>x.trim()),credentials:true}));
+app.use('/api/auth', express.json({limit:'16kb'}));
 app.use(express.json({limit:'8mb'}));
 app.use(express.urlencoded({extended:true}));
-app.use(morgan('dev'));
+// Keep signed URLs and profile filters out of request logs.
+if (process.env.NODE_ENV !== 'test') app.use(morgan(':method :safePath :status :response-time ms', {
+  skip: req => req.path.startsWith('/uploads/'),
+}));
+morgan.token('safePath', req => req.originalUrl.split('?')[0]);
 app.get('/api/health',(_req,res)=>res.json({status:'ok',service:'VaishnavOne API',database:mongoose.connection.readyState===1?'connected':'disconnected'}));
 app.use('/api/auth',authRoutes);
 app.use('/api',authenticate);
@@ -70,22 +78,21 @@ app.use('/api/substitutes', substituteRoutes);
 app.use('/api/leaves', leaveRoutes);
 app.use('/api/scholarships', scholarshipRoutes);
 app.use('/api/mentor-connect', mentorConnectRoutes);
+app.use('/api/security', visitorRoutes);
 app.post('/api/assistant/chat', async (req, res, next) => {
   try {
     const user = req.user;
     const question = String(req.body?.message || '').slice(0, 1200).toLowerCase();
     const context = {};
-    const isAdmin = ['super_admin','campus_admin'].includes(user.role);
-    const dept = user.department_id || user.academic_department_id;
-    if (/complaint|issue|problem|ticket|cmp-[a-z0-9-]+/.test(question)) {
+    if (/complaint|issue|problem|ticket|cmp-[a-z0-9-]+/.test(question) && ['student','hod','staff','maintenance','campus_admin','super_admin'].includes(user.role)) {
       const codeMatch = question.match(/cmp-[a-z0-9-]+/i);
-      const filter = isAdmin ? {} : user.role === 'hod' ? { $or: [{department_id:dept},{academic_department_id:dept}] } : user.role === 'maintenance' || user.role === 'staff' ? { assigned_to:user.id } : { submitted_by: user.id };
+      const filter = scopeFor(user, 'complaints');
       if (codeMatch) filter.code = new RegExp(`^${codeMatch[0]}$`, 'i');
       const rows = await modelFor('complaints').find(filter).select('code title category priority status location created_at').sort({created_at:-1}).limit(5).lean();
       context.complaints = rows;
     }
-    if (/gate pass|gatepass|exit|return/.test(question)) {
-      const filter = user.role === 'student' ? { student_id: user.id } : user.role === 'hod' || user.role === 'staff' ? (dept ? { department_id: dept } : { _id: '__no_records__' }) : {};
+    if (/gate pass|gatepass|exit|return/.test(question) && ['student','hod','staff','security','campus_admin','super_admin'].includes(user.role)) {
+      const filter = scopeFor(user, 'gate_pass_requests');
       context.gatePasses = await modelFor('gate_pass_requests').find(filter).select('reason destination departure_at expected_return_at status exit_verified_at return_verified_at').sort({created_at:-1}).limit(5).lean();
     }
     if (/event|fest|workshop|seminar/.test(question)) {
@@ -105,9 +112,7 @@ app.use('/api/ai', aiRoutes);
 app.use('/api/campus', campusRoutes);
 app.use('/api/data',dataRoutes);
 app.use('/api',operationRoutes);
-const storage=multer.diskStorage({destination:(_req,_file,cb)=>cb(null,uploadDir),filename:(req,file,cb)=>{const ext=path.extname(file.originalname).slice(0,12);cb(null,`${Date.now()}-${Math.random().toString(36).slice(2)}${ext}`);}});
-const upload=multer({storage,limits:{fileSize:Number(process.env.MAX_UPLOAD_MB||10)*1024*1024},fileFilter:(_req,file,cb)=>{const ok=/^(image\/(jpeg|png|webp|gif)|application\/pdf)$/.test(file.mimetype);cb(ok?null:new Error('Only images and PDF files are allowed'),ok);}});
-app.post('/api/uploads',authenticate,upload.single('file'),async(req,res)=>{if(!req.file)return res.status(400).json({error:'No file uploaded'});const bucket=String(req.body.bucket||'general').replace(/[^a-zA-Z0-9_-]/g,'');const relative=String(req.body.path||req.file.filename).replace(/\\/g,'/');if(req.user.role==='librarian'&&(bucket!=='library-books'||!relative.startsWith(`${req.user.id}/`)||!req.file.mimetype.startsWith('image/')))return res.status(403).json({error:'Librarians can upload book cover images only.'});if(bucket==='academic-assignment-files'){const allowedRoles=['student','staff','hod','campus_admin','super_admin'];const expectedFolder=req.user.role==='student'?'answers':'questions';if(!allowedRoles.includes(req.user.role)||!relative.startsWith(`${req.user.id}/${expectedFolder}/`))return res.status(403).json({error:'Upload assignment files only to your own assignment folder.'});}if(!relative||relative.split('/').some(part=>!part||part==='.'||part==='..'))return res.status(400).json({error:'Invalid upload path'});const destination=path.resolve(uploadDir,bucket,relative);if(!destination.startsWith(path.resolve(uploadDir)+path.sep))return res.status(400).json({error:'Invalid upload path'});fs.mkdirSync(path.dirname(destination),{recursive:true});fs.renameSync(req.file.path,destination);const filePath=`${bucket}/${relative}`;res.status(201).json({data:{path:relative,fullPath:filePath,size:req.file.size,mimetype:req.file.mimetype}});});
+app.post('/api/uploads', ...uploadHandler(uploadDir));
 app.get('/api/uploads/signed-url',authenticate,async(req,res)=>{
  try{
   const bucket=String(req.query.bucket||'');const relative=String(req.query.path||'').replace(/\\/g,'/');
@@ -165,9 +170,24 @@ app.use('/uploads',async(req,res)=>{
   res.setHeader('Cache-Control','private, max-age=60');res.sendFile(destination);
  }catch(error){res.status(400).json({error:'Unable to retrieve file'});}
 });
-app.use((err,_req,res,_next)=>{console.error(err);res.status(err.status||500).json({error:err.message||'Internal server error'});});
+app.use((err,_req,res,_next)=>{
+  const status=err.name==='MulterError'?400:err.status||500;
+  if(status>=500)console.error('API request failed',err.name,err.code);
+  res.status(status).json({error:status>=500?'Internal server error':err.message});
+});
+// Importing the Express app for local tests must not start jobs or seed any database.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  await startServer();
+}
+
+async function startServer() {
 if(!process.env.MONGODB_URI)throw new Error('MONGODB_URI is required. Copy .env.example to .env and configure MongoDB.');
-if(!process.env.JWT_SECRET||process.env.JWT_SECRET.length<32)throw new Error('JWT_SECRET must be at least 32 characters.');
+const secret = process.env.JWT_SECRET?.trim();
+if (!secret || secret.length < 32) throw new Error('JWT_SECRET must be at least 32 characters.');
+if (/^replace[-_ ]with[-_ ]/i.test(secret)) {
+  if (process.env.NODE_ENV === 'production') throw new Error('Set a unique JWT_SECRET before starting the production API.');
+  console.warn('The example JWT_SECRET is unsafe. Set a unique random value in server/.env.');
+}
 await mongoose.connect(process.env.MONGODB_URI);
 console.log('MongoDB connected');
 const cognitiveSystemsProgram = 'BSc Computer Science with Cognitive Systems';
@@ -208,3 +228,5 @@ for (const { legacyNames = [], ...hall } of bookableHalls) {
 }
 console.log('Bookable hall list is ready');
 app.listen(PORT,()=>console.log(`VaishnavOne API listening on http://localhost:${PORT}`));
+
+}

@@ -67,7 +67,7 @@ router.patch('/:id', asyncRoute(async (req, res) => {
   const record = await modelFor('service_feedback').findOneAndUpdate(
     { _id: req.params.id, service },
     { $set: { status, staff_response: response, reviewed_by: req.user.id, reviewed_by_name: req.user.name, reviewed_at: now, updated_at: now } },
-    { new: true },
+    { returnDocument: 'after' },
   );
   if (!record) return res.status(404).json({ error: 'Feedback entry not found.' });
   if (response) await notify(record.student_id, `${service === 'library' ? 'Library' : 'Apollo Shine'} feedback update`, `There is a response to “${record.title}”.`);

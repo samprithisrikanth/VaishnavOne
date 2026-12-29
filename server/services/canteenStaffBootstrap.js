@@ -6,7 +6,7 @@ import { modelFor } from '../models/Record.js';
 // Password is read from the server environment and only its hash is stored.
 export async function ensureDemoCanteenStaff() {
   const password = process.env.DEMO_PASSWORD;
-  if (!password) return false;
+  if (!password || process.env.NODE_ENV === 'production') return false;
   if (password.length < 8) throw new Error('DEMO_PASSWORD must contain at least 8 characters.');
   const email = 'canteenstaff.demo@sdnbvc.edu.in';
   if (await User.exists({ email })) return false;

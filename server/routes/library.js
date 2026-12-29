@@ -153,7 +153,7 @@ router.patch('/loans/:id', allow('librarian'), asyncRoute(async (req, res) => {
   const now = new Date().toISOString();
 
   if (action === 'reject') {
-    const rejected = await Loan.findOneAndUpdate({ _id: loan._id, status: 'requested' }, { $set: { status: 'rejected', decision_note: text(req.body?.note, 500), issued_by: req.user.id, issued_by_name: req.user.name, updated_at: now } }, { new: true });
+    const rejected = await Loan.findOneAndUpdate({ _id: loan._id, status: 'requested' }, { $set: { status: 'rejected', decision_note: text(req.body?.note, 500), issued_by: req.user.id, issued_by_name: req.user.name, updated_at: now } }, { returnDocument: 'after' });
     if (!rejected) return res.status(409).json({ error: 'This request has already been processed.' });
     await notifyUser(loan.borrower_id, 'Library request declined', `${loan.book_title}: ${rejected.decision_note || 'The library could not approve this request.'}`);
     return res.json({ data: clean(rejected) });
@@ -167,7 +167,7 @@ router.patch('/loans/:id', allow('librarian'), asyncRoute(async (req, res) => {
     if (dueTime > Date.now() + Number(rules.loan_period_days || 14) * 86400000 + 86400000) return res.status(400).json({ error: `The configured borrowing period is ${rules.loan_period_days || 14} days.` });
     const claimedCopy = await Book.updateOne({ _id: loan.book_id, status: { $ne: 'inactive' }, available_copies: { $gt: 0 } }, { $inc: { available_copies: -1 }, $set: { updated_at: now } });
     if (!claimedCopy.modifiedCount) return res.status(409).json({ error: 'No copies are currently available to issue.' });
-    const issued = await Loan.findOneAndUpdate({ _id: loan._id, status: 'requested' }, { $set: { status: 'borrowed', issued_at: now, due_at: new Date(dueTime).toISOString(), issued_by: req.user.id, issued_by_name: req.user.name, updated_at: now } }, { new: true });
+    const issued = await Loan.findOneAndUpdate({ _id: loan._id, status: 'requested' }, { $set: { status: 'borrowed', issued_at: now, due_at: new Date(dueTime).toISOString(), issued_by: req.user.id, issued_by_name: req.user.name, updated_at: now } }, { returnDocument: 'after' });
     if (!issued) {
       await Book.updateOne({ _id: loan.book_id }, { $inc: { available_copies: 1 }, $set: { updated_at: now } });
       return res.status(409).json({ error: 'This request has already been processed.' });
@@ -177,7 +177,7 @@ router.patch('/loans/:id', allow('librarian'), asyncRoute(async (req, res) => {
   }
 
   if (action === 'return') {
-    const returned = await Loan.findOneAndUpdate({ _id: loan._id, status: { $in: ['borrowed', 'overdue'] } }, { $set: { status: 'returned', returned_at: now, return_recorded_by: req.user.id, return_recorded_by_name: req.user.name, updated_at: now } }, { new: true });
+    const returned = await Loan.findOneAndUpdate({ _id: loan._id, status: { $in: ['borrowed', 'overdue'] } }, { $set: { status: 'returned', returned_at: now, return_recorded_by: req.user.id, return_recorded_by_name: req.user.name, updated_at: now } }, { returnDocument: 'after' });
     if (!returned) return res.status(409).json({ error: 'This loan is not currently awaiting return.' });
     await Book.updateOne({ _id: loan.book_id }, { $inc: { available_copies: 1 }, $set: { updated_at: now } });
     await audit(req, 'book_returned', loan._id, `Recorded return of “${loan.book_title}”.`);
@@ -232,7 +232,7 @@ router.patch('/donations/:id', allow('super_admin'), asyncRoute(async (req, res)
   if (!['approve', 'reject'].includes(action)) return res.status(400).json({ error: 'Choose approve or reject.' });
   const Donation = modelFor('library_donations');
   const now = new Date().toISOString();
-  const donation = await Donation.findOneAndUpdate({ _id: req.params.id, status: 'pending' }, { $set: { status: 'processing', reviewed_by: req.user.id, reviewed_by_name: req.user.name, reviewed_at: now, updated_at: now } }, { new: true });
+  const donation = await Donation.findOneAndUpdate({ _id: req.params.id, status: 'pending' }, { $set: { status: 'processing', reviewed_by: req.user.id, reviewed_by_name: req.user.name, reviewed_at: now, updated_at: now } }, { returnDocument: 'after' });
   if (!donation) return res.status(409).json({ error: 'This donation has already been reviewed or no longer exists.' });
   let bookId = null;
   try {
@@ -293,7 +293,7 @@ router.patch('/announcements/:id', allow('campus_admin'), asyncRoute(async (req,
   const announcement = await Announcement.findOneAndUpdate(
     { _id: req.params.id, status: 'pending' },
     { $set: { status: action === 'approve' ? 'approved' : 'rejected', reviewed_by: req.user.id, reviewed_by_name: req.user.name, reviewed_at: new Date().toISOString(), decision_note: text(req.body?.note, 500), updated_at: new Date().toISOString() } },
-    { new: true },
+    { returnDocument: 'after' },
   );
   if (!announcement) return res.status(409).json({ error: 'This announcement has already been reviewed or no longer exists.' });
   if (action === 'approve') {
@@ -321,7 +321,7 @@ router.patch('/settings', allow('campus_admin', 'super_admin'), asyncRoute(async
   const now = new Date().toISOString();
   const permissions = req.user.role === 'super_admin' && req.body?.campus_admin_permissions ? req.body.campus_admin_permissions : undefined;
   if (permissions && Object.values(permissions).some((value) => typeof value !== 'boolean')) return res.status(400).json({ error: 'Library permissions must be boolean values.' });
-  const settings = await modelFor('library_settings').findOneAndUpdate({ setting_key: 'platform' }, { $set: { setting_key: 'platform', max_active_loans: maxActive, loan_period_days: loanDays, fine_per_day: finePerDay, ...(permissions ? { campus_admin_permissions: permissions } : {}), updated_by: req.user.id, updated_at: now }, $setOnInsert: { created_at: now } }, { new: true, upsert: true });
+  const settings = await modelFor('library_settings').findOneAndUpdate({ setting_key: 'platform' }, { $set: { setting_key: 'platform', max_active_loans: maxActive, loan_period_days: loanDays, fine_per_day: finePerDay, ...(permissions ? { campus_admin_permissions: permissions } : {}), updated_by: req.user.id, updated_at: now }, $setOnInsert: { created_at: now } }, { returnDocument: 'after', upsert: true });
   await audit(req, 'settings_updated', settings._id, 'Updated Library borrowing policies.');
   res.json({ data: clean(settings) });
 }));
@@ -360,7 +360,7 @@ router.patch('/fines/:id', allow('librarian'), asyncRoute(async (req, res) => {
   const paymentMethod = text(req.body?.payment_method, 30).toLowerCase();
   if (!['cash', 'upi'].includes(paymentMethod)) return res.status(400).json({ error: 'Choose cash or UPI as the payment method.' });
   const now = new Date().toISOString();
-  const fine = await modelFor('library_fines').findOneAndUpdate({ _id: req.params.id, status: 'unpaid' }, { $set: { status: 'paid', paid_at: now, paid_by: req.user.id, payment_method: paymentMethod, payment_reference: text(req.body?.payment_reference, 120), updated_at: now } }, { new: true });
+  const fine = await modelFor('library_fines').findOneAndUpdate({ _id: req.params.id, status: 'unpaid' }, { $set: { status: 'paid', paid_at: now, paid_by: req.user.id, payment_method: paymentMethod, payment_reference: text(req.body?.payment_reference, 120), updated_at: now } }, { returnDocument: 'after' });
   if (!fine) return res.status(409).json({ error: 'Fine is already paid or no longer exists.' });
   await audit(req, 'fine_paid', fine._id, `Recorded payment for ${fine.student_name}.`, { amount: fine.amount, payment_method: paymentMethod });
   await notifyUser(fine.student_id, 'Library fine paid', `Your ₹${Number(fine.amount).toFixed(2)} fine for ${fine.book_title} was marked paid by the Librarian via ${paymentMethod.toUpperCase()}.`);
@@ -387,7 +387,11 @@ router.get('/students', allow('librarian', 'campus_admin', 'super_admin'), async
 }));
 
 router.patch('/staff/:id', allow('campus_admin', 'super_admin'), campusAbility('manage_staff'), asyncRoute(async (req, res) => {
-  const target = await User.findOneAndUpdate({ _id: req.params.id, role: 'librarian' }, { $set: { is_active: !!req.body?.is_active, updated_at: new Date().toISOString() } }, { new: true }).select('full_name email role is_active');
+  if (typeof req.body?.is_active !== 'boolean') return res.status(400).json({error: 'Choose an active or inactive status.'});
+  const target = await User.findOneAndUpdate({ _id: req.params.id, role: 'librarian' }, {
+    $set: { is_active: req.body.is_active, updated_at: new Date().toISOString() },
+    $inc: { session_version: 1 }, $unset: { password_reset_token_hash: 1, password_reset_expires_at: 1 },
+  }, { returnDocument: 'after' }).select('full_name email role is_active');
   if (!target) return res.status(404).json({ error: 'Librarian account not found.' });
   await audit(req, 'librarian_account_updated', target._id, `${target.is_active ? 'Activated' : 'Deactivated'} librarian account ${target.email}.`);
   res.json({ data: clean(target) });

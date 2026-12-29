@@ -155,7 +155,7 @@ router.patch('/:id', async (req, res) => {
       if (action === 'reject' && !String(req.body.remarks || '').trim()) fail('Enter a rejection reason.');
       update = { status: action === 'approve' ? 'approved' : action === 'reject' ? 'rejected' : 'published', reviewed_by: req.user.id, reviewed_at: timestamp, review_remarks: String(req.body.remarks || '').slice(0, 1000), ...(action === 'publish' ? { published_at: timestamp } : {}) };
     } else fail('Unknown action.');
-    const row = await Awards.findOneAndUpdate({ _id: current._id, status: current.status, updated_at: current.updated_at }, { $set: { ...update, updated_at: timestamp }, $push: { history: { action, by: req.user.id, at: timestamp, remarks: String(req.body.remarks || '').slice(0, 1000) } } }, { new: true });
+    const row = await Awards.findOneAndUpdate({ _id: current._id, status: current.status, updated_at: current.updated_at }, { $set: { ...update, updated_at: timestamp }, $push: { history: { action, by: req.user.id, at: timestamp, remarks: String(req.body.remarks || '').slice(0, 1000) } } }, { returnDocument: 'after' });
     if (!row) fail('This scholarship changed. Refresh and retry.', 409);
     if (action === 'edit') await notifyReview(row._id, row.name, timestamp);
     if (action === 'publish') {
@@ -239,7 +239,7 @@ router.patch('/:id/registration', async (req, res) => {
     if (!row) fail('Register interest first.', 404);
     if (!transitions[row.status] || transitions[row.status] !== req.body.status) fail('Choose the next registration status.', 409);
     const timestamp = now();
-    const updated = await Registrations.findOneAndUpdate({ _id: row._id, status: row.status }, { $set: { status: req.body.status, updated_at: timestamp }, $push: { history: { status: req.body.status, at: timestamp, by: req.user.id } } }, { new: true });
+    const updated = await Registrations.findOneAndUpdate({ _id: row._id, status: row.status }, { $set: { status: req.body.status, updated_at: timestamp }, $push: { history: { status: req.body.status, at: timestamp, by: req.user.id } } }, { returnDocument: 'after' });
     if (!updated) fail('Registration changed. Refresh and retry.', 409);
     res.json({ data: clean(updated) });
   } catch (e) { respond(res, e); }
@@ -253,7 +253,7 @@ router.post('/:id/report', async (req, res) => {
     const rows = await Registrations.find({ scholarship_id: String(award._id), department_id: dept }).lean();
     const counts = { interested: rows.length, registered: rows.filter(r => ['registered','official_submitted','completed'].includes(r.status)).length, applied: rows.filter(r => ['official_submitted','completed'].includes(r.status)).length, completed: rows.filter(r => r.status === 'completed').length };
     const timestamp = now();
-    const report = await Reports.findOneAndUpdate({ scholarship_id: String(award._id), department_id: dept }, { $set: { ...counts, submitted_by: req.user.id, updated_at: timestamp }, $setOnInsert: { created_at: timestamp }, $push: { history: { ...counts, by: req.user.id, at: timestamp } } }, { upsert: true, new: true });
+    const report = await Reports.findOneAndUpdate({ scholarship_id: String(award._id), department_id: dept }, { $set: { ...counts, submitted_by: req.user.id, updated_at: timestamp }, $setOnInsert: { created_at: timestamp }, $push: { history: { ...counts, by: req.user.id, at: timestamp } } }, { upsert: true, returnDocument: 'after' });
     const adminsToNotify = await User.find({ role: { $in: admins }, is_active: true }).select('_id').lean();
     await notify(adminsToNotify.map(x => x._id), 'report|' + report._id + '|' + timestamp, 'Scholarship participation report', award.name + ': department report submitted.');
     res.json({ data: clean(report) });

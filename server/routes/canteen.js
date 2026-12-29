@@ -1,3 +1,4 @@
+import { validNewPassword, validEmail } from '../middleware/authLimits.js';
 import { Router } from 'express';
 import { randomBytes, randomUUID } from 'node:crypto';
 import User from '../models/User.js';
@@ -129,7 +130,7 @@ router.patch('/announcements/:id/review', allow('campus_admin'), asyncRoute(asyn
   const announcement = await modelFor('canteen_announcements').findOneAndUpdate(
     { _id: req.params.id, status: 'pending' },
     { $set: { status: decision === 'approve' ? 'approved' : 'rejected', reviewed_by: req.user.id, reviewed_by_name: req.user.full_name || req.user.name || 'Campus Admin', review_remarks: text(req.body?.remarks, 500), reviewed_at: timestamp, updated_at: timestamp } },
-    { new: true },
+    { returnDocument: 'after' },
   );
   if (!announcement) return res.status(409).json({ error: 'This canteen announcement has already been reviewed or no longer exists.' });
   if (decision === 'approve') {
@@ -215,7 +216,7 @@ router.patch('/admin/settings', allow('super_admin'), asyncRoute(async (req, res
   for (const key of ['orders_enabled', 'cash_enabled', 'upi_enabled']) if (req.body?.[key] !== undefined) fields[key] = Boolean(req.body[key]);
   if (!Object.keys(fields).length) return res.status(400).json({ error: 'Provide at least one canteen setting.' });
   const now = new Date().toISOString();
-  const row = await modelFor('canteen_settings').findOneAndUpdate({ setting_key: 'platform' }, { $set: { ...fields, updated_by: req.user.id, updated_at: now }, $setOnInsert: { created_at: now } }, { new: true, upsert: true, setDefaultsOnInsert: true });
+  const row = await modelFor('canteen_settings').findOneAndUpdate({ setting_key: 'platform' }, { $set: { ...fields, updated_by: req.user.id, updated_at: now }, $setOnInsert: { created_at: now } }, { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true });
   await audit(req, 'settings_updated', 'platform', `Updated canteen settings: ${Object.keys(fields).join(', ')}`);
   res.json({ data: clean(row) });
 }));
@@ -227,7 +228,7 @@ router.get('/admin/staff', allow('campus_admin', 'super_admin'), asyncRoute(asyn
 
 router.post('/admin/staff', allow('campus_admin', 'super_admin'), asyncRoute(async (req, res) => {
   const email = text(req.body?.email, 180).toLowerCase(), fullName = text(req.body?.full_name, 120), password = String(req.body?.password || ''), outletSlug = text(req.body?.canteen_outlet_id, 80);
-  if (!email || !fullName || password.length < 8 || !await modelFor('canteen_outlets').exists({ slug: outletSlug, is_active: true })) return res.status(400).json({ error: 'Enter a name, valid email, password of at least 8 characters, and active outlet.' });
+  if (!validEmail(email) || !fullName || !validNewPassword(password) || !await modelFor('canteen_outlets').exists({ slug: outletSlug, is_active: true })) return res.status(400).json({ error: 'Enter a name, valid email, password of at least 8 characters, and active outlet.' });
   if (await User.exists({ email })) return res.status(409).json({ error: 'An account with this email already exists.' });
   const user = await User.create({ full_name: fullName, email, password_hash: await bcrypt.hash(password, 12), role: 'canteen_staff', canteen_outlet_id: outletSlug });
   await audit(req, 'staff_created', user._id, `Created canteen staff account for ${email}`, outletSlug);
@@ -242,8 +243,16 @@ router.patch('/admin/staff/:staffId', allow('campus_admin', 'super_admin'), asyn
     if (!await modelFor('canteen_outlets').exists({ slug, is_active: true })) return res.status(400).json({ error: 'Choose an active outlet.' });
     user.canteen_outlet_id = slug;
   }
-  if (req.body?.is_active !== undefined) user.is_active = Boolean(req.body.is_active);
-  user.updated_at = new Date().toISOString(); await user.save();
+  if (req.body?.is_active !== undefined) {
+    if (typeof req.body.is_active !== 'boolean') return res.status(400).json({error:'Choose an active or inactive status.'});
+    user.is_active = req.body.is_active;
+  }
+  user.updated_at = new Date().toISOString();
+  const revoke = user.isModified('is_active') || user.isModified('canteen_outlet_id');
+  await User.updateOne({ _id: user._id, role: 'canteen_staff' }, {
+    $set: { is_active: user.is_active, canteen_outlet_id: user.canteen_outlet_id, updated_at: user.updated_at },
+    ...(revoke ? { $inc: { session_version: 1 }, $unset: { password_reset_token_hash: 1, password_reset_expires_at: 1 } } : {}),
+  });
   await audit(req, 'staff_updated', user._id, `Updated canteen staff account ${user.email}`, user.canteen_outlet_id);
   res.json({ data: { id: String(user._id), full_name: user.full_name, email: user.email, canteen_outlet_id: user.canteen_outlet_id, is_active: user.is_active } });
 }));
@@ -300,7 +309,7 @@ router.delete('/outlets/:outletId/menu/:itemId', allow('super_admin', 'campus_ad
   const outlet = await modelFor('canteen_outlets').findOne({ $or: [{ _id: req.params.outletId }, { slug: req.params.outletId }], is_active: true, status: 'active' }).lean();
   if (!outlet) return res.status(404).json({ error: 'Canteen outlet not found.' });
   if (!assignedOutlet(req, outlet)) return res.status(403).json({ error: 'You can only manage your assigned outlet.' });
-  const item = await modelFor('canteen_menu_items').findOneAndUpdate({ _id: req.params.itemId, outlet_id: String(outlet._id), status: 'active' }, { $set: { status: 'inactive', is_available: false, updated_by: req.user.id, updated_at: new Date().toISOString() } }, { new: true });
+  const item = await modelFor('canteen_menu_items').findOneAndUpdate({ _id: req.params.itemId, outlet_id: String(outlet._id), status: 'active' }, { $set: { status: 'inactive', is_available: false, updated_by: req.user.id, updated_at: new Date().toISOString() } }, { returnDocument: 'after' });
   if (!item) return res.status(404).json({ error: 'Menu item not found for this outlet.' });
   await audit(req, 'menu_item_removed', item._id, `Removed ${item.name} from ${outlet.name}`, String(outlet._id));
   res.json({ data: clean(item) });
@@ -385,7 +394,7 @@ router.patch('/orders/:orderId/approval', allow('canteen_staff', 'canteen_manage
     { $set: decision === 'approved'
       ? { order_status: 'approved', staff_approved_at: now, staff_approved_by: req.user.id, confirmed_at: now, updated_at: now }
       : { order_status: 'rejected', payment_status: order.payment_status === 'confirmed' ? 'refund_required' : 'cancelled', staff_rejected_at: now, staff_rejected_by: req.user.id, rejection_reason: reason, updated_at: now } },
-    { new: true },
+    { returnDocument: 'after' },
   );
   if (!updated) return res.status(409).json({ error: 'This order was already reviewed. Refresh before continuing.' });
   if (decision === 'rejected') {
@@ -405,7 +414,7 @@ router.patch('/orders/:orderId/cash-payment', allow('canteen_staff', 'canteen_ma
   const updated = await modelFor('canteen_orders').findOneAndUpdate(
     { _id: order._id, order_status: order.order_status, payment_status: 'awaiting_cash' },
     { $set: { payment_status: 'confirmed', cash_received_at: now, cash_received_by: req.user.id, updated_at: now } },
-    { new: true },
+    { returnDocument: 'after' },
   );
   if (!updated) return res.status(409).json({ error: 'This payment changed just now. Refresh before continuing.' });
   await modelFor('canteen_payments').updateOne({ order_id: String(order._id), status: 'awaiting_cash' }, { $set: { status: 'confirmed', verified_by: req.user.id, verified_at: now, updated_at: now } });
@@ -423,7 +432,7 @@ router.patch('/orders/:orderId/ready', allow('canteen_staff', 'canteen_manager',
   const updated = await modelFor('canteen_orders').findOneAndUpdate(
     { _id: order._id, order_status: order.order_status, payment_status: order.payment_status },
     { $set: { order_status: 'ready_for_collection', ready_at: now, ready_by: req.user.id, updated_at: now } },
-    { new: true },
+    { returnDocument: 'after' },
   );
   if (!updated) return res.status(409).json({ error: 'This order changed just now. Refresh before continuing.' });
   await audit(req, 'order_ready', order._id, `Marked order ${order.order_number} ready for collection`, order.outlet_id);
@@ -440,7 +449,7 @@ router.post('/orders/:orderId/received', allow('student', 'staff', 'hod'), async
   const now = new Date().toISOString();
   const set = { order_status: 'completed', completed_at: now, completed_by: req.user.id, collected_at: now, collected_by: req.user.id, student_received_at: now, student_received_by: req.user.id, updated_at: now };
   if (order.payment_method === 'cash' && order.payment_status === 'awaiting_cash') set.payment_status = 'confirmed';
-  const updated = await OrderModel.findOneAndUpdate({ _id: order._id, student_id: req.user.id, order_status: order.order_status, payment_status: order.payment_status }, { $set: set }, { new: true });
+  const updated = await OrderModel.findOneAndUpdate({ _id: order._id, student_id: req.user.id, order_status: order.order_status, payment_status: order.payment_status }, { $set: set }, { returnDocument: 'after' });
   if (!updated) return res.status(409).json({ error: 'Receipt was already recorded. Refresh your order history.' });
   if (order.payment_method === 'cash' && order.payment_status === 'awaiting_cash') await modelFor('canteen_payments').updateOne({ order_id: String(order._id), status: 'awaiting_cash' }, { $set: { status: 'confirmed', verified_by: req.user.id, verified_at: now, updated_at: now } });
   await audit(req, 'order_received', order._id, `Student confirmed receipt of ${order.order_number}`, order.outlet_id);

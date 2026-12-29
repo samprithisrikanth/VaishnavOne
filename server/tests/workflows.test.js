@@ -15,7 +15,7 @@ import jwt from 'jsonwebtoken';
 import nodemailer from 'nodemailer';
 import User from '../models/User.js';
 import { modelFor } from '../models/Record.js';
-import { passwordResetUrl, passwordResetMessage, sendPasswordResetEmail } from '../services/email.js';
+import { isEmailConfigured, passwordResetUrl, passwordResetMessage, sendPasswordResetEmail } from '../services/email.js';
 
 const key = randomBytes(32).toString('hex');
 const password = 'Local-fixture-only';
@@ -166,6 +166,7 @@ test('a failed transport clears the unusable reset token', async t => {
 
 test('production uses HTTPS on a configured host, and optional API transport sends the same message', async t => {
   process.env.NODE_ENV = 'production';
+  assert.equal(isEmailConfigured(), false);
   process.env.APP_URL = 'http://localhost:5173';
   process.env.CLIENT_ORIGIN = 'http://invalid.example.test';
   assert.throws(() => passwordResetUrl('test'));
@@ -176,6 +177,7 @@ test('production uses HTTPS on a configured host, and optional API transport sen
   process.env.NODE_ENV = 'test';
   process.env.RESEND_FROM = smtpUser;
   process.env.RESEND_API_KEY = 'fixture-only';
+  assert.equal(isEmailConfigured(), true);
   t.after(() => { process.env.RESEND_FROM = ''; process.env.RESEND_API_KEY = ''; });
   const mock = t.mock.method(globalThis, 'fetch', async () => Response.json({id:'local'}));
   await sendPasswordResetEmail({to:'active@example.test',resetUrl});

@@ -17,6 +17,10 @@ services:
         value: https://vaishnav-one-web.onrender.com
       - key: APP_URL
         value: https://vaishnav-one-web.onrender.com
+      - key: RESEND_API_KEY
+        sync: false
+      - key: RESEND_FROM
+        sync: false
       - key: SMTP_HOST
         value: smtp.gmail.com
       - key: SMTP_PORT

@@ -74,6 +74,7 @@ function mailConfig() {
     if (!RESEND_API_KEY?.trim() || !RESEND_FROM?.trim()) return null;
     return { provider: 'resend', from: RESEND_FROM.trim(), key: RESEND_API_KEY.trim() };
   }
+  if (process.env.NODE_ENV === 'production') return null;
   const port = Number(process.env.SMTP_PORT || 587);
   if (!SMTP_HOST?.trim() || !SMTP_USER?.trim() || !SMTP_PASS?.trim() || !Number.isInteger(port) || port < 1 || port > 65535) return null;
   const host = SMTP_HOST.trim().toLowerCase();

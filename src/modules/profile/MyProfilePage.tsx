@@ -43,10 +43,11 @@ function Field({ label, value, onChange, type = 'text', placeholder, disabled, r
   return <label className="block text-sm font-medium text-slate-700">{label}<input type={type} value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder || ''} disabled={disabled} required={required} className="mt-1.5 w-full rounded-xl border border-violet-200 bg-white px-3.5 py-2.5 font-normal text-slate-900 outline-none transition focus:border-violet-500 focus:ring-2 focus:ring-violet-100 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500" /></label>;
 }
 
-export function MyProfilePage({ user, onUserUpdate, onLogout }: {
+export function MyProfilePage({ user, onUserUpdate, onLogout, initialSection = 'profile' }: {
   user: User;
   onUserUpdate: (user: User) => void;
   onLogout: () => void;
+  initialSection?: 'profile' | 'password';
 }) {
   const [departmentName, setDepartmentName] = useState('');
   const [editing, setEditing] = useState(false);
@@ -77,6 +78,12 @@ export function MyProfilePage({ user, onUserUpdate, onLogout }: {
     })();
     return () => { active = false; };
   }, [user.department, user.academicDepartmentId]);
+
+  useEffect(() => {
+    const openPassword = initialSection === 'password';
+    setPasswordOpen(openPassword);
+    if (openPassword) requestAnimationFrame(() => document.getElementById('password-security')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  }, [initialSection]);
 
   const updateField = (key: keyof EditableProfile, value: string) => setProfile((current) => ({ ...current, [key]: value }));
   const saveProfile = async (event: FormEvent) => {
@@ -143,7 +150,7 @@ export function MyProfilePage({ user, onUserUpdate, onLogout }: {
       {!editing && <p className="mt-5 flex items-center gap-2 border-t border-slate-100 pt-4 text-xs text-slate-500"><Mail size={14}/>Your college email, department, account status, and student/employee identifier are managed by the administrator.</p>}
     </section>
 
-    <section className="rounded-2xl border border-violet-200 bg-white p-5 shadow-sm sm:p-6">
+    <section id="password-security" className="scroll-mt-5 rounded-2xl border border-violet-200 bg-white p-5 shadow-sm sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-2"><KeyRound className="text-violet-700" size={19}/><div><h2 className="font-semibold text-slate-900">Password and security</h2><p className="text-sm text-slate-500">Change your account password securely</p></div></div><button type="button" onClick={() => setPasswordOpen((open) => !open)} className="rounded-xl border border-violet-200 px-4 py-2 text-sm font-semibold text-violet-800 hover:bg-violet-50">{passwordOpen ? 'Close' : 'Change password'}</button></div>
       {passwordOpen && <form onSubmit={(event) => void changePassword(event)} className="mt-5 grid gap-4 sm:grid-cols-2"><Field label="Current password" value={currentPassword} onChange={setCurrentPassword} type="password" required/><Field label="New password" value={newPassword} onChange={setNewPassword} type="password" required/><Field label="Confirm new password" value={confirmPassword} onChange={setConfirmPassword} type="password" required/><div className="flex items-end"><button disabled={saving} className="rounded-xl bg-violet-700 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60">{saving ? 'Updating…' : 'Update password'}</button></div></form>}
     </section>

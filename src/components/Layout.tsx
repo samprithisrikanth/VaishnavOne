@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { Menu, X, LogOut, Bell, Flower2, ChevronRight } from "lucide-react";
+import { Menu, X, LogOut, Bell, Flower2, ChevronRight, UserRound, KeyRound, ChevronDown } from "lucide-react";
 import type { User } from "@/types";
 import { ROLE_LABELS } from "@/types";
 import type { PageId, NavItem } from "@/nav";
-import { NAV_ITEMS, PAGE_TITLES } from "@/nav";
+import { NAV_ITEMS, PAGE_TITLES, STUDENT_NAV_GROUPS } from "@/nav";
 import { Avatar } from "@/components/ui/Badges";
 import { api } from "@/lib/api";
 
@@ -23,22 +23,14 @@ export function Sidebar({
   mobileOpen: boolean;
   setMobileOpen: (v: boolean) => void;
 }) {
-  const studentOrder = [
-    "my-profile",
-    "student-profile",
-    "official-information",
-    "library",
-    "canteen",
-    "events",
-    "gate-pass",
-    "latecomers",
-    "apollo-shine",
-    "student",
-  ];
+  const [expandedStudentGroup, setExpandedStudentGroup] = useState("Today");
+  useEffect(() => {
+    const activeGroup = STUDENT_NAV_GROUPS.find((group) => group.items.some((itemId) => itemId === activePage));
+    if (activeGroup) setExpandedStudentGroup(activeGroup.label);
+  }, [activePage]);
   const adminOrder: PageId[] =
     user.role === "campus_admin"
       ? [
-          "my-profile",
           "campus-admin",
           "analytics",
           "admin-complaints",
@@ -49,13 +41,11 @@ export function Sidebar({
           "apollo-shine",
           "library",
           "latecomers",
-          "salaries",
           "leaves",
           "scholarships",
           "mentor-connect",
         ]
       : [
-          "my-profile",
           "super-admin",
           "analytics",
           "admin-complaints",
@@ -65,7 +55,6 @@ export function Sidebar({
           "canteen",
           "apollo-shine",
           "library",
-          "salaries",
           "leaves",
           "scholarships",
           "mentor-connect",
@@ -90,16 +79,33 @@ export function Sidebar({
         ];
       })
     : NAV_ITEMS.filter((i) => i.roles.includes(user.role));
-  if (user.role === "student")
-    items.sort(
-      (left, right) =>
-        (studentOrder.includes(left.id)
-          ? studentOrder.indexOf(left.id)
-          : studentOrder.length) -
-        (studentOrder.includes(right.id)
-          ? studentOrder.indexOf(right.id)
-          : studentOrder.length),
+
+  const renderNavItem = (item: NavItem) => {
+    const Icon = item.icon;
+    const active = activePage === item.id;
+    return (
+      <button
+        key={item.id}
+        onClick={() => {
+          onNavigate(item.id);
+          setMobileOpen(false);
+        }}
+        aria-current={active ? "page" : undefined}
+        className={`
+          group relative w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium
+          transition-all duration-150
+          ${active ? "bg-white/12 text-white shadow-sm ring-1 ring-white/10" : "text-brand-300 hover:bg-white/7 hover:text-white"}
+        `}
+      >
+        {active && <span className="absolute left-0 top-2 bottom-2 w-0.5 rounded-full bg-accent-300" />}
+        <div className={`flex h-8 w-8 items-center justify-center rounded-lg shrink-0 transition-colors ${active ? "bg-brand-500/30" : "bg-transparent group-hover:bg-white/8"}`}>
+          <Icon className={`h-[17px] w-[17px] ${active ? "text-accent-300" : "text-brand-400"}`} strokeWidth={2} />
+        </div>
+        <span className="flex-1 text-left">{item.label}</span>
+        {active && <ChevronRight className="h-4 w-4 text-brand-300 shrink-0" />}
+      </button>
     );
+  };
 
   return (
     <>
@@ -151,53 +157,25 @@ export function Sidebar({
               Workspace
             </p>
             <span className="rounded-full bg-white/8 px-2 py-0.5 text-[10px] font-medium text-brand-300">
-              {items.length} tools
+              {user.role === "student" ? "5 sections" : `${items.length} tools`}
             </span>
           </div>
-
-          {items.map((item: NavItem) => {
-            const Icon = item.icon;
-            const active = activePage === item.id;
-            return (
-              <button
-                key={item.id}
-                onClick={() => {
-                  onNavigate(item.id);
-                  setMobileOpen(false);
-                }}
-                aria-current={active ? "page" : undefined}
-                className={`
-                  group relative w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium
-                  transition-all duration-150
-                  ${
-                    active
-                      ? "bg-white/12 text-white shadow-sm ring-1 ring-white/10"
-                      : "text-brand-300 hover:bg-white/7 hover:text-white"
-                  }
-                `}
-              >
-                {active && (
-                  <span className="absolute left-0 top-2 bottom-2 w-0.5 rounded-full bg-accent-300" />
-                )}
-                <div
-                  className={`flex h-8 w-8 items-center justify-center rounded-lg shrink-0 transition-colors ${
-                    active
-                      ? "bg-brand-500/30"
-                      : "bg-transparent group-hover:bg-white/8"
-                  }`}
-                >
-                  <Icon
-                    className={`h-[17px] w-[17px] ${active ? "text-accent-300" : "text-brand-400"}`}
-                    strokeWidth={2}
-                  />
-                </div>
-                <span className="flex-1 text-left">{item.label}</span>
-                {active && (
-                  <ChevronRight className="h-4 w-4 text-brand-300 shrink-0" />
-                )}
+          {user.role === "student" ? STUDENT_NAV_GROUPS.map((group) => {
+            const GroupIcon = group.icon;
+            const expanded = expandedStudentGroup === group.label;
+            const groupItems = group.items.flatMap((id) => {
+              const item = NAV_ITEMS.find((entry) => entry.id === id && entry.roles.includes("student"));
+              return item ? [item] : [];
+            });
+            return <section key={group.label} className="space-y-1">
+              <button type="button" aria-expanded={expanded} onClick={() => setExpandedStudentGroup(expanded ? "" : group.label)} className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-semibold transition ${expanded ? "bg-white/8 text-white" : "text-brand-200 hover:bg-white/7 hover:text-white"}`}>
+                <GroupIcon className="h-[17px] w-[17px] text-brand-300" strokeWidth={2}/>
+                <span className="flex-1">{group.label}</span>
+                <ChevronDown className={`h-4 w-4 transition-transform ${expanded ? "rotate-180" : ""}`}/>
               </button>
-            );
-          })}
+              {expanded && <div className="ml-3 space-y-1 border-l border-white/10 pl-2">{groupItems.map(renderNavItem)}</div>}
+            </section>;
+          }) : items.map(renderNavItem)}
         </nav>
 
         {/* User card */}
@@ -268,13 +246,18 @@ export function Topbar({
   activePage,
   onLogout,
   onMenu,
+  onNavigateProfile,
+  onNavigatePassword,
 }: {
   user: User;
   activePage: PageId;
   onLogout: () => void;
   onMenu: () => void;
+  onNavigateProfile: () => void;
+  onNavigatePassword: () => void;
 }) {
   const [notifOpen, setNotifOpen] = useState(false);
+  const [userOpen, setUserOpen] = useState(false);
   const [notifications, setNotifications] = useState<CampusNotification[]>([]);
   const [notifLoading, setNotifLoading] = useState(false);
   const unreadCount = notifications.filter((n) => !n.is_read).length;
@@ -472,8 +455,8 @@ export function Topbar({
         {/* Divider */}
         <div className="hidden sm:block h-6 w-px bg-slate-200 mx-1" />
 
-        {/* User chip */}
-        <div className="hidden sm:flex items-center gap-2.5 px-2 py-1.5 rounded-xl hover:bg-slate-50 transition cursor-default">
+        {/* User menu */}
+        <button type="button" aria-label="Open user menu" aria-expanded={userOpen} onClick={() => setUserOpen((open) => !open)} className="flex items-center gap-2 rounded-xl px-2 py-1.5 text-left hover:bg-slate-50 transition">
           <Avatar
             name={user.name}
             color={user.avatarColor}
@@ -504,22 +487,23 @@ export function Topbar({
                                     : undefined
             }
           />
-          <div className="hidden md:block leading-tight">
+          <div className="hidden sm:block leading-tight">
             <p className="text-sm font-semibold text-slate-900">{user.name}</p>
             <p className="text-xs text-slate-400">
               {ROLE_LABELS[user.role] ?? user.role}
             </p>
           </div>
-        </div>
-
-        {/* Logout */}
-        <button
-          onClick={onLogout}
-          className="p-2 rounded-xl text-slate-400 hover:bg-rose-50 hover:text-rose-600 transition"
-          title="Sign out"
-        >
-          <LogOut className="h-5 w-5" />
+          <ChevronDown className={`hidden sm:block h-4 w-4 text-slate-400 transition-transform ${userOpen ? "rotate-180" : ""}`}/>
         </button>
+        {userOpen && createPortal(<>
+          <button aria-label="Close user menu" className="fixed inset-0 z-[9997]" onClick={() => setUserOpen(false)}/>
+          <div role="menu" className="fixed right-3 top-[66px] z-[9999] w-56 overflow-hidden rounded-xl border border-slate-200 bg-white p-1.5 shadow-xl sm:right-5">
+            <button role="menuitem" onClick={() => { setUserOpen(false); onNavigateProfile(); }} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium text-slate-700 hover:bg-violet-50 hover:text-violet-800"><UserRound size={17}/>Profile</button>
+            <button role="menuitem" onClick={() => { setUserOpen(false); onNavigatePassword(); }} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium text-slate-700 hover:bg-violet-50 hover:text-violet-800"><KeyRound size={17}/>Password</button>
+            <div className="my-1 border-t border-slate-100"/>
+            <button role="menuitem" onClick={() => { setUserOpen(false); onLogout(); }} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-medium text-rose-700 hover:bg-rose-50"><LogOut size={17}/>Sign out</button>
+          </div>
+        </>, document.body)}
       </div>
     </header>
   );

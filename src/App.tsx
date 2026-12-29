@@ -36,7 +36,6 @@ import { CanteenPage } from '@/modules/canteen/CanteenPage';
 import { StudentProfilePage } from '@/modules/student-profile/StudentProfilePage';
 import { MyProfilePage } from '@/modules/profile/MyProfilePage';
 import { SubstituteManagementPage } from '@/modules/substitutes/SubstituteManagementPage';
-import { SalaryPage } from '@/modules/salaries/SalaryPage';
 import { LeavePage } from '@/modules/leaves/LeavePage';
 import { MentorConnectPage } from '@/modules/mentor-connect/MentorConnectPage';
 import { ScholarshipPage } from '@/modules/scholarships/ScholarshipPage';
@@ -45,6 +44,7 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState<PageId>('my-profile');
+  const [profileSection, setProfileSection] = useState<'profile' | 'password'>('profile');
   const [passwordResetToken, setPasswordResetToken] = useState(() => new URLSearchParams(window.location.search).get('resetToken') || '');
   const [complaints, setComplaints] = useState<Complaint[]>([]);
   const [mobileNav, setMobileNav] = useState(false);
@@ -227,7 +227,14 @@ export default function App() {
       />
 
       <div className="flex-1 flex flex-col min-w-0">
-        <Topbar user={user} activePage={page} onLogout={logout} onMenu={() => setMobileNav(true)} />
+        <Topbar
+          user={user}
+          activePage={page}
+          onLogout={logout}
+          onMenu={() => setMobileNav(true)}
+          onNavigateProfile={() => { setProfileSection('profile'); setPage('my-profile'); }}
+          onNavigatePassword={() => { setProfileSection('password'); setPage('my-profile'); }}
+        />
 
         <main className="flex-1 overflow-y-auto px-4 py-5 sm:px-7 sm:py-7 lg:px-8">
           <div className="mx-auto min-h-full max-w-[1440px] animate-fade-in">
@@ -242,7 +249,7 @@ export default function App() {
             )}
 
             {page === 'my-profile' && role && (
-              <MyProfilePage user={user} onUserUpdate={setUser} onLogout={() => void logout()} />
+              <MyProfilePage user={user} onUserUpdate={setUser} onLogout={() => void logout()} initialSection={profileSection} />
             )}
 
             {/* ── Campus Admin overview ────────────────────────────────── */}
@@ -339,7 +346,6 @@ export default function App() {
               <ClassroomPage role={role} />
             )}
             {page === 'substitutes' && role && ['staff','hod'].includes(role) && <SubstituteManagementPage role={role} />}
-            {page === 'salaries' && role && ['staff','campus_admin','super_admin'].includes(role) && <SalaryPage role={role} />}
             {page === 'leaves' && role && ['student','staff','hod','campus_admin','super_admin'].includes(role) && <LeavePage user={user} />}
             {page === 'scholarships' && role && ['student','staff','hod','campus_admin','super_admin'].includes(role) && <ScholarshipPage role={role} />}
             {page === 'mentor-connect' && role && ['super_admin','campus_admin','hod','staff','student'].includes(role) && <MentorConnectPage role={role} />}

@@ -29,9 +29,9 @@ function allowPasswordResetRequest(email){
  return true;
 }
 router.post('/forgot-password',async(req,res)=>{
- if(!isEmailConfigured())return res.status(503).json({error:'Password reset email is not configured. Contact your campus administrator.'});
  const email=String(req.body?.email||'').trim().toLowerCase();
  if(email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return res.status(400).json({error:'Enter a valid email address.'});
+ if(!isEmailConfigured())return res.status(503).json({error:'Password reset is unavailable until your campus administrator configures SMTP_HOST, SMTP_USER, SMTP_PASS, and SMTP_FROM on the server.'});
  if(!allowPasswordResetRequest(email))return res.status(429).json({error:'Too many password reset requests. Please try again later.'});
  const responseMessage='If an active account exists for that email, a password reset link will be sent.';
  try{

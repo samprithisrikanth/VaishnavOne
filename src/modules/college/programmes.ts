@@ -8,6 +8,7 @@ export type Programme = {
   category: string;
   officialUrl?: string;
   shift?: 1 | 2;
+  shifts?: Array<1 | 2>;
   timing?: string;
   status: 'listed' | 'proposed' | '2026 source';
   industryIntegrated: boolean;
@@ -37,15 +38,15 @@ const campus: Programme[] = groups.flatMap(g => g.entries.map(([name, path], i) 
   status: g.category === 'Self-Finance UG' && i >= 27 ? 'proposed' as const : 'listed' as const,
   industryIntegrated: false,
 })));
-const industry: [string, string, 1 | 2][] = [
-  ['B.Sc. Computer Science with Artificial Intelligence','B.Sc.',1],['B.Sc. Data Science and Artificial Intelligence','B.Sc.',1],
-  ['B.Sc. Computer Science with Artificial Intelligence','B.Sc.',2],['B.Sc. Computer Science with Cloud Computing','B.Sc.',2],
-  ['B.Com FinTech with Artificial Intelligence','B.Com',1],['B.Com Banking and FinTech','B.Com',2],
-  ['B.B.A. Digital Marketing and Business Analytics','BBA',1],['B.B.A. Fashion Management','BBA',2],['B.B.A. Airport and Airline Management','BBA',2],
+const industry: [string, string, Array<1 | 2>][] = [
+  ['B.Sc. Computer Science with Artificial Intelligence','B.Sc.',[1, 2]],['B.Sc. Data Science and Artificial Intelligence','B.Sc.',[1]],
+  ['B.Sc. Computer Science with Cloud Computing','B.Sc.',[2]],
+  ['B.Com FinTech with Artificial Intelligence','B.Com',[1]],['B.Com Banking and FinTech','B.Com',[2]],
+  ['B.B.A. Digital Marketing and Business Analytics','BBA',[1]],['B.B.A. Fashion Management','BBA',[2]],['B.B.A. Airport and Airline Management','BBA',[2]],
 ];
 export const programmes: Programme[] = [...campus, ...industry.map(([name, category, shift], i): Programme => ({
-  id: 'faceprep-' + (i + 1), name, category, shift, management: 'FACEPrep Programmes', academicLevel: 'UG',
-  timing: shift === 1 ? '8:20 AM – 12:50 PM' : '1:00 PM – 5:30 PM',
+  id: 'faceprep-' + (i + 1), name, category, shift: shift.length === 1 ? shift[0] : undefined, shifts: shift, management: 'FACEPrep Programmes', academicLevel: 'UG',
+  timing: shift.map(value => `Shift ${value}: ${value === 1 ? '8:20 AM – 12:50 PM' : '1:00 PM – 5:30 PM'}`).join(' · '),
   status: '2026 source', industryIntegrated: true,
   description: faceprepDescriptions[i],
 }))];

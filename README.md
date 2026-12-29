@@ -135,7 +135,7 @@ The bootstrap command creates only the initial `super_admin` account. It leaves 
 
 ### Seed a local demo campus
 
-The repeatable demo seeder creates sample CS and BCom departments, several administrator/faculty/student/service-role accounts, and linked examples for complaints, resolutions, late arrivals, gate passes, hall bookings, classrooms, event approvals, registrations, attendance, and feedback. It does not seed every role in the current app. It updates only records with stable `demo-*` IDs and refuses to run when `NODE_ENV=production`.
+The repeatable demo seeder creates sample BSc Computer Science with Cognitive Systems and BCom departments, several administrator/faculty/student/service-role accounts, and linked examples for complaints, resolutions, late arrivals, gate passes, hall bookings, classrooms, event approvals, registrations, attendance, and feedback. It does not seed every role in the current app. It updates only records with stable `demo-*` IDs and refuses to run when `NODE_ENV=production`.
 
 Check all sample documents against the strict Mongoose schemas without connecting to MongoDB:
 
@@ -154,9 +154,7 @@ All demo accounts use that password. Example logins include `student.cse@demo.va
 
 In Vite development, the welcome page shows a role picker for the demo emails configured in `src/components/LoginScreen.tsx`. Selecting a card fills only the email; enter the same `DEMO_PASSWORD` used to seed an account to sign in through the normal authentication flow. The picker appears only before login. Some optional role accounts are provisioned separately and are not created by `seed-demo`; confirm the matching account exists before using its demo picker entry. For an intentional public demo build, set `VITE_SHOW_DEMO_ACCESS=true`; this exposes demo account emails but does not bypass authentication.
 
-To provision the supplied CS Cognitive Systems first- and third-year rosters as individual student accounts, configure `STUDENT_INITIAL_PASSWORD` in `server/.env` (or leave it unset to reuse the server-side `DEMO_PASSWORD`) and run `npm run provision:cs-students` from `server/`. New accounts receive a bcrypt password hash. Existing student accounts keep their current password while their cohort profile is refreshed. The script only provisions these rosters and does not run automatically at server startup.
-
-To provision the CS staff accounts supplied for Devasena T and Hemamalini V, use the same server-side password setting and run `npm run provision:cs-staff` from `server/`. Existing staff accounts keep their current password while their CS department assignment is refreshed.
+To provision staff accounts for BSc Computer Science with Cognitive Systems, configure the server-side `DEMO_PASSWORD` and run `npm run provision:cs-staff` from `server/`. Existing staff accounts keep their current password while their department assignment is refreshed. Student accounts are provisioned through Super Admin or Campus Admin.
 
 ### 4. Start both applications
 

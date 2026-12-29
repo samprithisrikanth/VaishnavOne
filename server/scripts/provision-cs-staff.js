@@ -11,17 +11,17 @@ const staffAccounts = [
 
 async function main() {
   const mongoUri = process.env.MONGODB_URI;
-  const initialPassword = process.env.STUDENT_INITIAL_PASSWORD || process.env.DEMO_PASSWORD;
+  const initialPassword = process.env.DEMO_PASSWORD;
   if (!mongoUri) throw new Error('MONGODB_URI is required.');
   if (!initialPassword || initialPassword.length < 8) {
-    throw new Error('Set STUDENT_INITIAL_PASSWORD (or DEMO_PASSWORD) to a password with at least 8 characters.');
+    throw new Error('Set DEMO_PASSWORD to a password with at least 8 characters.');
   }
 
   await mongoose.connect(mongoUri);
   try {
     const Department = modelFor('departments');
     const department = await Department.findOne({ code: 'CS', is_active: { $ne: false } }).lean();
-    if (!department) throw new Error('Create or activate the CS department before provisioning staff.');
+    if (!department) throw new Error('Create or activate the BSc Computer Science with Cognitive Systems department before provisioning staff.');
 
     const emails = staffAccounts.map(({ email }) => email);
     const existing = await User.find({ email: { $in: emails } }).select('email role').lean();
@@ -50,7 +50,7 @@ async function main() {
         created += 1;
       }
     }
-    console.log(`Provisioned CS staff accounts. Created ${created}; refreshed ${updated} existing staff profiles. Existing passwords were preserved.`);
+    console.log(`Provisioned staff for BSc Computer Science with Cognitive Systems. Created ${created}; refreshed ${updated} existing staff profiles. Existing passwords were preserved.`);
   } finally {
     await mongoose.disconnect();
   }

@@ -129,11 +129,6 @@ const api:any={
     post:async(path:string,body:any={})=>request(`/substitutes${path}`,{method:'POST',body:JSON.stringify(body)}),
     patch:async(path:string,body:any={})=>request(`/substitutes${path}`,{method:'PATCH',body:JSON.stringify(body)}),
   },
-  salaries:{
-    get:async()=>request('/salaries'),
-    post:async(body:any={})=>request('/salaries',{method:'POST',body:JSON.stringify(body)}),
-    patch:async(id:string,body:any={})=>request(`/salaries/${encodeURIComponent(id)}/payment`,{method:'PATCH',body:JSON.stringify(body)}),
-  },
   leaves:{
     get:async(query='')=>request(`/leaves${query ? `?${query}` : ''}`),
     stats:async(period:string,date:string)=>request(`/leaves/stats?${new URLSearchParams({period,date})}`),

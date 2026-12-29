@@ -9,7 +9,6 @@
     "migrate:gatepass": "node scripts/migrate-gatepass-schema.js",
     "migrate:classroom-bookable": "node scripts/migrate-classroom-bookable.js",
     "bootstrap:admin": "node scripts/bootstrap-super-admin.js",
-    "provision:cs-students": "node scripts/provision-cs-cognitive-students.js",
     "provision:cs-staff": "node scripts/provision-cs-staff.js",
     "remove:bcom-accounts": "node scripts/remove-bcom-accounts.js",
     "seed:demo": "node scripts/seed-demo.js",

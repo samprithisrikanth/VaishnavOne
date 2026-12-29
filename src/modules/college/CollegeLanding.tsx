@@ -56,7 +56,7 @@ function CampusCourseList({ industry, selectedCategory }: { industry: boolean; s
         <summary><strong>{category}</strong><span>{entries.length} programmes</span></summary>
         <ul>{entries.map(p => <li key={p.id}>
           <a href={'#/programme/' + p.id}>{p.name} <ArrowRight size={15}/></a>
-          {p.shift && <small>Shift {p.shift}</small>}
+          {p.shifts?.length && <small>{p.shifts.length > 1 ? `Shifts ${p.shifts.join(', ')}` : `Shift ${p.shifts[0]}`}</small>}
           {p.status === 'proposed' && <small>Proposed – Subject to Approval</small>}
         </li>)}</ul>
       </details>;
@@ -91,7 +91,7 @@ export function CollegeLanding() {
       <header className="programme-detail-header">
         <p className="college-eyebrow">{detail.management}</p>
         <h1>{detail.name}</h1>
-        <div className="college-tags"><span>{detail.category}</span><span>{detail.academicLevel}</span>{detail.shift && <span>Shift {detail.shift}</span>}{detail.status === 'proposed' && <span className="proposed">Proposed – Subject to Approval</span>}</div>
+        <div className="college-tags"><span>{detail.category}</span><span>{detail.academicLevel}</span>{detail.shifts?.length ? <span>{detail.shifts.length > 1 ? `Shifts ${detail.shifts.join(', ')}` : `Shift ${detail.shifts[0]}`}</span> : detail.shift && <span>Shift {detail.shift}</span>}{detail.status === 'proposed' && <span className="proposed">Proposed – Subject to Approval</span>}</div>
       </header>
       <div className="programme-detail-grid">
         <section className="college-programme-description" aria-labelledby="programme-description-title">

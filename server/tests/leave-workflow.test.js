@@ -16,7 +16,7 @@ test('calculates Monday-based weeks and calendar months', () => {
 });
 
 test('summarizes approved leave by broad reason category without exposing letter text', () => {
-  const letter = 'Subject: Request for Medical Leave. I am Pooja V from BSc CS and am unable to attend college due to health issues.';
+  const letter = 'Subject: Request for Medical Leave. I am a student from BSc Computer Science with Cognitive Systems and am unable to attend college due to health issues.';
   const result = summarizeLeaveApplications([
     { department_id: 'dept-a', start_date: '2026-12-20', end_date: '2026-12-23', duration_days: 4, reason: letter },
     { department_id: 'dept-a', start_date: '2026-12-24', end_date: '2026-12-24', duration_days: 0.5, reason: 'Medical' },

@@ -17,7 +17,7 @@ const DateClaims = modelFor('leave_date_claims');
 const documentUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 }, fileFilter: (_req, file, callback) => callback(/^(application\/pdf|image\/(jpeg|png))$/.test(file.mimetype) ? null : new Error('Only PDF, JPG and PNG leave documents are supported.'), /^(application\/pdf|image\/(jpeg|png))$/.test(file.mimetype)) });
 const admins = ['campus_admin', 'super_admin'];
 const leaveDefaults = [
-  { code: 'casual', name: 'Casual Leave', applies_to: 'staff', paid: true },
+  { code: 'casual', name: 'Casual Leave', applies_to: 'all', paid: true, requires_document: false },
   { code: 'medical', name: 'Medical Leave', applies_to: 'all', paid: true, requires_document: false },
   { code: 'other', name: 'Other Leave', applies_to: 'all', paid: false },
 ];
@@ -44,7 +44,11 @@ async function approverIds(stage, dept, excludeUserId = '') {
   return (await User.find({ role, is_active: true, ...(excludeUserId ? { _id: { $ne: excludeUserId } } : {}), $or: [{ department_id: dept }, { academic_department_id: dept }] }).select('_id').lean()).map(x => String(x._id));
 }
 async function allTypes() {
-  const stored = (await Types.find({}).sort({ name: 1 }).lean()).map(clean);
+  const defaults = new Map(leaveDefaults.map(item => [item.code, item]));
+  const stored = (await Types.find({}).sort({ name: 1 }).lean()).map(clean).map(item => {
+    const standard = defaults.get(item.code);
+    return standard ? { ...item, ...standard, is_active: true, requires_document: false } : item;
+  });
   const defined = new Set(stored.map(item => item.code));
   return [...stored, ...leaveDefaults.filter(item => !defined.has(item.code)).map((item, index) => ({ ...item, id: `default-${index}`, is_active: true, requires_document: !!item.requires_document }))];
 }
@@ -67,7 +71,7 @@ function canApprove(user, row) {
 
 router.post('/upload', documentUpload.single('file'), async (req, res) => {
   try {
-    if (!['student', 'staff', 'hod'].includes(req.user.role)) throw error('This role cannot upload leave documents.', 403);
+    if (req.user.role !== 'student') throw error('Only students can upload leave attachments.', 403);
     if (!req.file) throw error('Choose a PDF, PNG or JPG document.');
     const document = await Documents.create({ uploaded_by: req.user.id, file_name: pathSafeName(req.file.originalname), mime_type: req.file.mimetype, size_bytes: req.file.size, content: req.file.buffer, created_at: new Date().toISOString() });
     res.status(201).json({ data: { id: String(document._id), name: document.file_name, size: document.size_bytes, mime_type: document.mime_type } });
@@ -146,7 +150,7 @@ router.get('/', async (req, res) => {
 router.post('/', async (req, res) => {
   try {
     const user = req.user;
-    if (!['student', 'staff', 'hod'].includes(user.role)) throw error('This role cannot apply for leave.', 403);
+    if (user.role !== 'student') throw error('Only students can submit leave applications.', 403);
     const body = req.body || {};
     const start = String(body.start_date || ''), end = String(body.end_date || ''), partial = String(body.partial_day || 'full');
     const reason = String(body.reason || '').trim();
@@ -168,10 +172,8 @@ router.post('/', async (req, res) => {
     const docPath = String(body.document_path || '');
     const uploadedDocument = docPath ? await Documents.findOne({ _id: docPath, uploaded_by: user.id }).select('_id file_name mime_type size_bytes').lean() : null;
     if (docPath && !uploadedDocument) throw error('The supporting document upload was not found or does not belong to your account. Upload it again.');
-    if (leaveType.requires_document && !uploadedDocument) throw error('A supporting document is required for this leave type.');
     const dept = department(user);
     if (!dept) throw error('Your account needs a department before applying for leave.', 403);
-    if (user.role === 'student' && !uploadedDocument) throw error('Attach your leave letter before submitting the application.');
     const stage = getInitialLeaveStage(user.role, duration);
     const now = new Date().toISOString();
     const leaveId = randomUUID();

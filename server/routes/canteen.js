@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { createHmac, randomBytes, randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import User from '../models/User.js';
 import { modelFor } from '../models/Record.js';
 import bcrypt from 'bcryptjs';
@@ -12,26 +12,26 @@ const outletsSeed = [
   { name: 'Foodies Gram', slug: 'foodies-gram', location: 'Smart Block', categories: ['Snacks'] },
 ];
 const mainCanteenDemoMenu = [
-  ['chilli-parotta', 'Chilli Parotta', 'Food', 40, '/canteen/chilli parotta.png'], ['lemon-rice', 'Lemon Rice', 'Food', 40, '/canteen/lemon rice.png'],
-  ['curd-rice', 'Curd Rice', 'Food', 35, '/canteen/curd rice.png'], ['veg-biryani', 'Veg Biryani', 'Food', 70, '/canteen/Veg Biryani.png'],
-  ['tomato-rice', 'Tomato Rice', 'Food', 40, '/canteen/tomato rice.png'], ['idli', 'Idli (2 pieces)', 'Food', 20, '/canteen/idli.png'],
-  ['dosa', 'Dosa', 'Food', 35, '/canteen/dosa.png'], ['pongal', 'Pongal', 'Food', 40, '/canteen/pongal.png'],
-  ['veg-puff', 'Veg Puff', 'Snacks', 20, '/canteen/veg puff.png'],
-  ['samosa', 'Samosa', 'Snacks', 15, '/canteen/samosa.png'],
-  ['onion-samosa', 'Onion Samosa', 'Snacks', 12, '/canteen/onion samosa.png'],
-  ['veg-sandwich', 'Veg Sandwich', 'Snacks', 35, '/canteen/veg sandwich.png'],
-  ['masala-vada', 'Masala Vada', 'Snacks', 15, '/canteen/masala_vadai.png'],
-  ['pani-puri', 'Pani Puri', 'Snacks', 35, '/canteen/panipuri.png'],
-  ['maggi', 'Maggi', 'Snacks', 40, '/canteen/maggi.png'],
-  ['fresh-lime-juice', 'Fresh Lime Juice', 'Drinks & Juices', 25, '/canteen/fresh_lime_juice.png'],
-  ['watermelon-juice', 'Watermelon Juice', 'Drinks & Juices', 35, '/canteen/watermelon_juice.png'],
-  ['mango-juice', 'Mango Juice', 'Drinks & Juices', 40, '/canteen/mango_juice.png'],
-  ['cold-coffee', 'Cold Coffee', 'Drinks & Juices', 45, '/canteen/Cold-Coffee.png'],
-  ['rose-milk', 'Rose Milk', 'Drinks & Juices', 30, '/canteen/rosemilk.png'],
-  ['grape-juice', 'Grape Juice', 'Drinks & Juices', 40, '/canteen/grape juice.png'],
-  ['avocado-juice', 'Avocado Juice', 'Drinks & Juices', 60, '/canteen/avacado juice.png'],
-  ['pineapple-juice', 'Pineapple Juice', 'Drinks & Juices', 40, '/canteen/pineapple_juice.png'],
-  ['apple-juice', 'Apple Juice', 'Drinks & Juices', 30, '/canteen/apple_juice.png'],
+  ['chilli-parotta', 'Chilli Parotta', 'Food', 40], ['lemon-rice', 'Lemon Rice', 'Food', 40],
+  ['curd-rice', 'Curd Rice', 'Food', 35], ['veg-biryani', 'Veg Biryani', 'Food', 70],
+  ['tomato-rice', 'Tomato Rice', 'Food', 40], ['idli', 'Idli (2 pieces)', 'Food', 20],
+  ['dosa', 'Dosa', 'Food', 35], ['pongal', 'Pongal', 'Food', 40],
+  ['veg-puff', 'Veg Puff', 'Snacks', 20],
+  ['samosa', 'Samosa', 'Snacks', 15],
+  ['onion-samosa', 'Onion Samosa', 'Snacks', 12],
+  ['veg-sandwich', 'Veg Sandwich', 'Snacks', 35],
+  ['masala-vada', 'Masala Vada', 'Snacks', 15],
+  ['pani-puri', 'Pani Puri', 'Snacks', 35],
+  ['maggi', 'Maggi', 'Snacks', 40],
+  ['fresh-lime-juice', 'Fresh Lime Juice', 'Drinks & Juices', 25],
+  ['watermelon-juice', 'Watermelon Juice', 'Drinks & Juices', 35],
+  ['mango-juice', 'Mango Juice', 'Drinks & Juices', 40],
+  ['cold-coffee', 'Cold Coffee', 'Drinks & Juices', 45],
+  ['rose-milk', 'Rose Milk', 'Drinks & Juices', 30],
+  ['grape-juice', 'Grape Juice', 'Drinks & Juices', 40],
+  ['avocado-juice', 'Avocado Juice', 'Drinks & Juices', 60],
+  ['pineapple-juice', 'Pineapple Juice', 'Drinks & Juices', 40],
+  ['apple-juice', 'Apple Juice', 'Drinks & Juices', 30],
 ];
 const asyncRoute = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 const allow = (...roles) => (req, res, next) => roles.includes(req.user?.role) ? next() : res.status(403).json({ error: 'You do not have permission to perform this action.' });
@@ -67,8 +67,8 @@ export async function seedCanteenOutlets() {
   if (!main) throw new Error('Main Canteen outlet could not be initialized.');
   const MenuItem = modelFor('canteen_menu_items');
   const menuOperations = [];
-  for (const [slug, name, category, price, image_url = ''] of mainCanteenDemoMenu) {
-    menuOperations.push({ updateOne: { filter: { _id: `demo-canteen-${slug}` }, update: { $set: { image_url }, $setOnInsert: { _id: `demo-canteen-${slug}`, outlet_id: String(main._id), name, category, price, description: '', is_available: true, status: 'active', created_by: 'system-demo-seed', created_at: now, updated_at: now } }, upsert: true } });
+  for (const [slug, name, category, price] of mainCanteenDemoMenu) {
+    menuOperations.push({ updateOne: { filter: { _id: `demo-canteen-${slug}` }, update: { $unset: { image_url: '' }, $setOnInsert: { _id: `demo-canteen-${slug}`, outlet_id: String(main._id), name, category, price, description: '', is_available: true, status: 'active', created_by: 'system-demo-seed', created_at: now, updated_at: now } }, upsert: true } });
   }
   const outletSnacks = [
     ['veg-puff', 'Veg Puff', 20],
@@ -79,13 +79,11 @@ export async function seedCanteenOutlets() {
     ['pani-puri', 'Pani Puri', 35],
     ['maggi', 'Maggi', 40],
   ];
-  const mainSnackImages = new Map(mainCanteenDemoMenu.filter(([, , category]) => category === 'Snacks').map(([slug, , , , imageUrl]) => [slug, imageUrl || '']));
   for (const outletSlug of ['cafeteria', 'foodies-gram']) {
     const outlet = outletsBySlug.get(outletSlug);
     if (!outlet) throw new Error(`Canteen outlet ${outletSlug} could not be initialized.`);
     for (const [slug, name, price] of outletSnacks) {
-      const image_url = mainSnackImages.get(slug) || '';
-      menuOperations.push({ updateOne: { filter: { _id: `demo-canteen-${outletSlug}-${slug}` }, update: { $set: { image_url }, $setOnInsert: { _id: `demo-canteen-${outletSlug}-${slug}`, outlet_id: String(outlet._id), name, category: 'Snacks', price, description: '', is_available: true, status: 'active', created_by: 'system-demo-seed', created_at: now, updated_at: now } }, upsert: true } });
+      menuOperations.push({ updateOne: { filter: { _id: `demo-canteen-${outletSlug}-${slug}` }, update: { $unset: { image_url: '' }, $setOnInsert: { _id: `demo-canteen-${outletSlug}-${slug}`, outlet_id: String(outlet._id), name, category: 'Snacks', price, description: '', is_available: true, status: 'active', created_by: 'system-demo-seed', created_at: now, updated_at: now } }, upsert: true } });
     }
   }
   if (menuOperations.length) await MenuItem.bulkWrite(menuOperations, { ordered: false });
@@ -257,15 +255,8 @@ router.get('/outlets/:outletId/menu', asyncRoute(async (req, res) => {
   const items = await modelFor('canteen_menu_items').find({ outlet_id: String(outlet._id), status: 'active' }).sort({ category: 1, name: 1 }).lean();
   const displayItems = items.map((item) => {
     const row = clean(item);
-    const storedImage = String(row.image_url || '');
-    const relative = storedImage.replace(/^\/?(?:uploads\/)?canteen-menu\//, '');
-    const privateUpload = Boolean(storedImage && relative !== storedImage && !storedImage.startsWith('http'));
-    if (privateUpload) {
-      const expires = Math.floor(Date.now() / 1000) + 600;
-      const signature = createHmac('sha256', process.env.JWT_SECRET).update(`canteen-menu/${relative}:${expires}:${req.user.id}`).digest('hex');
-      const encoded = relative.split('/').map(encodeURIComponent).join('/');
-      row.image_display_url = `${req.protocol}://${req.get('host')}/uploads/canteen-menu/${encoded}?expires=${expires}&uid=${encodeURIComponent(req.user.id)}&sig=${signature}`;
-    }
+    delete row.image_url;
+    delete row.image_display_url;
     return row;
   });
   res.json({ data: { outlet: clean(outlet), items: displayItems } });
@@ -280,7 +271,7 @@ router.post('/outlets/:outletId/menu', allow('super_admin', 'campus_admin', 'can
   const allowedCategories = outlet.categories || [];
   if (!text(name, 120) || !Number.isFinite(price) || price <= 0 || !allowedCategories.includes(text(category, 60))) return res.status(400).json({ error: 'Enter a name, valid positive price, and category supported by this outlet.' });
   const now = new Date().toISOString();
-  const item = await modelFor('canteen_menu_items').create({ outlet_id: String(outlet._id), name: text(name, 120), description: text(description, 800), category: text(category, 60), price, image_url: text(req.body.image_url, 500), is_available: req.body.is_available !== false, status: 'active', created_by: req.user.id, created_at: now, updated_at: now });
+  const item = await modelFor('canteen_menu_items').create({ outlet_id: String(outlet._id), name: text(name, 120), description: text(description, 800), category: text(category, 60), price, is_available: req.body.is_available !== false, status: 'active', created_by: req.user.id, created_at: now, updated_at: now });
   await audit(req, 'menu_item_created', item._id, `Added ${item.name} to ${outlet.name}`, String(outlet._id));
   res.status(201).json({ data: clean(item) });
 }));
@@ -299,9 +290,7 @@ router.patch('/outlets/:outletId/menu/:itemId', allow('super_admin', 'campus_adm
     if (!(outlet.categories || []).includes(category)) return res.status(400).json({ error: 'Category is not supported by this outlet.' });
     item.category = category;
   }
-  if (body.price !== undefined) { const price = money(body.price); if (!Number.isFinite(price) || price <= 0) return res.status(400).json({ error: 'Price must be greater than zero.' }); item.price = price; }
-  if (body.image_url !== undefined) item.image_url = text(body.image_url, 500);
-  if (body.is_available !== undefined) item.is_available = Boolean(body.is_available);
+  if (body.price !== undefined) { const price = money(body.price); if (!Number.isFinite(price) || price <= 0) return res.status(400).json({ error: 'Price must be greater than zero.' }); item.price = price; }  if (body.is_available !== undefined) item.is_available = Boolean(body.is_available);
   item.updated_by = req.user.id; item.updated_at = new Date().toISOString(); await item.save();
   await audit(req, 'menu_item_updated', item._id, `Updated ${item.name} in ${outlet.name}`, String(outlet._id));
   res.json({ data: clean(item) });

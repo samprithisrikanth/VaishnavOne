@@ -3,12 +3,17 @@ import {
   LayoutDashboard,
   Bell,
   BarChart3,
+  BookOpen,
+  Building2,
   QrCode,
   CalendarCheck,
   DoorOpen,
   UsersRound,
   CalendarDays,
   Clock3,
+  ClipboardList,
+  Megaphone,
+  Sun,
   Wrench,
   ScanLine,
   UserCog,
@@ -37,7 +42,6 @@ export type PageId =
   | 'hall-booking'
   | 'classrooms'
   | 'substitutes'
-  | 'salaries'
   | 'leaves'
   | 'scholarships'
   | 'mentor-connect'
@@ -62,8 +66,15 @@ export interface NavItem {
   roles: Role[];
 }
 
+export const STUDENT_NAV_GROUPS = [
+  { label: 'Today', icon: Sun, items: ['student-profile'] },
+  { label: 'Study', icon: BookOpen, items: ['library', 'scholarships', 'mentor-connect'] },
+  { label: 'Campus', icon: Building2, items: ['canteen', 'events', 'apollo-shine'] },
+  { label: 'Requests', icon: ClipboardList, items: ['student', 'leaves', 'gate-pass', 'latecomers'] },
+  { label: 'Notices', icon: Megaphone, items: ['official-information'] },
+] as const satisfies ReadonlyArray<{ label: string; icon: LucideIcon; items: readonly PageId[] }>;
+
 export const NAV_ITEMS: NavItem[] = [
-  { id: 'my-profile', label: 'My Profile', icon: UserCog, roles: ['super_admin', 'campus_admin', 'hod', 'staff', 'student', 'security', 'maintenance', 'event_coordinator', 'apollo_caretaker', 'librarian', 'canteen_staff'] },
   { id: 'campus-admin', label: 'My Dashboard', icon: LayoutDashboard, roles: ['campus_admin'] },
   // Super Admin
   {
@@ -86,7 +97,7 @@ export const NAV_ITEMS: NavItem[] = [
     roles: ['campus_admin', 'super_admin'],
   },
 
-  // Student navigation entries are ordered in the sidebar separately.
+  // Student navigation entries are grouped in the sidebar separately.
   {
     id: 'student-profile',
     label: 'Student Hub',
@@ -176,7 +187,6 @@ export const NAV_ITEMS: NavItem[] = [
     roles: ['campus_admin', 'super_admin', 'hod', 'staff'],
   },
   { id: 'substitutes', label: 'Staff Substitute Management', icon: UsersRound, roles: ['staff', 'hod'] },
-  { id: 'salaries', label: 'Salary Details', icon: UsersRound, roles: ['staff', 'campus_admin', 'super_admin'] },
   { id: 'leaves', label: 'Leave Management', icon: CalendarDays, roles: ['student', 'staff', 'hod', 'campus_admin', 'super_admin'] },
   { id: 'scholarships', label: 'Scholarships', icon: GraduationCap, roles: ['student', 'staff', 'hod', 'campus_admin', 'super_admin'] },
   { id: 'mentor-connect', label: 'MentorConnect', icon: UsersRound, roles: ['super_admin', 'campus_admin', 'hod', 'staff', 'student'] },
@@ -200,21 +210,9 @@ export const NAV_ITEMS: NavItem[] = [
   // Latecomers
   {
     id: 'latecomers',
-    label: 'Recurring Latecomers',
-    icon: Clock3,
-    roles: ['campus_admin'],
-  },
-  {
-    id: 'latecomers',
     label: 'Latecomer Management',
     icon: Clock3,
-    roles: ['hod'],
-  },
-  {
-    id: 'latecomers',
-    label: 'Latecomer Management',
-    icon: Clock3,
-    roles: ['staff', 'security', 'student'],
+    roles: ['campus_admin', 'hod', 'staff', 'security', 'student'],
   },
   {
     id: 'apollo-shine',
@@ -260,7 +258,6 @@ export const PAGE_TITLES: Record<PageId, string> = {
   'hall-booking':     'Hall Booking',
   classrooms:         'Classroom Information Management',
   substitutes:        'Staff Substitute Management',
-  salaries:           'Salary Details',
   leaves:             'Leave Management',
   scholarships:       'Scholarship Management',
   'mentor-connect':   'MentorConnect',

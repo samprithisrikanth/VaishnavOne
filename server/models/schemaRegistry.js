@@ -65,10 +65,6 @@ export const collectionDefinitions = {
     fields: fields({ text: ['key', 'distribution', 'updated_by'], number: ['max_mentees'] }),
     indexes: [{ fields: { key: 1 }, options: { unique: true } }],
   },
-  staff_salary_records: {
-    fields: fields({ text: ['staff_id', 'staff_name', 'staff_email', 'department_id', 'month', 'status', 'payment_date', 'published_at', 'created_by', 'updated_at'], number: ['basic_pay', 'hra', 'allowances', 'deductions', 'net_salary'], object: ['revision_history', 'payment_entries'] }),
-    indexes: [{ fields: { staff_id: 1, month: -1 }, options: { unique: true } }],
-  },
   leave_applications: {
     fields: fields({ text: ['applicant_id', 'applicant_name', 'applicant_email', 'applicant_role', 'department_id', 'academic_year', 'letter_from', 'letter_to', 'letter_subject', 'letter_date', 'leave_type', 'start_date', 'end_date', 'partial_day', 'reason', 'status', 'current_stage', 'document_path', 'document_name', 'document_mime_type', 'document_size', 'created_at', 'updated_at'], number: ['duration_days'], object: ['approval_history'] }),
     indexes: [{ fields: { applicant_id: 1, start_date: -1 } }, { fields: { department_id: 1, status: 1, current_stage: 1, start_date: -1 } }, { fields: { applicant_id: 1, start_date: 1, end_date: 1 } }],

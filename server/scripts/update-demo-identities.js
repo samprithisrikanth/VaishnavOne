@@ -23,7 +23,9 @@ try {
   const changes = [];
   for (const [oldLocal, local, full_name, role] of identities) {
     const oldEmail = oldLocal + '@demo.vaishnavone.test';
-    const email = local + '.demo@sdnbvc.edu.in';
+    const email = role === 'student'
+      ? local + '.demo@demo.vaishnavone.test'
+      : local + '.demo@sdnbvc.edu.in';
     const old = await User.findOne({ email: oldEmail }).select('_id role').lean();
     const target = await User.findOne({ email }).select('_id role').lean();
     if (old && target && old._id !== target._id) console.log('Keeping legacy account unchanged for ' + role + ' because the requested email already exists.');

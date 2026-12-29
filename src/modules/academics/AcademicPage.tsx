@@ -451,7 +451,7 @@ export function AcademicPage({
     const year = selection.academic_year || attendanceYear;
     const department = attendanceDepartmentId;
     if (!department) {
-      toast("The CS department is not available for this account.", "error");
+      toast("The BSc Computer Science with Cognitive Systems department is not available for this account.", "error");
       return;
     }
     setStudentLoading(true);

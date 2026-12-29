@@ -2,7 +2,7 @@ import { Router } from 'express';
 import User from '../models/User.js';
 import { modelFor } from '../models/Record.js';
 import { publishNotification } from '../services/liveNotifications.js';
-import { classRosters } from '../data/class-rosters.js';
+import { academicSubjects } from '../data/academic-subjects.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { generateImageAI } from '../services/aiAssistant.js';
@@ -65,40 +65,7 @@ async function studentsForCohort(cohort) {
     if (cohort[key]) filter[key] = cohort[key];
   }
   const users = await User.find(filter).select('_id full_name register_number email department_id academic_department_id academic_program academic_year section').sort({ full_name: 1 }).lean();
-  const department = await modelFor('departments').findById(cohort.department_id).select('name code').lean();
-  const roster = classRosters.find((item) =>
-    String(item.department_code).toLowerCase() === String(department?.code || department?.name || '').toLowerCase() &&
-    (!cohort.academic_program || cohort.academic_program === item.academic_program) &&
-    (!cohort.academic_year || cohort.academic_year === item.academic_year) &&
-    (!cohort.section || cohort.section === item.section)
-  );
-  if (!roster) return users;
-
-  const rosterRegisters = new Set(roster.students.map((student) => student.register_number.toUpperCase()));
-  const nonDemoAccountFor = (student) => users.find((user) =>
-    user.register_number?.toUpperCase() === student.register_number &&
-    !String(user.email || '').endsWith('@demo.vaishnavone.test')
-  );
-  const rosterRows = roster.students.map((student) => {
-    const account = users.find((user) => user.email.toLowerCase() === student.email) || nonDemoAccountFor(student);
-    return {
-      _id: account?._id || `roster:${student.email}`,
-      full_name: student.name,
-      email: student.email,
-      register_number: student.register_number,
-      department_id: cohort.department_id,
-      academic_department_id: cohort.department_id,
-      academic_program: roster.academic_program,
-      academic_year: roster.academic_year,
-      section: roster.section || null,
-      is_roster_entry: !account,
-    };
-  });
-  const remainingUsers = users.filter((user) => {
-    if (!user.register_number || !rosterRegisters.has(user.register_number.toUpperCase())) return true;
-    return false;
-  });
-  return [...remainingUsers, ...rosterRows].sort((left, right) => left.full_name.localeCompare(right.full_name));
+  return users;
 }
 
 async function notifyCohort(cohort, title, messageFor) {
@@ -311,7 +278,7 @@ router.post('/assignments', allowed(...managers), asyncRoute(async (req, res) =>
   const cohort = await resolveCohort(req, body);
   if (cohort.academic_program !== 'BSc Computer Science with Cognitive Systems') return res.status(400).json({ error: 'Choose the BSc Computer Science with Cognitive Systems programme.' });
   if (!['Ist Year', 'IInd Year', 'IIIrd Year'].includes(cohort.academic_year)) return res.status(400).json({ error: 'Choose 1st, 2nd, or 3rd year.' });
-  const cohortRoster = classRosters.find((item) => item.academic_program === cohort.academic_program && item.academic_year === cohort.academic_year);
+  const cohortRoster = academicSubjects.find((item) => item.academic_program === cohort.academic_program && item.academic_year === cohort.academic_year);
   if (cohortRoster?.subjects?.length && !cohortRoster.subjects.includes(course)) return res.status(400).json({ error: `Choose a listed subject for ${cohort.academic_year}.` });
   const paper = body.question_paper && typeof body.question_paper === 'object' ? body.question_paper : null;
   let questionPaper = {};

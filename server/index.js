@@ -170,6 +170,13 @@ if(!process.env.MONGODB_URI)throw new Error('MONGODB_URI is required. Copy .env.
 if(!process.env.JWT_SECRET||process.env.JWT_SECRET.length<32)throw new Error('JWT_SECRET must be at least 32 characters.');
 await mongoose.connect(process.env.MONGODB_URI);
 console.log('MongoDB connected');
+const cognitiveSystemsProgram = 'BSc Computer Science with Cognitive Systems';
+for (const collection of ['departments', 'academic_departments']) {
+  await modelFor(collection).updateMany(
+    { $or: [{ code: /^CS$/i }, { name: /^CS$/i }] },
+    { $set: { name: cognitiveSystemsProgram } },
+  );
+}
 await seedCanteenOutlets();
 console.log('Canteen outlets are ready');
 await ensureDemoCanteenStaff();

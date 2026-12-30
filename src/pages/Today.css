@@ -7,39 +7,11 @@
   padding-bottom: 1.5rem;
   container-type: inline-size;
 }
-.today-hero {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  border-radius: 1.4rem;
-  padding: 2.05rem clamp(1.3rem, 3.5cqw, 3rem);
-  background: linear-gradient(105deg, #eee8ff 22%,#ece4ff 48%,#d6c5fa 74%, #ffdccc 108%);
-  box-shadow: inset 0 0 0 1px #5633900d;
-}
-.today-hero::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  inset: 0 0 0 auto;
-  width: min(58%, 505px);
-  background: url('/today-campus.svg') right bottom / 100% auto no-repeat;
-  mask-image: linear-gradient(90deg, transparent, #000 24%);
-}
-.today-date, .today-actions, .today-actions button, .today-heading, .today-heading h2,
+.today-actions, .today-actions button, .today-heading, .today-heading h2,
 .today-link, .today-line, .today-overview, .today-sync, .today-sync > *, .today-summary {
   display: flex;
   align-items: center;
   gap: .6rem;
-}
-.today-date { color: #674591; font-size: .8rem; font-weight: 600; }
-.today-hero h1 {
-  max-width: 53%;
-  margin: .65rem 0 1.3rem;
-  font-size: clamp(1.65rem, 3.35cqw, 2.55rem);
-  font-weight: 700;
-  letter-spacing: -.045em;
-  line-height: 1.17;
-  overflow-wrap: anywhere;
 }
 .today-actions { flex-wrap: wrap; gap: .5rem; }
 .today-actions button, .today-select {
@@ -147,8 +119,6 @@
   .today-panel:hover { border-color: #dbcfef; }
 }
 @container (max-width: 835px) {
-  .today-hero { padding: 1.5rem; }
-  .today-hero::before { width: 52%; }
   .today-metrics button { flex-direction: column; align-items: start; }
   .today-heading h2 { font-size: .9rem; }
   .today-grid { grid-template-columns: minmax(0,1.12fr) minmax(0,1fr); }
@@ -160,20 +130,15 @@
   .today-metrics b { font-size: 1.3rem; }
   .today-icon { width: 2.25rem; height: 2.25rem; border-radius: .72rem; }
   .today-icon svg { width: 18px; }
-  .today-hero { padding: 1.35rem 1.2rem max(6.5rem, 23cqw); }
-  .today-hero::before { width: min(100%, max(17.35rem, 69cqw)); height: max(6.5rem, 26cqw); top: auto; }
-  .today-hero h1 { max-width: none; margin: .5rem 0 1rem; }
   .today-actions button { font-size: .73rem; padding: .54rem .65rem; gap: .4rem; }
   .today-overview { margin-top: 1.1rem; flex-wrap: wrap; }
   .today-overview h2 { font-size: 1rem; }
   .today-sync { gap: .5rem; font-size: .68rem; }
   .today-heading { flex-wrap: wrap; padding: .55rem 0; }
-  .today-date { font-size: .75rem; }
 }
 @container (max-width: 355px) {
   .today-actions button { font-size: .7rem; padding: .5rem; }
   .today-actions button svg { display: none; }
   .today-metrics button { gap: .45rem; }
   .today-metrics { gap: .5rem; }
-  .today-hero h1 { font-size: 1.43rem; }
 }

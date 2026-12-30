@@ -7,8 +7,9 @@ import {
 } from 'lucide-react';
 import { Loader } from '@/components/ui/Loader';
 import { Modal } from '@/components/ui/Modal';
+import { WorkspaceWelcome } from '@/components/WorkspaceWelcome';
 import { api } from '@/lib/api';
-import type { User } from '@/types';
+import { ROLE_LABELS, type User } from '@/types';
 import type { PageId } from '@/nav';
 import './Today.css';
 
@@ -163,10 +164,6 @@ export function Today({ user, onNavigate }: { user: User; onNavigate: Navigate }
     : <div className="grid min-h-[55vh] place-items-center"><Loader /></div>;
 
   const faculty = 'classes' in data;
-  const hour = Number(data.time.slice(0, 2));
-  const names = user.name.trim().split(/\s+/);
-  const greetingName = /^(dr|prof|ms|mrs|mr)\.?$/i.test(names[0]) ? names.slice(0, 2).join(' ') : names[0];
-  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
   const complaintsPage = admin ? 'admin-complaints' : 'staff-complaints';
   const queue: QueueItem[] = [
     [faculty ? 'Student leave' : 'Leave requests', faculty ? data.studentLeaves : data.leaves,
@@ -201,11 +198,13 @@ export function Today({ user, onNavigate }: { user: User; onNavigate: Navigate }
   const link = (page: PageId) => <button className="today-link" onClick={() => onNavigate(page)}>View all <ArrowUpRight size={14} /></button>;
 
   return <div className="today">
-    <section className="today-hero">
-      <div className="today-date"><CalendarDays size={15} />{dateLabel(data.date, true)}</div>
-      <h1>{greeting}, {greetingName}!</h1>
+    <WorkspaceWelcome
+      workspace={ROLE_LABELS[user.role]}
+      dateLabel={dateLabel(data.date, true)}
+      greeting={`Welcome, ${user.name}!`}
+    >
       {shortcuts}
-    </section>
+    </WorkspaceWelcome>
     {error && <div role="alert" className="today-error">Showing the last available update. <button onClick={reload}>Retry</button></div>}
     <div className="today-overview">
       <h2>{admin ? 'Campus overview' : hod ? 'Department overview' : 'My overview'}</h2>

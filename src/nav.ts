@@ -39,6 +39,7 @@ export type PageId =
   | 'staff-complaints'
   | 'maintenance'
   | 'security'
+  | 'security-visitors'
   | 'visitor-approvals'
   | 'analytics'
   | 'hall-booking'
@@ -78,8 +79,13 @@ export const STUDENT_NAV_GROUPS = [
 
 type NavGroup = { label: string; icon: LucideIcon; items: readonly PageId[] };
 
+const SECURITY_NAV_GROUPS: readonly NavGroup[] = [
+  { label: 'Security', icon: ScanLine, items: ['security', 'security-visitors'] },
+];
+
 export function groupsFor(role: Role): readonly NavGroup[] | undefined {
   if (role === 'student') return STUDENT_NAV_GROUPS;
+  if (role === 'security') return SECURITY_NAV_GROUPS;
   const faculty = role === 'staff' || role === 'hod';
   if (!faculty && role !== 'super_admin' && role !== 'campus_admin') return;
   return [
@@ -184,8 +190,14 @@ export const NAV_ITEMS: NavItem[] = [
   // Security: gate pass scanning
   {
     id: 'security',
-    label: 'Security',
+    label: 'Gate Pass',
     icon: ScanLine,
+    roles: ['security'],
+  },
+  {
+    id: 'security-visitors',
+    label: 'Visitors',
+    icon: UsersRound,
     roles: ['security'],
   },
   {
@@ -287,6 +299,7 @@ export const PAGE_TITLES: Record<PageId, string> = {
   'staff-complaints': 'Complaints',
   maintenance:        'Assigned Complaints',
   security:           'Gate Pass Scanner',
+  'security-visitors': 'Visitor Management',
   'visitor-approvals': 'Visitor Approvals',
   analytics:          'Campus Pulse Analytics',
   'hall-booking':     'Hall Booking',

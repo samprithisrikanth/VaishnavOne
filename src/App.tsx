@@ -24,6 +24,7 @@ const SuperAdminDashboard = lazy(() => import('@/pages/SuperAdminDashboard').the
 const AdminHome = lazy(() => import('@/pages/AdminHome').then(m => ({ default: m.AdminHome })));
 const MaintenanceDashboard = lazy(() => import('@/pages/MaintenanceDashboard').then(m => ({ default: m.MaintenanceDashboard })));
 const SecurityDashboard = lazy(() => import('@/pages/SecurityDashboard').then(m => ({ default: m.SecurityDashboard })));
+const SecurityVisitorManagement = lazy(() => import('@/modules/security/VisitorManagement').then(m => ({ default: m.VisitorManagement })));
 const VisitorApprovalPage = lazy(() => import('@/modules/security/VisitorManagement').then(m => ({ default: m.VisitorApprovalPage })));
 const HallBookingPage = lazy(() => import('@/modules/hall-booking/HallBookingPage').then(m => ({ default: m.HallBookingPage })));
 const ClassroomPage = lazy(() => import('@/modules/classrooms/ClassroomPage').then(m => ({ default: m.ClassroomPage })));
@@ -315,6 +316,9 @@ export default function App({ initialResetToken = '' }: { initialResetToken?: st
               {/* ── Security: gate pass scanner ──────────────────────────── */}
               {page === 'security' && role === 'security' && (
                 <SecurityDashboard />
+              )}
+              {page === 'security-visitors' && role === 'security' && (
+                <SecurityVisitorManagement />
               )}
               {page === 'visitor-approvals' && role && ['staff', 'hod', 'campus_admin', 'super_admin'].includes(role) && (
                 <VisitorApprovalPage user={user} />

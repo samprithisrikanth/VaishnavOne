@@ -37,6 +37,9 @@ export function Sidebar({
   }, [mobileOpen, setMobileOpen]);
   const isAdmin = user.role === "campus_admin" || user.role === "super_admin";
   const items = NAV_ITEMS.filter(item => item.roles.includes(user.role));
+  const securityDirectItems = user.role === "security"
+    ? items.filter(item => !groups?.some(group => group.items.includes(item.id)))
+    : [];
 
   const renderNavItem = (item: NavItem) => {
     const Icon = item.icon;
@@ -113,40 +116,45 @@ export function Sidebar({
           <p className="px-4 mb-4 text-[10px] font-semibold text-brand-300 uppercase tracking-[0.18em]">
             Workspace
           </p>
-          {groups ? groups.map((group) => {
-            const GroupIcon = group.icon;
-            const direct = group.items[0] === "today";
-            const expanded = !direct && expandedGroup === group.label;
-            const selected = currentGroup === group.label;
-            return <section key={group.label}>
-              <button
-                type="button"
-                aria-expanded={direct ? undefined : expanded}
-                aria-current={direct && selected ? "page" : undefined}
-                onClick={() => {
-                  if (direct) {
-                    setExpandedGroup(undefined);
-                    onNavigate("today");
-                    setMobileOpen(false);
-                  } else setExpandedGroup(expanded ? undefined : group.label);
-                }}
-                className={"vo-section flex w-full items-center gap-3.5 rounded-xl px-4 py-3.5 text-left text-sm font-semibold " +
-                  (selected ? "vo-selected" : expanded ? "bg-white/10 text-white" : "text-brand-100")}>
-                <GroupIcon className="h-[19px] w-[19px]" strokeWidth={1.9} />
-                <span className="flex-1">{group.label}</span>
-                {!direct && <ChevronDown className={"h-4 w-4 opacity-75 transition-transform " + (expanded ? "rotate-180" : "")}/>}
-              </button>
-              {expanded && <div className="vo-submenu ml-6 mt-1.5 space-y-0.5 border-l border-white/15 pl-1.5">
-                {group.items.map(id => {
-                  const item = items.find(entry => entry.id === id);
-                  if (!item) return null;
-                  if (isAdmin && id === "canteen") return renderNavItem({ ...item, label: "Canteen Management" });
-                  if (isAdmin && id === "apollo-shine") return renderNavItem({ ...item, label: "Apollo Shine" });
-                  return renderNavItem(item);
-                })}
-              </div>}
-            </section>;
-          }) : items.map(renderNavItem)}
+          {groups ? (
+            <>
+              {groups.map((group) => {
+                const GroupIcon = group.icon;
+                const direct = group.items[0] === "today";
+                const expanded = !direct && expandedGroup === group.label;
+                const selected = currentGroup === group.label;
+                return <section key={group.label}>
+                  <button
+                    type="button"
+                    aria-expanded={direct ? undefined : expanded}
+                    aria-current={direct && selected ? "page" : undefined}
+                    onClick={() => {
+                      if (direct) {
+                        setExpandedGroup(undefined);
+                        onNavigate("today");
+                        setMobileOpen(false);
+                      } else setExpandedGroup(expanded ? undefined : group.label);
+                    }}
+                    className={"vo-section flex w-full items-center gap-3.5 rounded-xl px-4 py-3.5 text-left text-sm font-semibold " +
+                      (selected ? "vo-selected" : expanded ? "bg-white/10 text-white" : "text-brand-100")}>
+                    <GroupIcon className="h-[19px] w-[19px]" strokeWidth={1.9} />
+                    <span className="flex-1">{group.label}</span>
+                    {!direct && <ChevronDown className={"h-4 w-4 opacity-75 transition-transform " + (expanded ? "rotate-180" : "")}/>}
+                  </button>
+                  {expanded && <div className="vo-submenu ml-6 mt-1.5 space-y-0.5 border-l border-white/15 pl-1.5">
+                    {group.items.map(id => {
+                      const item = items.find(entry => entry.id === id);
+                      if (!item) return null;
+                      if (isAdmin && id === "canteen") return renderNavItem({ ...item, label: "Canteen Management" });
+                      if (isAdmin && id === "apollo-shine") return renderNavItem({ ...item, label: "Apollo Shine" });
+                      return renderNavItem(item);
+                    })}
+                  </div>}
+                </section>;
+              })}
+              {securityDirectItems.map(renderNavItem)}
+            </>
+          ) : items.map(renderNavItem)}
         </nav>
 
         {/* User card */}

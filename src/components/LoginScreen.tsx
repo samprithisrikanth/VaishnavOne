@@ -342,7 +342,7 @@ export function LoginScreen({ onLogin, resetToken, onResetComplete, onResetCance
               </div>}
 
               {mode === 'login' && <div className="-mt-2 text-right">
-                <button type="button" onClick={() => changeMode('contact')} className="text-sm font-semibold text-[#7650A8] hover:text-[#4D2F75] hover:underline" disabled={loading}>Contact admin for password help</button>
+                <button type="button" onClick={() => changeMode('contact')} className="text-sm font-semibold text-[#7650A8] hover:text-[#4D2F75]" disabled={loading}>Contact admin for password help</button>
               </div>}
 
               {/* Submit */}
@@ -378,7 +378,7 @@ export function LoginScreen({ onLogin, resetToken, onResetComplete, onResetCance
                 }}
                 className="
                   mt-1.5 inline-flex items-center gap-1 text-sm font-semibold
-                  text-[#7650A8] hover:text-[#4D2F75] hover:underline
+                  text-[#7650A8] hover:text-[#4D2F75]
                   transition-colors disabled:opacity-50
                 "
               >

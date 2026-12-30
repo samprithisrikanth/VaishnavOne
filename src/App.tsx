@@ -37,6 +37,7 @@ const ApolloShinePage = lazy(() => import('@/modules/apollo-shine/ApolloShinePag
 const AcademicPage = lazy(() => import('@/modules/academics/AcademicPage').then(m => ({ default: m.AcademicPage })));
 const LibraryPage = lazy(() => import('@/modules/library/LibraryPage').then(m => ({ default: m.LibraryPage })));
 const CanteenPage = lazy(() => import('@/modules/canteen/CanteenPage').then(m => ({ default: m.CanteenPage })));
+const StudentLanding = lazy(() => import('@/modules/student-profile/StudentLanding').then(m => ({ default: m.StudentLanding })));
 const StudentProfilePage = lazy(() => import('@/modules/student-profile/StudentProfilePage').then(m => ({ default: m.StudentProfilePage })));
 const MyProfilePage = lazy(() => import('@/modules/profile/MyProfilePage').then(m => ({ default: m.MyProfilePage })));
 const SubstituteManagementPage = lazy(() => import('@/modules/substitutes/SubstituteManagementPage').then(m => ({ default: m.SubstituteManagementPage })));
@@ -228,7 +229,8 @@ export default function App({ initialResetToken = '' }: { initialResetToken?: st
         <main key={[user.id, page].join("-")} className="workspace-main flex-1 overflow-y-auto px-4 py-5 sm:px-7 sm:py-7 lg:px-8">
           <Suspense fallback={<div className="grid min-h-[55vh] place-items-center"><Loader /></div>}>
             <div className="mx-auto min-h-full max-w-[1440px] vo-page">
-              {page === 'today' && <Today user={user} onNavigate={setPage} />}
+              {page === 'today' && role === 'student' && <StudentLanding user={user} onNavigate={setPage} />}
+              {page === 'today' && role !== 'student' && <Today user={user} onNavigate={setPage} />}
 
               {/* ── Super Admin ─────────────────────────────────────────── */}
               {page === 'super-admin' && role === 'super_admin' && (

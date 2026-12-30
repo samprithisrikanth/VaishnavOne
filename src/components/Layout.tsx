@@ -141,8 +141,8 @@ export function Sidebar({
                     <span className="flex-1">{group.label}</span>
                     {!direct && <ChevronDown className={"h-4 w-4 opacity-75 transition-transform " + (expanded ? "rotate-180" : "")}/>}
                   </button>
-                  {expanded && <div className="vo-submenu ml-6 mt-1.5 space-y-0.5 border-l border-white/15 pl-1.5">
-                    {group.items.map(id => {
+                  {(expanded || (direct && user.role === "student")) && <div className="vo-submenu ml-6 mt-1.5 space-y-0.5 border-l border-white/15 pl-1.5">
+                    {group.items.filter(id => id !== "today").map(id => {
                       const item = items.find(entry => entry.id === id);
                       if (!item) return null;
                       if (isAdmin && id === "canteen") return renderNavItem({ ...item, label: "Canteen Management" });

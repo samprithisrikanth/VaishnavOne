@@ -70,7 +70,7 @@ export interface NavItem {
 }
 
 export const STUDENT_NAV_GROUPS = [
-  { label: 'Today', icon: Sun, items: ['student-profile'] },
+  { label: 'Today', icon: Sun, items: ['today', 'student-profile'] },
   { label: 'Study', icon: BookOpen, items: ['library', 'scholarships', 'mentor-connect'] },
   { label: 'Campus', icon: Building2, items: ['canteen', 'events', 'apollo-shine'] },
   { label: 'Requests', icon: ClipboardList, items: ['student', 'leaves', 'gate-pass', 'latecomers'] },
@@ -106,7 +106,7 @@ export function groupsFor(role: Role): readonly NavGroup[] | undefined {
 }
 
 export const NAV_ITEMS: NavItem[] = [
-  { id: 'today', label: 'Today', icon: Sun, roles: ['staff', 'hod', 'campus_admin', 'super_admin'] },
+  { id: 'today', label: 'Today', icon: Sun, roles: ['student', 'staff', 'hod', 'campus_admin', 'super_admin'] },
   { id: 'campus-admin', label: 'My Dashboard', icon: LayoutDashboard, roles: ['campus_admin'] },
   // Super Admin
   {

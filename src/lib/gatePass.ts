@@ -63,7 +63,7 @@ export async function getMyGatePasses(
     .eq('student_id', studentId)
     .order('created_at', { ascending: false });
 
-  if (error) throw error;
+  if (error) throw new Error(error.message || 'Unable to process the gate pass request.');
 
   return (data ?? []) as unknown as GatePassRequest[];
 }
@@ -76,7 +76,7 @@ export async function getGatePassRequests(): Promise<GatePassRequest[]> {
     .select(SAFE_REQUEST_COLUMNS)
     .order('created_at', { ascending: false });
 
-  if (error) throw error;
+  if (error) throw new Error(error.message || 'Unable to process the gate pass request.');
 
   return (data ?? []) as unknown as GatePassRequest[];
 }
@@ -93,7 +93,7 @@ export async function getGatePassVerifications(
     .eq('request_id', requestId)
     .order('verified_at', { ascending: true });
 
-  if (error) throw error;
+  if (error) throw new Error(error.message || 'Unable to process the gate pass request.');
 
   return (data ?? []) as GatePassVerification[];
 }
@@ -119,7 +119,7 @@ export async function reviewGatePass(
     }
   );
 
-  if (error) throw error;
+  if (error) throw new Error(error.message || 'Unable to process the gate pass request.');
 
   if (!data?.success) {
     throw new Error(data?.error ?? 'Unable to review gate pass.');
@@ -143,7 +143,7 @@ export async function issueGatePassQr(
     }
   );
 
-  if (error) throw error;
+  if (error) throw new Error(error.message || 'Unable to process the gate pass request.');
 
   if (!data?.success || !data?.qr) {
     throw new Error(data?.error ?? 'Unable to issue QR code.');
@@ -153,7 +153,7 @@ export async function issueGatePassQr(
 }
 
 // Verify entry or exit using the QR token.
-// Only the deployed verify-gate-pass Edge Function performs this operation.
+// The authenticated backend validates the pass and records the movement.
 export async function verifyGatePass(
   requestId: string,
   token: string,
@@ -162,6 +162,24 @@ export async function verifyGatePass(
 ) {
   if (!requestId || !token) {
     throw new Error('A valid gate pass QR code is required.');
+  }
+
+  if (!location) {
+    const settings = await api.functions.invoke('gate-pass-verification-settings');
+    if (settings.error) throw new Error(settings.error.message || 'Unable to check gate verification settings.');
+    if (settings.data?.locationRequired) {
+      if (!window.isSecureContext || !navigator.geolocation) {
+        throw new Error('Location access is required. Open this app over HTTPS on the security device and enable location services.');
+      }
+      const position = await new Promise<GeolocationPosition>((resolve, reject) => {
+        navigator.geolocation.getCurrentPosition(resolve, (error) => {
+          reject(new Error(error.code === 1
+            ? 'Location permission was denied. Allow location access for this site, then scan again.'
+            : 'Unable to obtain your location. Enable device location services and try scanning again.'));
+        }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+      });
+      location = { latitude: position.coords.latitude, longitude: position.coords.longitude };
+    }
   }
 
   const { data, error } = await api.functions.invoke(
@@ -176,7 +194,7 @@ export async function verifyGatePass(
     }
   );
 
-  if (error) throw error;
+  if (error) throw new Error(error.message || 'Unable to process the gate pass request.');
 
   if (!data?.success) {
     throw new Error(data?.error ?? 'Gate pass verification failed.');

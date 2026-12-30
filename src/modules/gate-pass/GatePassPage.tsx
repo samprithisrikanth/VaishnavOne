@@ -528,18 +528,7 @@ export function GatePassPage({
       setError('');
       setSuccess('');
 
-      let location: { latitude: number; longitude: number } | undefined;
-      if (navigator.geolocation) {
-        try {
-          const position = await new Promise<GeolocationPosition>((resolve, reject) =>
-            navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 })
-          );
-          location = { latitude: position.coords.latitude, longitude: position.coords.longitude };
-        } catch {
-          // The backend enforces GPS only when campus geofence coordinates are configured.
-        }
-      }
-      const result = await verifyGatePass(requestId, token, selectedAction, location);
+      const result = await verifyGatePass(requestId, token, selectedAction);
 
       setSuccess(result.message ?? 'Verification successful.');
       await refreshRequests();

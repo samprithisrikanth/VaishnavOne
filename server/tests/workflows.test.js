@@ -585,3 +585,57 @@ test('Today separates pending leave approvals and respects delegated campus perm
   assert.ok(!campus.agenda.some(item => item.type === 'events'));
   assert.ok(superAdmin.agenda.some(item => item.title === 'Restricted event'));
 });
+
+
+test('gate scanner requires location only when configured and records valid located exit', async () => {
+  const previous = { lat: process.env.CAMPUS_GEOFENCE_LAT, lon: process.env.CAMPUS_GEOFENCE_LON };
+  try {
+    assert.equal((await call('security','/functions/gate-pass-verification-settings',{})).data.locationRequired,false);
+    process.env.CAMPUS_GEOFENCE_LAT = '13';
+    process.env.CAMPUS_GEOFENCE_LON = '80';
+    assert.equal((await call('security','/functions/gate-pass-verification-settings',{})).data.locationRequired,true);
+    await call('student','/functions/gate-pass-verification-settings',{},403);
+    const token = randomBytes(32).toString('hex');
+    const pass = await modelFor('gate_pass_requests').create({
+      student_id:'student',department_id:'dept',status:'approved',
+      departure_at:new Date(Date.now()-60000).toISOString(),expected_return_at:new Date(Date.now()+600000).toISOString(),
+      qr_token_hash:createHash('sha256').update(token).digest('hex'),qr_token_expires_at:new Date(Date.now()+2400000).toISOString(),
+    });
+    const scan = {requestId:String(pass._id),token,action:'exit'};
+    for (const coordinates of [{},{latitude:null,longitude:null},{latitude:0,longitude:0}]) {
+      const failure = await call('security','/functions/verify-gate-pass',{...scan,...coordinates},400);
+      assert.match(failure.error,/GPS location|Outside campus geofence/);
+    }
+    assert.ok(!(await modelFor('gate_pass_requests').findById(pass._id)).exit_verified_at);
+    const result = await call('security','/functions/verify-gate-pass',{...scan,latitude:13,longitude:80});
+    assert.ok(result.data.request.exit_verified_at);
+    const history = await modelFor('gate_pass_verifications').findOne({request_id:String(pass._id)});
+    assert.equal(history.verification_method,'qr+geofence');
+    await call('security','/functions/verify-gate-pass',{...scan,latitude:13,longitude:80},400);
+  } finally {
+    process.env.CAMPUS_GEOFENCE_LAT = previous.lat;
+    process.env.CAMPUS_GEOFENCE_LON = previous.lon;
+  }
+});
+
+test('gate QR reissue, expiry, request matching and movement order have actionable errors', async () => {
+  const token = randomBytes(32).toString('hex');
+  const pass = await modelFor('gate_pass_requests').create({
+    student_id:'student',department_id:'dept',status:'approved',
+    departure_at:new Date(Date.now()-3600000).toISOString(),expected_return_at:new Date(Date.now()-60000).toISOString(),
+    qr_token_hash:createHash('sha256').update(token).digest('hex'),qr_token_expires_at:new Date(Date.now()+600000).toISOString(),
+  });
+  const scan = {requestId:String(pass._id),token,action:'exit'};
+  await call('student','/functions/verify-gate-pass',scan,403);
+  assert.match((await call('security','/functions/verify-gate-pass',{...scan,requestId:'wrong'},400)).error,/does not match/);
+  assert.match((await call('security','/functions/verify-gate-pass',{...scan,action:'return'},400)).error,/exit must be recorded/);
+  await modelFor('gate_pass_requests').updateOne({_id:pass._id},{$set:{qr_token_expires_at:new Date(Date.now()-1000).toISOString()}});
+  assert.match((await call('security','/functions/verify-gate-pass',scan,400)).error,/expired/);
+  const issued = await call('student','/functions/issue-gate-pass-qr',{requestId:String(pass._id)});
+  assert.match((await call('security','/functions/verify-gate-pass',scan,400)).error,/replaced/);
+  const current = {...scan,token:issued.data.qr.token};
+  await call('security','/functions/verify-gate-pass',current);
+  const returned = await call('security','/functions/verify-gate-pass',{...current,action:'return'});
+  assert.equal(returned.data.request.status,'completed');
+  await call('security','/functions/verify-gate-pass',{...current,action:'return'},400);
+});

@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { Html5Qrcode } from 'html5-qrcode';
 import { api } from '@/lib/api';
+import { verifyGatePass } from '@/lib/gatePass';
 import { PageHeader, StatCard } from '@/components/ui/StatCard';
 
 interface ScanRecord {
@@ -41,6 +42,7 @@ export function SecurityDashboard() {
   const filterClass = 'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100';
   const [scanning, setScanning] = useState(false);
   const [starting, setStarting] = useState(false);
+  const [verifying, setVerifying] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [scanned, setScanned] = useState(false);
@@ -86,6 +88,7 @@ export function SecurityDashboard() {
   }
 
   async function startScanner() {
+    if (starting || scanning || processingRef.current) return;
     setStarting(true);
     setError('');
     setMessage('');
@@ -94,6 +97,7 @@ export function SecurityDashboard() {
 
     const scannerId = 'security-qr-reader';
     try {
+      scannerRef.current?.clear();
       const scanner = new Html5Qrcode(scannerId);
       scannerRef.current = scanner;
 
@@ -103,6 +107,7 @@ export function SecurityDashboard() {
         async (decodedText) => {
           if (processingRef.current) return;
           processingRef.current = true;
+          setVerifying(true);
 
           await scanner.stop().catch(() => undefined);
           setScanning(false);
@@ -120,15 +125,7 @@ export function SecurityDashboard() {
               throw new Error('This is not a valid gate pass QR code.');
             }
 
-            const { data, error: fnErr } = await api.functions.invoke(
-              'verify-gate-pass',
-              { body: { token: payload.token, action: verificationAction } }
-            );
-
-            if (fnErr) throw new Error(fnErr.message || 'Gate pass verification failed.');
-            if (!data?.success) {
-              throw new Error(data?.error ?? 'Gate pass verification failed.');
-            }
+            const data = await verifyGatePass(payload.requestId, payload.token, verificationAction);
 
             const msg = `Gate pass verified for ${data.studentName ?? 'student'}. Purpose: ${data.purpose ?? '—'}.`;
             setMessage(msg);
@@ -155,6 +152,9 @@ export function SecurityDashboard() {
               message: msg,
             });
             void loadGatePassHistory().catch(() => undefined);
+          } finally {
+            processingRef.current = false;
+            setVerifying(false);
           }
         },
         () => undefined
@@ -185,82 +185,7 @@ export function SecurityDashboard() {
   }
 
   async function restartScanner() {
-    setScanned(false);
-    setMessage('');
-    setError('');
-    processingRef.current = false;
-
-    const scanner = scannerRef.current;
-    if (!scanner) return;
-
-    try {
-      await scanner.start(
-        { facingMode: 'environment' },
-        { fps: 10, qrbox: { width: 260, height: 260 }, aspectRatio: 1 },
-        async (decodedText) => {
-          if (processingRef.current) return;
-          processingRef.current = true;
-
-          await scanner.stop().catch(() => undefined);
-          setScanning(false);
-          setMessage('Verifying gate pass...');
-
-          try {
-            let payload: { type?: string; requestId?: string; token?: string };
-            try {
-              payload = JSON.parse(decodedText) as typeof payload;
-            } catch {
-              throw new Error('Invalid QR code format.');
-            }
-
-            if (payload.type !== 'gate_pass' || !payload.requestId || !payload.token) {
-              throw new Error('This is not a valid gate pass QR code.');
-            }
-
-            const { data, error: fnErr } = await api.functions.invoke(
-              'verify-gate-pass',
-              { body: { token: payload.token, action: verificationAction } }
-            );
-
-            if (fnErr) throw new Error(fnErr.message || 'Gate pass verification failed.');
-            if (!data?.success) {
-              throw new Error(data?.error ?? 'Gate pass verification failed.');
-            }
-
-            const msg = `Gate pass verified for ${data.studentName ?? 'student'}. Purpose: ${data.purpose ?? '—'}.`;
-            setMessage(msg);
-            setScanned(true);
-            addScanRecord({
-              student_name: data.studentName ?? 'Unknown',
-              purpose: data.purpose ?? '—',
-              scanned_at: new Date().toISOString(),
-              result: 'success',
-              message: msg,
-            });
-            void loadGatePassHistory().catch(() => undefined);
-          } catch (err) {
-            const msg =
-              err instanceof Error ? err.message : 'Verification failed.';
-            setError(msg);
-            setScanned(true);
-            addScanRecord({
-              student_name: '—',
-              purpose: '—',
-              scanned_at: new Date().toISOString(),
-              result: 'error',
-              message: msg,
-            });
-          }
-        },
-        () => undefined
-      );
-
-      setScanning(true);
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'Unable to restart camera.'
-      );
-    }
+    await startScanner();
   }
 
   // Clean up scanner on unmount
@@ -330,13 +255,13 @@ export function SecurityDashboard() {
           <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
             <div>
               <h2 className="text-base font-semibold text-slate-900">QR Scanner</h2>
-              <p className="mt-1 text-xs text-slate-500">Choose the movement to record before scanning.</p>
+              <p className="mt-1 text-xs text-slate-500">Choose exit or return before scanning. Allow camera access and, when requested, location access. Use the student's latest QR code.</p>
             </div>
             <div className="grid grid-cols-2 gap-2" role="group" aria-label="Gate pass movement">
               <button
                 type="button"
                 onClick={() => setVerificationAction('exit')}
-                disabled={scanning || starting}
+                disabled={scanning || starting || verifying}
                 aria-pressed={verificationAction === 'exit'}
                 className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold transition ${verificationAction === 'exit' ? 'border-brand-300 bg-brand-50 text-brand-800 ring-1 ring-brand-200' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}`}
               >
@@ -346,7 +271,7 @@ export function SecurityDashboard() {
               <button
                 type="button"
                 onClick={() => setVerificationAction('return')}
-                disabled={scanning || starting}
+                disabled={scanning || starting || verifying}
                 aria-pressed={verificationAction === 'return'}
                 className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold transition ${verificationAction === 'return' ? 'border-brand-300 bg-brand-50 text-brand-800 ring-1 ring-brand-200' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}`}
               >
@@ -396,7 +321,7 @@ export function SecurityDashboard() {
               <button
                 type="button"
                 onClick={() => void startScanner()}
-                disabled={starting}
+                disabled={starting || verifying}
                 className="btn-primary"
               >
                 {starting ? (
@@ -421,6 +346,7 @@ export function SecurityDashboard() {
               <button
                 type="button"
                 onClick={() => void restartScanner()}
+                disabled={starting || verifying}
                 className="btn-primary"
               >
                 <Camera className="h-4 w-4" />

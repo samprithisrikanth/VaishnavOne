@@ -10,10 +10,10 @@ import crypto from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { uploadHandler } from './routes/uploads.js';
 import authRoutes from './routes/auth.js';
-import dataRoutes, { scopeFor } from './routes/data.js';
+import dataRoutes from './routes/data.js';
 import operationRoutes from './routes/operations.js';
 import { authenticate } from './middleware/auth.js';
-import { answerAppHelp } from './services/aiAssistant.js';
+import assistantRoutes from './routes/assistant.js';
 import aiRoutes from './routes/ai.js';
 import campusRoutes from './routes/campus.js';
 import medicalRoutes from './routes/medical.js';
@@ -81,35 +81,7 @@ app.use('/api/leaves', leaveRoutes);
 app.use('/api/scholarships', scholarshipRoutes);
 app.use('/api/mentor-connect', mentorConnectRoutes);
 app.use('/api/security', visitorRoutes);
-app.post('/api/assistant/chat', async (req, res, next) => {
-  try {
-    const user = req.user;
-    const question = String(req.body?.message || '').slice(0, 1200).toLowerCase();
-    const context = {};
-    if (/complaint|issue|problem|ticket|cmp-[a-z0-9-]+/.test(question) && ['student','hod','staff','maintenance','campus_admin','super_admin'].includes(user.role)) {
-      const codeMatch = question.match(/cmp-[a-z0-9-]+/i);
-      const filter = scopeFor(user, 'complaints');
-      if (codeMatch) filter.code = new RegExp(`^${codeMatch[0]}$`, 'i');
-      const rows = await modelFor('complaints').find(filter).select('code title category priority status location created_at').sort({created_at:-1}).limit(5).lean();
-      context.complaints = rows;
-    }
-    if (/gate pass|gatepass|exit|return/.test(question) && ['student','hod','staff','security','campus_admin','super_admin'].includes(user.role)) {
-      const filter = scopeFor(user, 'gate_pass_requests');
-      context.gatePasses = await modelFor('gate_pass_requests').find(filter).select('reason destination departure_at expected_return_at status exit_verified_at return_verified_at').sort({created_at:-1}).limit(5).lean();
-    }
-    if (/event|fest|workshop|seminar/.test(question)) {
-      context.events = await modelFor('events').find({status:'approved'}).select('title category event_date start_time end_time venue_id status').sort({event_date:1}).limit(6).lean();
-    }
-    if (/hall|venue|book/.test(question)) {
-      context.halls = await modelFor('campus_halls').find({is_active:{$ne:false}}).select('name location capacity facilities').limit(8).lean();
-    }
-    if (/classroom|lab|room/.test(question)) {
-      context.classrooms = await modelFor('classrooms').find({is_active:{$ne:false}}).select('room_code name building floor capacity availability_status').limit(8).lean();
-    }
-    const result = await answerAppHelp({ role:user.role, moduleName:req.body?.module, message:req.body?.message, history:req.body?.history, context:JSON.stringify(context) });
-    res.json({ data: { answer: result.answer, provider: result.provider } });
-  } catch (error) { next(error); }
-});
+app.use('/api/assistant', assistantRoutes);
 app.use('/api/ai', aiRoutes);
 app.use('/api/campus', campusRoutes);
 app.use('/api/data',dataRoutes);

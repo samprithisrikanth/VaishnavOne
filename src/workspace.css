@@ -87,3 +87,14 @@ button .vo-orbit::after { display: none; }
   }
   .btn:hover:not(:disabled), .vo-section:hover { transform: none; }
 }
+
+.vo-campus-chat {
+  inset: 4.55rem .75rem auto auto;
+}
+.vo-campus-chat::backdrop {
+  background: #31204726;
+  backdrop-filter: blur(2px);
+}
+@media (max-width: 360px) {
+  .vo-campus-chat { inset-inline: .75rem; }
+}

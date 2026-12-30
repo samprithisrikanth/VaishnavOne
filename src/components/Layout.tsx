@@ -26,7 +26,8 @@ export function Sidebar({
   setMobileOpen: (v: boolean) => void;
 }) {
   const groups = groupsFor(user.role);
-  const currentGroup = groups?.find(group => group.items.includes(activePage))?.label;
+  const selectedPage = user.role === "campus_admin" && activePage === "meeting-announcements" ? "official-information" : activePage;
+  const currentGroup = groups?.find(group => group.items.includes(selectedPage))?.label;
   const [expandedGroup, setExpandedGroup] = useState(currentGroup);
   useEffect(() => setExpandedGroup(currentGroup), [activePage, currentGroup]);
   useEffect(() => {
@@ -43,7 +44,7 @@ export function Sidebar({
 
   const renderNavItem = (item: NavItem) => {
     const Icon = item.icon;
-    const active = activePage === item.id;
+    const active = selectedPage === item.id;
     return (
       <button
         key={item.id}
@@ -332,7 +333,7 @@ export function Topbar({
                   : user.role === "campus_admin" || user.role === "super_admin"
                     ? "Recurring Latecomers"
                     : "Latecomer Management"
-                : PAGE_TITLES[activePage]}
+                : PAGE_TITLES[user.role === "campus_admin" && activePage === "meeting-announcements" ? "official-information" : activePage]}
             </span>
           </div>
           <p className="mt-0.5 text-xs text-slate-400">
@@ -343,8 +344,8 @@ export function Topbar({
 
       {/* Right */}
       <div className="flex items-center gap-1">
-        {!["apollo_caretaker", "librarian"].includes(user.role) &&
-          <HelpChatbot role={user.role} currentModule={activePage} />}
+        {!["apollo_caretaker", "librarian", "canteen_staff"].includes(user.role) &&
+          <HelpChatbot user={user} currentModule={activePage} />}
         {/* Notification bell */}
         {user.role !== "apollo_caretaker" &&
           user.notificationPreferences?.in_app_enabled !== false && (

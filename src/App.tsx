@@ -32,6 +32,7 @@ const GatePassPage = lazy(() => import('@/modules/gate-pass/GatePassPage').then(
 const LatecomerPage = lazy(() => import('@/modules/latecomers/LatecomerPage').then(m => ({ default: m.LatecomerPage })));
 const EventsPage = lazy(() => import('@/modules/events/EventsPage').then(m => ({ default: m.EventsPage })));
 const OfficialInformationPage = lazy(() => import('@/modules/official-information/OfficialInformationPage').then(m => ({ default: m.OfficialInformationPage })));
+const CampusAdminAnnouncements = lazy(() => import('@/modules/official-information/CampusAdminAnnouncements').then(m => ({ default: m.CampusAdminAnnouncements })));
 const MeetingAnnouncementsPage = lazy(() => import('@/modules/meeting-announcements/MeetingAnnouncementsPage').then(m => ({ default: m.MeetingAnnouncementsPage })));
 const ApolloShinePage = lazy(() => import('@/modules/apollo-shine/ApolloShinePage').then(m => ({ default: m.ApolloShinePage })));
 const AcademicPage = lazy(() => import('@/modules/academics/AcademicPage').then(m => ({ default: m.AcademicPage })));
@@ -266,11 +267,15 @@ export default function App({ initialResetToken = '' }: { initialResetToken?: st
                 />
               )}
 
-              {page === 'official-information' && (
+              {(page === 'official-information' || page === 'meeting-announcements') && role === 'campus_admin' && (
+                <CampusAdminAnnouncements user={user} initialSection={page === 'meeting-announcements' ? 'meetings' : 'official'} />
+              )}
+
+              {page === 'official-information' && role !== 'campus_admin' && (
                 <OfficialInformationPage user={user} />
               )}
 
-              {page === 'meeting-announcements' && role && ['campus_admin', 'super_admin'].includes(role) && (
+              {page === 'meeting-announcements' && role === 'super_admin' && (
                 <MeetingAnnouncementsPage user={user} />
               )}
 

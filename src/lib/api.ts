@@ -13,6 +13,13 @@ async function request(path: string, init: RequestInit = {}) {
   if (!response.ok) { const error: any = new Error(body.error || body.message || `Request failed (${response.status})`); error.status = response.status; error.context = { json: async () => body }; throw error; }
   return body;
 }
+
+export function requestCampusHelp(
+  body: { message: string; module: string; history: { role: 'user' | 'assistant'; content: string }[] },
+  signal: AbortSignal,
+): Promise<{ data: { answer: string } }> {
+  return request('/assistant/chat', { method: 'POST', body: JSON.stringify(body), signal });
+}
 async function subscribeNotifications(onNotification: (item: any) => void, signal: AbortSignal) {
   const response = await fetch(`${API_URL}/notifications/stream`, { headers: { Authorization: `Bearer ${token()}` }, signal });
   if (!response.ok || !response.body) throw new Error('Live notification stream is unavailable.');

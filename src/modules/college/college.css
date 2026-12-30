@@ -1,7 +1,7 @@
 .college-site{--ink:#281640;--blue:#7650A8;--red:#8a3d9e;--muted:#625970;--line:#e2d8ee;background:#faf8fd;color:var(--ink);font-family:Inter,ui-sans-serif,system-ui,sans-serif;line-height:1.65;min-height:100vh}
 .college-site *{box-sizing:border-box}
 .college-site a{color:var(--blue);text-decoration:none}
-.college-site a:hover{text-decoration:underline}
+.college-site a:hover{text-decoration:none}
 .college-site button,.college-site input,.college-site select{font:inherit}
 .college-site button,.college-site select{cursor:pointer}
 .college-site :focus-visible{outline:3px solid #8450c4;outline-offset:3px}

@@ -45,7 +45,7 @@ const DEMO_ACCOUNTS = [
   { _id: IDS.hodCs, full_name: 'HOD', email: 'hod.demo@sdnbvc.edu.in', role: 'hod', department_id: IDS.departmentCs },
   { _id: IDS.hodBcom, full_name: 'Dr. Arjun Iyer', email: 'hod.bcom@demo.vaishnavone.test', role: 'hod', department_id: IDS.departmentBcom },
   { _id: IDS.staff, full_name: 'Staff', email: 'staff.demo@sdnbvc.edu.in', role: 'staff', department_id: IDS.departmentCs },
-  { _id: IDS.student, full_name: 'Demo Student A', email: 'student.cs.demo@demo.vaishnavone.test', role: 'student', department_id: IDS.departmentCs, register_number: 'DEMO-CS-001', academic_year: 'IInd Year', academic_program: 'BSc Computer Science with Cognitive Systems', section: null },
+  { _id: IDS.student, full_name: 'Demo Student A', email: 'student.demo@sdnbvc.edu.in', role: 'student', department_id: IDS.departmentCs, register_number: 'DEMO-CS-001', academic_year: 'IInd Year', academic_program: 'BSc Computer Science with Cognitive Systems', section: null },
   { _id: IDS.studentBcom, full_name: 'Demo Student B', email: 'student.bcom.demo@demo.vaishnavone.test', role: 'student', department_id: IDS.departmentBcom, register_number: 'DEMO-BCOM-001', academic_year: 'II Year', section: 'B' },
   { _id: IDS.security, full_name: 'Security', email: 'security.demo@sdnbvc.edu.in', role: 'security' },
   { _id: IDS.maintenance, full_name: 'Maintenance Staff', email: 'maintenancestaff.demo@sdnbvc.edu.in', role: 'maintenance', department_id: IDS.departmentCs },

@@ -104,8 +104,13 @@ export async function sendPasswordResetEmail({ to, resetUrl }) {
       body: JSON.stringify(message),
       signal: AbortSignal.timeout(15000),
     });
-    if (!response.ok || !(await response.json())?.id) {
-      throw Object.assign(new Error('Email provider rejected the message.'), { code: 'RESEND', responseCode: response.status });
+    let result;
+    try { result = await response.json(); } catch { result = {}; }
+    if (!response.ok || !result?.id) {
+      const detail = String(result?.message || result?.name || result?.error || '').slice(0, 240);
+      throw Object.assign(new Error(detail || 'Email provider rejected the message.'), {
+        code: result?.name || result?.error || 'RESEND', responseCode: response.status,
+      });
     }
     return;
   }

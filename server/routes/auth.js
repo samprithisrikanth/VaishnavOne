@@ -45,7 +45,11 @@ router.post('/forgot-password', limitAttempts('forgot-ip', 60), limitAttempts('f
     try {
       await sendPasswordResetEmail({ to: user.email, resetUrl });
     } catch (error) {
-      console.error('Reset mail failed', { code: error.code || 'TRANSPORT', status: error.responseCode });
+      console.error('Reset mail failed', {
+        provider: process.env.RESEND_API_KEY ? 'resend' : 'smtp',
+        code: error.code || 'TRANSPORT', status: error.responseCode,
+        message: String(error.message || '').slice(0, 240),
+      });
       // A delayed failure must not remove a more recent request.
       await User.updateOne({ _id: user._id, password_reset_token_hash: digest }, { $unset: clearReset });
     }

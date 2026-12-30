@@ -90,6 +90,8 @@ export function SuperAdminDashboard() {
   const [showCreate, setShowCreate] = useState(false);
   const [newName, setNewName] = useState('');
   const [newEmail, setNewEmail] = useState('');
+  const [studentDetails, setStudentDetails] = useState({ register_number: '', academic_year: '', academic_program: '', section: '' });
+  const [editPassword, setEditPassword] = useState('');
   const [newRole, setNewRole] = useState<Role>('staff');
   const [newPassword, setNewPassword] = useState('');
   const [newCanteenOutlet, setNewCanteenOutlet] = useState('main-canteen');
@@ -144,12 +146,9 @@ export function SuperAdminDashboard() {
     setSaving(true);
     setError('');
     try {
-      const { error: err } = await api
-        .from('profiles')
-        .update({ role: editRole, is_active: editActive, department_id: editDepartmentId || null, academic_department_id: editDepartmentId || null, register_number: editRegisterNumber.trim() || null, academic_year: editAcademicYear.trim() || null, academic_program: editAcademicProgram.trim() || null, section: editSection.trim() || null })
-        .eq('id', editTarget.id);
+      const { error: err } = await api.auth.updateUser(editTarget.id, { role: editRole, is_active: editActive, department_id: editDepartmentId || null, academic_department_id: editDepartmentId || null, register_number: editRegisterNumber.trim() || null, academic_year: editAcademicYear.trim() || null, academic_program: editAcademicProgram.trim() || null, section: editSection.trim() || null, ...(editPassword ? { password: editPassword } : {}) });
       if (err) throw err;
-      setSuccess(`${editTarget.full_name}'s role updated to ${ROLE_LABELS[editRole]}.`);
+      setSuccess(`${editTarget.full_name}'s account updated.`);
       setEditTarget(null);
       setEditDepartmentId('');
       await load();
@@ -173,22 +172,16 @@ export function SuperAdminDashboard() {
       // For client-side, we call the create-staff function which uses service role.
       const createPayload = {
         full_name: newName.trim(), email: newEmail.trim().toLowerCase(), password: newPassword,
+        ...(newRole === 'student' ? studentDetails : {}),
         role: newRole, department_id: newDepartmentId || null,
         academic_department_id: newDepartmentId || null,
         ...(newRole === 'canteen_staff' ? { canteen_outlet_id: newCanteenOutlet } : {}),
       };
-      const { data, error: fnErr } = newRole === 'canteen_staff'
-        ? await api.auth.createUser(createPayload)
-        : await api.functions.invoke(
-        'create-staff',
-        {
-          body: createPayload,
-        }
-      );
+      const { error: fnErr } = await api.auth.createUser(createPayload);
       if (fnErr) throw fnErr;
-      if (newRole !== 'canteen_staff' && !data?.success) throw new Error(data?.error ?? 'Unable to create user.');
       setSuccess(`Account created for ${newName}.`);
       setShowCreate(false);
+      setStudentDetails({ register_number: '', academic_year: '', academic_program: '', section: '' });
       setNewName('');
       setNewEmail('');
       setNewPassword('');
@@ -364,7 +357,8 @@ export function SuperAdminDashboard() {
                 {filtered.map((p) => (
                   <tr key={p.id} className="hover:bg-slate-50">
                     <td className="px-4 py-3">
-                      <div className="flex items-center gap-3">
+        <div><label className="label" htmlFor="admin-new-password">New password (optional)</label><input id="admin-new-password" type="password" autoComplete="new-password" minLength={8} value={editPassword} onChange={e => setEditPassword(e.target.value)} className="input" placeholder="Leave empty to keep the current password" /><p className="mt-2 text-xs text-slate-500">Changing the password signs this user out of existing sessions.</p></div>
+              <div className="flex items-center gap-3">
                         <div className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-100 text-xs font-bold text-brand-700">
                           {p.full_name.charAt(0).toUpperCase()}
                         </div>
@@ -407,6 +401,7 @@ export function SuperAdminDashboard() {
                       <button
                         type="button"
                         onClick={() => {
+                          setEditPassword('');
                           setEditTarget(p);
                           setEditRole(p.role);
                           setEditActive(p.is_active);
@@ -576,7 +571,7 @@ export function SuperAdminDashboard() {
                   onChange={(e) => setNewRole(e.target.value as Role)}
                   className="input"
                 >
-                  {ALL_ROLES.filter((r) => r !== 'student').map((r) => (
+                  {ALL_ROLES.map((r) => (
                     <option key={r} value={r}>
                       {ROLE_LABELS[r]}
                     </option>
@@ -592,6 +587,11 @@ export function SuperAdminDashboard() {
                   </select>
                 </div>
               )}
+              {newRole === 'student' && <div className="grid gap-3 sm:grid-cols-2">
+                {(['register_number','academic_year','academic_program','section'] as const).map(key => <label key={key} className="label">{({register_number:'Register number',academic_year:'Academic year',academic_program:'Programme',section:'Section'})[key]}
+                  <input className="input mt-1" value={studentDetails[key]} onChange={e => setStudentDetails({...studentDetails,[key]:e.target.value})} />
+                </label>)}
+              </div>}
               {newRole === 'canteen_staff' && (
                 <div>
                   <label className="label">Assigned Outlet *</label>

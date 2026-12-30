@@ -79,6 +79,7 @@ const auth = {
       return {data, error: null};
     } catch(e) { return errorResult(e); }
   },
+  async updateUser(id:string, body:Record<string,unknown>){try{return {data:await request('/auth/users/'+encodeURIComponent(id),{method:'PATCH',body:JSON.stringify(body)}),error:null};}catch(e){return errorResult(e);}},
   async createUser(body:any){try{return {data:await request('/auth/users',{method:'POST',body:JSON.stringify(body)}),error:null};}catch(e){return errorResult(e);}},
   async signOut(){clearSession();notify('SIGNED_OUT',null);return {error:null};},
   async getUser(){try{if(!token())return {data:{user:null},error:null};const r=await request('/auth/me');return {data:{user:{id:r.user.id,email:r.user.email,user_metadata:{full_name:r.user.full_name}}},error:null};}catch(e:any){if(e.status===401){clearSession();return {data:{user:null},error:null};}return {data:{user:null},error:e};}},

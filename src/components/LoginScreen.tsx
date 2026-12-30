@@ -17,12 +17,12 @@ import {
 import { signIn } from '@/lib/auth';
 import type { User as AppUser } from '@/types';
 
-type AuthMode = 'login' | 'forgot' | 'reset';
+type AuthMode = 'login' | 'contact' | 'reset';
 
 const showDemoAccess = import.meta.env.DEV || import.meta.env.VITE_SHOW_DEMO_ACCESS === 'true';
 const demoRoles = ['Student', 'Staff', 'HOD', 'Librarian', 'Canteen Staff', 'Event Coordinator', 'Apollo Shine Caretaker', 'Maintenance Staff', 'Security', 'Super Admin', 'Campus Admin'];
 const demoEmails: Record<string, string> = {
-  Student: 'student.cs.demo@demo.vaishnavone.test',
+  Student: 'student.demo@sdnbvc.edu.in',
   Staff: 'staff.demo@sdnbvc.edu.in',
   HOD: 'hod.demo@sdnbvc.edu.in',
   Librarian: 'librarian.demo@sdnbvc.edu.in',
@@ -94,11 +94,7 @@ export function LoginScreen({ onLogin, resetToken, onResetComplete, onResetCance
 
     setLoading(true);
     try {
-      if (mode === 'forgot') {
-        const result = await api.auth.requestPasswordReset(email.trim().toLowerCase());
-        if (result.error) throw new Error(result.error.message || 'Unable to request a password reset.');
-        setMessage(result.data?.message || 'If an active account exists for that email, a reset link will be sent.');
-      } else if (mode === 'reset') {
+      if (mode === 'reset') {
         if (!resetToken) throw new Error('This password reset link is invalid or expired.');
         const result = await api.auth.resetPassword(resetToken, password);
         if (result.error) throw new Error(result.error.message || 'Unable to reset your password.');
@@ -131,11 +127,11 @@ export function LoginScreen({ onLogin, resetToken, onResetComplete, onResetCance
 
   return (
     /* Full viewport — no overflow on the outer shell */
-    <div className="min-h-screen bg-[#F3F0F7] flex items-center justify-center p-4 font-sans">
+    <div className="min-h-screen bg-[radial-gradient(ellipse_at_top_left,#e8ddf8,transparent_65%)] bg-[#F3F0F7] flex items-center justify-center p-4 font-sans">
 
       <div className="
         w-full max-w-[1200px] overflow-hidden bg-white
-        rounded-2xl shadow-[0_12px_60px_rgba(40,22,64,0.14)]
+        rounded-3xl shadow-[0_12px_60px_rgba(40,22,64,0.14)]
         flex flex-col lg:flex-row
         min-h-0
       ">
@@ -223,16 +219,16 @@ export function LoginScreen({ onLogin, resetToken, onResetComplete, onResetCance
             {/* Heading */}
             <div className="mb-5">
               <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#7650A8] mb-1">
-                {mode === 'login' ? 'Your campus workspace' : mode === 'forgot' ? 'Password recovery' : 'Choose a new password'}
+                {mode === 'login' ? 'Your campus workspace' : mode === 'contact' ? 'Account support' : 'Choose a new password'}
               </p>
               <h2 className="text-[26px] font-bold leading-tight tracking-tight text-[#281640]">
-                {mode === 'login' ? 'Welcome back' : mode === 'forgot' ? 'Forgot password?' : 'Reset your password'}
+                {mode === 'login' ? 'Welcome back' : mode === 'contact' ? 'Contact admin' : 'Reset your password'}
               </h2>
               <p className="mt-1.5 text-sm text-[#786D83]">
                 {mode === 'login'
                   ? 'Sign in to access your VaishnavOne dashboard.'
-                  : mode === 'forgot'
-                    ? 'Enter the email you use to sign in. We’ll send a one-time link if your account is active.'
+                  : mode === 'contact'
+                    ? 'Ask your campus administrator for help changing your VaishnavOne password.'
                     : 'Choose a new password for your VaishnavOne account.'}
               </p>
             </div>
@@ -259,7 +255,18 @@ export function LoginScreen({ onLogin, resetToken, onResetComplete, onResetCance
             )}
 
             {/* Form */}
-            <form onSubmit={handleSubmit} className="space-y-4">
+            {mode === 'contact' ? (
+              <section className="rounded-2xl border border-brand-200 bg-gradient-to-br from-brand-50 to-white p-5">
+                <div className="mb-3 flex items-center gap-3">
+                  <span className="grid h-10 w-10 place-items-center rounded-xl bg-brand-100 text-brand-700"><Building2 size={20} /></span>
+                  <h3 className="font-semibold text-brand-950">College enquiry desk</h3>
+                </div>
+                <p className="text-sm leading-6 text-slate-700">Email the desk or visit the college office. Include your registered sign-in email so they can direct your request to the administrator. Keep your password private.</p>
+                <a href="mailto:query@sdnbvc.edu.in?subject=VaishnavOne%20password%20change%20request" className="mt-4 flex items-center justify-center gap-2 rounded-xl bg-brand-700 px-3 py-3 text-sm font-semibold text-white transition hover:bg-brand-800 focus-visible:outline-brand-600">
+                  <Mail size={16} />query@sdnbvc.edu.in
+                </a>
+              </section>
+            ) : <form onSubmit={handleSubmit} className="space-y-4">
               {mode === 'login' && showDemoAccess && <div className="rounded-lg border border-[#E2DCEB] bg-[#F7F1FA] p-3">
                 <label htmlFor="demo-role" className="mb-1.5 block text-sm font-semibold text-[#463750]">Demo role</label>
                 <select id="demo-role" value={demoRole} onChange={e => { setDemoRole(e.target.value); setEmail(demoEmails[e.target.value] || ''); }} className="h-11 w-full rounded-lg border border-[#E2DCEB] bg-white px-3 text-sm text-[#30243D]">
@@ -335,7 +342,7 @@ export function LoginScreen({ onLogin, resetToken, onResetComplete, onResetCance
               </div>}
 
               {mode === 'login' && <div className="-mt-2 text-right">
-                <button type="button" onClick={() => changeMode('forgot')} className="text-sm font-semibold text-[#7650A8] hover:text-[#4D2F75] hover:underline">Forgot password?</button>
+                <button type="button" onClick={() => changeMode('contact')} className="text-sm font-semibold text-[#7650A8] hover:text-[#4D2F75] hover:underline" disabled={loading}>Contact admin for password help</button>
               </div>}
 
               {/* Submit */}
@@ -354,12 +361,12 @@ export function LoginScreen({ onLogin, resetToken, onResetComplete, onResetCance
                   <Loader />
                 ) : (
                   <>
-                    {mode === 'login' ? 'Sign in to workspace' : mode === 'forgot' ? 'Send reset link' : 'Reset password'}
+                    {mode === 'login' ? 'Sign in to workspace' : 'Reset password'}
                     <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
                   </>
                 )}
               </button>
-            </form>
+            </form>}
 
             {mode !== 'login' && <div className="mt-5 text-center">
               <button

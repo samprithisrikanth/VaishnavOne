@@ -125,7 +125,7 @@ export function SecurityDashboard() {
               { body: { token: payload.token, action: verificationAction } }
             );
 
-            if (fnErr) throw fnErr;
+            if (fnErr) throw new Error(fnErr.message || 'Gate pass verification failed.');
             if (!data?.success) {
               throw new Error(data?.error ?? 'Gate pass verification failed.');
             }
@@ -222,7 +222,7 @@ export function SecurityDashboard() {
               { body: { token: payload.token, action: verificationAction } }
             );
 
-            if (fnErr) throw fnErr;
+            if (fnErr) throw new Error(fnErr.message || 'Gate pass verification failed.');
             if (!data?.success) {
               throw new Error(data?.error ?? 'Gate pass verification failed.');
             }

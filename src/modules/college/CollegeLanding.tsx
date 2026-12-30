@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, ArrowRight, GraduationCap } from 'lucide-react';
-import { CollegeHome, CollegeFooter } from './CollegeHome';
+import { CollegeHome, CollegeFooter, CollegeHeader } from './CollegeHome';
 import { DestinationLogo } from './DestinationLogo';
 import { programmes } from './programmes';
 import { faceprepSections, sdnbSections } from './campusContent';
@@ -80,11 +80,14 @@ export function CollegeLanding() {
         : document.getElementById('campus-courses');
       target?.scrollIntoView({ block: 'start' });
     } else if (hash.startsWith('#/')) window.scrollTo({ top: 0 });
-    else if (hash) document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: 'smooth' });
+    else if (hash) {
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth' });
+    }
   }, [hash, route, selectedCategory]);
-  const reset = () => {};
-  return <div className="college-site">
+  return <div className="college-site college-gateway">
     <a className="college-skip" href="#college-main" onClick={e => { e.preventDefault(); document.getElementById('college-main')?.focus(); }}>Skip to content</a>
+    <CollegeHeader/>
     <main id="college-main" tabIndex={-1}>
     {route === '#/academics/sdnb' || route === sdnbCourses ? <CampusIntroduction selectedCategory={selectedCategory}/> : route === '#/academics/faceprep' || route === faceprepCourses ? <CampusIntroduction industry selectedCategory={selectedCategory}/> : detail ? <section className={'college-section college-container college-detail ' + (detail.industryIntegrated ? 'college-detail-industry' : detail.academicLevel === 'Ph.D.' ? 'college-detail-research' : '')}>
       <a className="college-link" href={(detail.industryIntegrated ? faceprepCourses : sdnbCourses) + '?category=' + encodeURIComponent(detail.category)}><ArrowLeft size={16}/> Back to courses</a>
@@ -112,7 +115,7 @@ export function CollegeLanding() {
       {(detail.status === 'proposed' || detail.status === '2026 source') && <p className="programme-status-note">{detail.status === 'proposed' ? 'Proposed – Subject to Approval. Current admission status requires confirmation.' : 'Based on the 2026 admissions source. Confirm availability for the current cycle.'}</p>}
       {detail.industryIntegrated && <div className="programme-industry-note"><strong><GraduationCap size={18}/> Industry-integrated learning</strong><p>Offered jointly by SDNB Vaishnav College and industry partner FACEPrep. Certification and internship opportunities vary. Placements are not guaranteed.</p></div>}
     </section> : hash.startsWith('#/') ? <section className="college-section college-container"><h1>Programme not found</h1><a href="#academics">Explore academics</a></section> : <>
-      <CollegeHome onReset={reset}/>
+      <CollegeHome/>
     </>}
     </main>
     <CollegeFooter/>

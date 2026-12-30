@@ -1,17 +1,21 @@
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
-  BookOpen,
+  Award,
+  Building2,
+  CalendarDays,
   ChevronDown,
+  ChevronRight,
   ExternalLink,
   ImageOff,
   Mail,
   MapPin,
   Phone,
+  Play,
   X,
 } from "lucide-react";
 import { college } from "./college";
-import { DestinationLogo } from "./DestinationLogo";
+import "./CollegeHome.css";
 
 const building = "/vaishnav-campus-building.png";
 const campus = [
@@ -40,41 +44,53 @@ const leaders = [
 ];
 const destinations = [
   {
-    title: "SDNB Academic Programmes",
-    label: "SDNB Courses",
+    title: "SDNB programmes",
     href: "#/academics/sdnb",
-    description:
-      "Explore programmes offered directly through Shrimathi Devkunvar Nanalal Bhatt Vaishnav College for Women, including Aided and Self-Finance undergraduate, postgraduate and research programmes.",
-    highlights: [
-      "Aided Programmes",
-      "Self-Finance Programmes",
-      "Undergraduate",
-      "Postgraduate",
-      "Ph.D.",
-    ],
-    button: "Explore SDNB Campus",
+    logo: "/sdnb-college-logo.png",
+    label: "Aided and Self-Finance",
+    description: "Undergraduate, postgraduate and research programmes offered by the college.",
+    button: "Browse SDNB programmes",
   },
   {
-    title: "FACEPrep Industry-Integrated Programmes",
-    label: "FACEPrep Courses",
+    title: "FACEPrep programmes",
     href: "#/academics/faceprep",
-    description:
-      "Discover industry-integrated degrees offered jointly by SDNB Vaishnav College and its industry partner FACEPrep, combining academic education with practical learning, emerging technologies, expert mentoring and career preparation.",
-    highlights: [
-      "Industry-integrated learning",
-      "Next Gen AI",
-      "Practical technology training",
-      "Industry mentoring",
-      "Certifications and internships",
-    ],
-    button: "Explore FACEPrep Campus",
+    logo: "/faceprep-campus-logo.png",
+    label: "Industry-integrated degrees",
+    description: "Undergraduate degrees that pair college study with practical technology training and mentoring.",
+    button: "Browse FACEPrep programmes",
   },
+] as const;
+
+const collegeFacts = [
+  { title: "Established in 1968", icon: CalendarDays },
+  { title: "Affiliated to the University of Madras", icon: Building2 },
+  { title: "NAAC A+ accreditation", icon: Award },
 ];
+
+export function CollegeHeader() {
+  return (
+    <header className="gateway-header">
+      <div className="college-container gateway-header-inner">
+        <a href="#home" className="gateway-brand" aria-label="VaishnavOne home">
+          <span className="gateway-crest"><img src="/sdnb-college-logo.png" alt="" width={40} height={40}/></span>
+          <span><strong>VaishnavOne</strong><small>SDNB Vaishnav College</small></span>
+        </a>
+        <nav className="gateway-nav" aria-label="College navigation">
+          <a href="#academics">Programmes</a>
+          <a href="#campus">Campus</a>
+          <a href="#about">About</a>
+          <a href="#contact">Contact</a>
+        </nav>
+        <a href="/workspace" className="gateway-button gateway-primary">Workspace <ArrowRight size={16} aria-hidden="true"/></a>
+      </div>
+    </header>
+  );
+}
 
 function CampusPhoto({ src, name }: { src?: string; name: string }) {
   const [failed, setFailed] = useState(false);
   return src && !failed ? (
-    <img src={src} alt={name} loading="lazy" onError={() => setFailed(true)} />
+    <img src={src} alt={name} loading="lazy" decoding="async" onError={() => setFailed(true)} />
   ) : (
     <div
       className="college-photo-fallback"
@@ -87,212 +103,124 @@ function CampusPhoto({ src, name }: { src?: string; name: string }) {
   );
 }
 
-export function CollegeHome({ onReset }: { onReset: () => void }) {
-  const [selected, setSelected] = useState<number | null>(null);
+export function CollegeHome() {
+  const [selected, setSelected] = useState<number | "tour" | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     if (selected !== null && !dialog.current?.open) dialog.current?.showModal();
   }, [selected]);
+
   const close = () => {
     dialog.current?.close();
     setSelected(null);
   };
+
+  const galleryCard = ({ name, image }: (typeof campus)[number], index: number) => (
+    <figure key={name} className="gateway-gallery-card">
+      {image ? (
+        <button type="button" className="college-gallery-button" onClick={() => setSelected(index)} aria-label={"Enlarge " + name}>
+          <CampusPhoto src={image} name={name} />
+        </button>
+      ) : <CampusPhoto name={name} />}
+      <figcaption>{name}</figcaption>
+    </figure>
+  );
+
   return (
-    <>
-      <section id="home" className="college-home-hero">
-        <a className="college-hero-workspace" href="/workspace">
-          Workspace <ArrowRight size={16} />
-        </a>
-        <div className="college-home-hero-inner">
-          <img
-            className="college-home-crest"
-            src="/sdnb-college-logo.png"
-            alt="SDNB Vaishnav College crest"
-          />
-          <p className="college-eyebrow">VaishnavOne · College gateway</p>
-          <h1>
-            {college.name} <span>(Autonomous)</span>
-          </h1>
-          <p>
-            Empowering women through education, research and opportunity since
-            1968.
-          </p>
-          <div className="college-hero-facts">
-            <span>University of Madras</span>
-            <span>NAAC A+ · 4th Cycle</span>
-            <span>Cork Industries Charities Trust</span>
-            <span>
-              <MapPin size={15} /> Chromepet, Chennai – 600044
-            </span>
+    <div className="gateway-home">
+      <section id="home" className="college-container gateway-hero" aria-labelledby="gateway-title">
+        <div className="gateway-hero-copy">
+          <p className="gateway-location"><MapPin size={16} aria-hidden="true"/> {college.location}</p>
+          <h1 id="gateway-title">SDNB Vaishnav College <span>for Women</span></h1>
+          <p className="gateway-intro">An autonomous college offering undergraduate, postgraduate and research programmes in Chennai.</p>
+          <div className="gateway-hero-actions">
+            <a href="#academics" className="gateway-button gateway-primary">Explore programmes <ArrowRight size={17} aria-hidden="true"/></a>
+            <a href="#campus" className="gateway-button gateway-secondary">Campus life <ChevronRight size={16} aria-hidden="true"/></a>
           </div>
-          <a href="#about" className="college-scroll">
-            <ChevronDown size={17} /> Scroll to explore
-          </a>
+        </div>
+        <div className="gateway-hero-photo">
+          <img src="/sdnb-about-campus.png" alt="SDNB Vaishnav College buildings and grounds" width={1268} height={667} fetchPriority="high" />
         </div>
       </section>
-      <section
-        id="about"
-        className="college-section college-container college-home-about"
-      >
-        <div>
-          <p className="college-eyebrow">Our institution</p>
-          <h2>About Our College</h2>
-          <p>
-            Shrimathi Devkunvar Nanalal Bhatt Vaishnav College for Women was
-            established in 1968 with the generous donation of 10 acres of land
-            by its late Founder Chairman Shri Nanalal Bhatt and a donation of ₹6
-            lakhs by Cork Industries Charities Trust.
-          </p>
-          <p>
-            Named after Smt. Devkunvar, the institution was the first women’s
-            college in the then Kancheepuram District, Tamil Nadu.
-          </p>
-          <p>
-            Since its establishment, the college has remained committed to
-            empowering women through quality education, research, innovation and
-            holistic development.
-          </p>
+
+      <ul className="college-container gateway-facts" aria-label="College affiliations and accreditation">
+        {collegeFacts.map(({ title, icon: Icon }) => <li key={title}><Icon size={20} aria-hidden="true"/><span>{title}</span></li>)}
+      </ul>
+
+      <section id="academics" className="college-container gateway-section" aria-labelledby="gateway-academics">
+        <h2 id="gateway-academics">Academic programmes</h2>
+        <div className="gateway-programmes">
+          {destinations.map(({ title, href, logo, label, description, button }, index) => (
+            <a key={href} href={href} className={"gateway-programme" + (index === 1 ? " gateway-programme-industry" : "")}>
+              <div className="gateway-programme-head">
+                <span className={"gateway-programme-logo" + (index === 1 ? " gateway-partner-logo" : " gateway-crest")}><img src={logo} alt="" loading="lazy" decoding="async"/></span>
+                <span className="gateway-programme-type">{label}</span>
+              </div>
+              <h3>{title}</h3>
+              <p>{description}</p>
+              <span className="gateway-programme-link">{button} <ArrowRight size={16} aria-hidden="true"/></span>
+            </a>
+          ))}
         </div>
-        <img
-          className="college-about-photo"
-          src="/sdnb-about-campus.png"
-          alt="SDNB Vaishnav College campus overlooking the green field"
-          loading="lazy"
-        />
       </section>
-      <section className="college-section college-tint">
-        <div className="college-container">
-          <p className="college-eyebrow">Our legacy</p>
-          <h2>Founders and Leadership</h2>
-          <div className="college-leadership-grid">
-            {leaders.map((l) => (
-              <article className="college-leader" key={l.name}>
-                {l.image ? (
-                  <CampusPhoto src={l.image} name={l.name} />
-                ) : (
-                  <div className="college-legacy-mark" aria-hidden="true">
-                    <BookOpen size={25} />
-                  </div>
-                )}
-                <div>
-                  <p className="college-eyebrow">{l.role}</p>
-                  <h3>{l.name}</h3>
-                </div>
-              </article>
-            ))}
+
+      <section id="campus" className="gateway-campus" aria-labelledby="gateway-campus-title">
+        <div className="college-container gateway-section">
+          <div className="gateway-section-head">
+            <h2 id="gateway-campus-title">Campus life</h2>
+            <button type="button" className="gateway-button gateway-secondary" onClick={() => setSelected("tour")}>
+              <Play size={15} aria-hidden="true"/> Campus tour
+            </button>
+          </div>
+          <div className="gateway-gallery">{campus.slice(0, 3).map(galleryCard)}</div>
+          <details className="gateway-more">
+            <summary>More campus photos <ChevronDown size={18} aria-hidden="true"/></summary>
+            <div className="gateway-gallery">
+              {campus.slice(3).map((item, index) => galleryCard(item, index + 3))}
+            </div>
+            <a className="college-link" href="https://www.sdnbvc.edu.in/green-initiatives/" target="_blank" rel="noreferrer">Explore green initiatives <ExternalLink size={14} aria-hidden="true"/></a>
+          </details>
+        </div>
+      </section>
+
+      <section id="about" className="college-container gateway-section" aria-labelledby="gateway-about">
+        <div className="gateway-about">
+          <div>
+            <h2 id="gateway-about">About the college</h2>
+            <p>{college.name} was founded in 1968 with a 10-acre land donation from Founder Chairman Shri Nanalal Bhatt and support from Cork Industries Charities Trust. It was the first women’s college in the then Kancheepuram District.</p>
+            <a className="college-link" href={college.website} target="_blank" rel="noreferrer">Official college website <ExternalLink size={14} aria-hidden="true"/></a>
+          </div>
+          <div className="gateway-leadership">
+            <h3>College leadership</h3>
+            <ul>
+              {leaders.map(({ name, role, image }) => (
+                <li key={name}><CampusPhoto src={image} name={name}/><span><strong>{name}</strong><small>{role}</small></span></li>
+              ))}
+            </ul>
           </div>
         </div>
       </section>
-      <section
-        id="academics"
-        className="college-section college-container college-home-academics"
-      >
-        <p className="college-eyebrow">Academic destinations</p>
-        <h2>Explore Academic Programmes</h2>
-        <div className="college-destination-grid">
-          {destinations.map(
-            ({ title, label, href, description, highlights, button }, i) => (
-              <article
-                key={title}
-                className={"college-home-destination " + (i ? "industry" : "")}
-              >
-                <DestinationLogo industry={i === 1} />
-                <p className="college-eyebrow">{label}</p>
-                <h3>{title}</h3>
-                <p>{description}</p>
-                <div className="college-tags">
-                  {highlights.map((h) => (
-                    <span key={h}>{h}</span>
-                  ))}
-                </div>
-                <a className="college-button" href={href} onClick={onReset}>
-                  {button} <ArrowRight size={17} />
-                </a>
-              </article>
-            ),
-          )}
-        </div>
-      </section>
-      <section id="campus" className="college-section college-tint">
-        <div className="college-container">
-          <p className="college-eyebrow">Campus life</p>
-          <h2>Experience Our Campus</h2>
-          <p>
-            Explore the learning environment, infrastructure and facilities that
-            enrich student life at SDNB Vaishnav College.
-          </p>
-          <div className="college-gallery college-home-gallery">
-            {campus.map((g, i) => (
-              <figure key={g.name}>
-                {g.image ? (
-                  <button
-                    type="button"
-                    className="college-gallery-button"
-                    onClick={() => setSelected(i)}
-                    aria-label={"Enlarge " + g.name}
-                  >
-                    <CampusPhoto src={g.image} name={g.name} />
-                  </button>
-                ) : (
-                  <CampusPhoto name={g.name} />
-                )}
-                <figcaption>
-                  {g.name}
-                  {!g.image && (
-                    <a
-                      className="college-garden-link"
-                      href="https://www.sdnbvc.edu.in/green-initiatives/"
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      Explore green initiatives <ExternalLink size={13} />
-                    </a>
-                  )}
-                </figcaption>
-              </figure>
-            ))}
-          </div>
-          <h3 className="college-video-title">Campus experience</h3>
-          <div className="college-video">
-            <iframe
-              title="SDNB Vaishnav College campus experience"
-              src={college.video}
-              loading="lazy"
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-              allowFullScreen
-            />
-          </div>
-          <a
-            className="college-link"
-            href="https://youtu.be/JbVYH0zuivs"
-            target="_blank"
-            rel="noreferrer"
-          >
-            Watch on YouTube <ExternalLink size={15} />
-          </a>
-        </div>
-      </section>
+
       <dialog
         ref={dialog}
-        className="college-lightbox"
+        className="college-lightbox gateway-lightbox"
         onClose={() => setSelected(null)}
-        aria-label="Campus photograph"
+        aria-label={selected === "tour" ? "Campus tour" : "Campus photograph"}
       >
-        {selected !== null && (
-          <>
-            <button type="button" onClick={close} aria-label="Close photograph">
-              <X size={20} />
-            </button>
-            <CampusPhoto
-              key={selected}
-              src={campus[selected].image}
-              name={campus[selected].name}
-            />
+        {selected !== null && <>
+          <button type="button" onClick={close} aria-label={selected === "tour" ? "Close campus tour" : "Close photograph"}><X size={20}/></button>
+          {selected === "tour" ? <>
+            <div className="college-video">
+              <iframe title="SDNB Vaishnav College campus experience" src={college.video} allow="encrypted-media; picture-in-picture" allowFullScreen/>
+            </div>
+            <a className="college-link" href="https://youtu.be/JbVYH0zuivs" target="_blank" rel="noreferrer">Watch on YouTube <ExternalLink size={15} aria-hidden="true"/></a>
+          </> : <>
+            <CampusPhoto key={selected} src={campus[selected].image} name={campus[selected].name}/>
             <p>{campus[selected].name}</p>
-          </>
-        )}
+          </>}
+        </>}
       </dialog>
-    </>
+    </div>
   );
 }
 
@@ -300,7 +228,7 @@ export function CollegeFooter() {
   const map =
     "https://www.google.com/maps/place/SDNB+Vaishnav+College+For+Women/@12.955748,80.144945,13z";
   return (
-    <footer className="college-footer">
+    <footer id="contact" className="college-footer">
       <div className="college-container college-footer-grid">
         <section className="college-footer-identity">
           <img src="/sdnb-college-logo.png" alt="" loading="lazy" />

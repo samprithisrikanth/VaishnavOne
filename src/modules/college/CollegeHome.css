@@ -1,0 +1,293 @@
+.college-site.college-gateway {
+  font-family: 'DM Sans', ui-sans-serif, system-ui, sans-serif;
+}
+
+.gateway-home {
+  --gateway-ink: #281b3c;
+  --gateway-purple: #633e99;
+  --gateway-muted: #625970;
+  --gateway-line: #e6dfee;
+  color: var(--gateway-ink);
+  background: #fcfbfd;
+}
+
+.gateway-header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: #fffffff5;
+  border-bottom: 1px solid #ece7f1;
+  backdrop-filter: blur(12px);
+}
+
+.gateway-header-inner {
+  min-height: 4.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.college-site .gateway-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: .65rem;
+  color: #281b3c;
+  line-height: 1.2;
+  text-decoration: none;
+}
+
+.gateway-brand strong { display: block; font-size: 1.05rem; letter-spacing: -.035em; }
+.gateway-brand small { display: block; margin-top: .2rem; font-size: .72rem; color: #625970; }
+
+.gateway-crest {
+  display: block;
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+  overflow: hidden;
+  border-radius: 50%;
+  background: white;
+}
+
+.gateway-crest img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scale(1.12);
+}
+
+.gateway-nav {
+  display: flex;
+  align-items: center;
+  gap: clamp(.4rem, 2vw, 1.6rem);
+}
+
+.college-site .gateway-nav a {
+  padding: .45rem .35rem;
+  font-size: .875rem;
+  font-weight: 600;
+  color: #574765;
+  border-radius: .45rem;
+}
+
+.college-site .gateway-nav a:hover { color: #60368f; text-decoration: none; background: #f4eef9; }
+
+.college-site .gateway-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  gap: .52rem;
+  min-height: 2.75rem;
+  padding: .62rem .95rem;
+  border: 1px solid transparent;
+  border-radius: .65rem;
+  font-size: .88rem;
+  font-family: inherit;
+  font-weight: 700;
+  line-height: 1.3;
+  text-decoration: none;
+  transition: background-color .18s, color .18s, border-color .18s, box-shadow .18s;
+}
+
+.college-site .gateway-primary { color: #fff; background: #633e99; }
+.college-site .gateway-primary:hover { background: #50317e; box-shadow: 0 4px 13px #44256d24; }
+.college-site .gateway-secondary { color: #583681; background: #fff; border-color: #ddd3eb; }
+.college-site .gateway-secondary:hover { background: #f5effa; border-color: #ba9fd5; }
+.gateway-button svg { flex: none; }
+
+.gateway-home .gateway-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin-top: clamp(.85rem, 2vw, 1.6rem);
+  border: 1px solid #e9def3;
+  border-radius: 1.5rem;
+  overflow: hidden;
+  background: linear-gradient(142deg, #fcfaff 18%, #eee5f8 100%);
+}
+
+.gateway-hero-copy {
+  align-self: center;
+  padding: clamp(1.6rem, 3.5vw, 3rem);
+}
+
+.college-site .gateway-location {
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+  margin: 0 0 .85rem;
+  font-size: .82rem;
+  font-weight: 650;
+  color: #63517c;
+}
+
+.college-site .gateway-hero h1 {
+  max-width: 12ch;
+  margin: 0;
+  font-size: clamp(2.5rem, 4.65vw, 4.1rem);
+  color: var(--gateway-ink);
+  line-height: 1.02;
+  letter-spacing: -.055em;
+  font-weight: 750;
+}
+.gateway-hero h1 span { display: block; color: var(--gateway-purple); }
+.college-site .gateway-intro {
+  max-width: 32ch;
+  margin: 1.05rem 0 1.35rem;
+  font-size: clamp(.98rem, 1.35vw, 1.12rem);
+  line-height: 1.55;
+  color: var(--gateway-muted);
+}
+
+.gateway-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .65rem;
+}
+.gateway-hero-photo { position: relative; min-height: 100%; background: #e1d5ec; }
+.gateway-hero-photo img {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 46% center;
+}
+
+.college-site .gateway-facts {
+  display: grid;
+  grid-template-columns: .9fr 1.2fr 1fr;
+  padding: 0;
+  margin: 1rem auto 0;
+  overflow: hidden;
+  border: 1px solid var(--gateway-line);
+  border-radius: .85rem;
+  background: white;
+  list-style: none;
+}
+
+.college-site .gateway-facts li {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .6rem;
+  min-height: 3.35rem;
+  margin: 0;
+  padding: .65rem .85rem;
+  font-size: .84rem;
+  font-weight: 650;
+  color: #473852;
+}
+.gateway-facts li + li { border-inline-start: 1px solid var(--gateway-line); }
+.gateway-facts svg { flex: none; color: var(--gateway-purple); }
+
+.gateway-section { padding-block: clamp(2rem, 4vw, 3.5rem); }
+.gateway-home [id], .college-gateway #contact { scroll-margin-top: 5.25rem; }
+.college-site .gateway-section h2 {
+  margin: 0 0 1rem;
+  font-size: clamp(1.55rem, 2.8vw, 2.15rem);
+  font-weight: 750;
+  color: var(--gateway-ink);
+}
+
+.gateway-programmes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0,1fr));
+  gap: 1rem;
+}
+
+.college-site .gateway-programme {
+  display: flex;
+  flex-direction: column;
+  gap: .55rem;
+  padding: clamp(1.15rem, 2.5vw, 1.75rem);
+  border-radius: 1rem;
+  border: 1px solid var(--gateway-line);
+  background: #fff;
+  color: var(--gateway-ink);
+  box-shadow: 0 2px 6px #32214408;
+  transition: border-color .2s, box-shadow .2s;
+  text-decoration: none;
+}
+.college-site .gateway-programme:hover { border-color: #b598d2; box-shadow: 0 8px 24px #32214412; }
+.gateway-programme-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .65rem; }
+.gateway-programme-logo { flex: none; width: 2.7rem; height: 2.7rem; }
+.gateway-partner-logo { width: 7rem; display: grid; place-items: center; }
+.gateway-partner-logo img { width: 100%; max-height: 2.7rem; object-fit: contain; }
+.gateway-programme-type { color: #624581; font-size: .75rem; font-weight: 650; background: #f4eef9; padding: .32rem .55rem; border-radius: .35rem; }
+.gateway-programme-industry .gateway-programme-type { color: #70425c; background: #faedf4; }
+.college-site .gateway-programme h3 { margin: .3rem 0 0; font-size: 1.35rem; color: var(--gateway-ink); }
+.college-site .gateway-programme p { margin: 0; color: var(--gateway-muted); font-size: .925rem; }
+.gateway-programme-link { display: flex; align-items: center; gap: .4rem; margin-top: auto; padding-top: .65rem; color: var(--gateway-purple); font-size: .88rem; font-weight: 700; }
+.gateway-programme-link svg { transition: transform .18s; }
+.gateway-programme:hover .gateway-programme-link svg { transform: translateX(3px); }
+
+.gateway-campus { background: #f5f0f9; border-block: 1px solid #ece4f2; }
+.gateway-section-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .65rem; margin-bottom: 1rem; }
+.college-site .gateway-section-head h2 { margin: 0; }
+.gateway-gallery { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 1rem; }
+.gateway-gallery-card { margin: 0; overflow: hidden; border: 1px solid var(--gateway-line); border-radius: .9rem; background: #fff; }
+.gateway-gallery-card img, .gateway-gallery-card .college-photo-fallback { width: 100%; aspect-ratio: 16/10; object-fit: cover; }
+.gateway-gallery-card .college-gallery-button:focus-visible { outline-offset: -4px; }
+.gateway-gallery-card figcaption { padding: .75rem 1rem; font-size: .9rem; font-weight: 650; }
+.gateway-more { margin-top: 1rem; background: #fff; border: 1px solid var(--gateway-line); border-radius: .75rem; }
+.gateway-more summary { display: flex; justify-content: space-between; align-items: center; list-style: none; padding: .7rem 1rem; cursor: pointer; color: var(--gateway-purple); font-weight: 650; }
+.gateway-more summary::-webkit-details-marker { display: none; }
+.gateway-more[open] summary svg { transform: rotate(180deg); }
+.gateway-more .gateway-gallery { margin: .25rem 1rem 1rem; }
+.gateway-more > .college-link { margin: 0 1rem 1rem; font-size: .875rem; }
+.college-lightbox.gateway-lightbox { border: 1px solid #fff; box-shadow: 0 12px 60px #30204040; }
+.college-lightbox.gateway-lightbox::backdrop { background: #4c36744f; backdrop-filter: blur(6px); }
+.gateway-lightbox .college-video { margin: .4rem 0 .75rem; max-width: none; }
+
+.gateway-about { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: clamp(1rem, 5vw, 4.5rem); align-items: start; }
+.gateway-about p { color: var(--gateway-muted); max-width: 60ch; }
+.gateway-leadership { background: white; border-radius: .85rem; border: 1px solid var(--gateway-line); padding: 1rem 1.15rem; }
+.college-site .gateway-leadership h3 { margin: 0 0 .45rem; font-size: 1.04rem; }
+.college-site .gateway-leadership ul { list-style: none; padding: 0; margin: 0; }
+.college-site .gateway-leadership li { display: flex; align-items: center; gap: .75rem; margin: 0; padding: .55rem 0; }
+.gateway-leadership li + li { border-top: 1px solid var(--gateway-line); }
+.gateway-leadership img, .gateway-leadership .college-photo-fallback { flex: none; width: 2.75rem; height: 2.75rem; border-radius: .5rem; object-fit: cover; }
+.gateway-leadership .college-photo-fallback span { display: none; }
+.gateway-leadership strong { display: block; font-size: .88rem; }
+.gateway-leadership small { display: block; color: var(--gateway-muted); font-size: .75rem; }
+
+@media (min-width: 781px) {
+  .gateway-home .gateway-hero { grid-template-columns: minmax(0, 1fr) minmax(0, 1.13fr); }
+}
+
+@media (max-width: 780px) {
+  .gateway-header-inner { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 0 .6rem; padding: .55rem 0 .3rem; }
+  .gateway-header .gateway-primary { grid-column: 2; grid-row: 1; min-height: 2.5rem; }
+  .gateway-nav { grid-row: 2; grid-column: 1 / -1; justify-content: space-between; gap: 0; margin-top: .3rem; padding-top: .25rem; border-top: 1px solid #f0ebf4; }
+  .college-site .gateway-nav a { padding: .4rem .25rem; font-size: .82rem; }
+  .gateway-home [id], .college-gateway #contact { scroll-margin-top: 7.25rem; }
+  .gateway-hero-photo { aspect-ratio: 2 / 1; }
+  .college-site .gateway-hero h1 { max-width: 16ch; font-size: clamp(2.4rem, 7vw, 3.6rem); }
+  .gateway-about { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 540px) {
+  .gateway-brand small { font-size: .625rem; }
+  .gateway-brand strong { font-size: .96rem; }
+  .gateway-brand .gateway-crest { width: 2.1rem; height: 2.1rem; }
+  .gateway-header .gateway-primary { padding-inline: .55rem; font-size: .77rem; }
+  .gateway-home .gateway-hero { border-radius: 1.05rem; }
+  .gateway-hero-copy { padding: 1.25rem; }
+  .gateway-hero-actions { gap: .5rem; }
+  .college-site .gateway-hero-actions .gateway-button { font-size: .8rem; padding-inline: .62rem; }
+  .college-site .gateway-hero h1 { font-size: clamp(2rem, 9vw, 2.65rem); }
+  .gateway-hero-photo { aspect-ratio: 1.85 / 1; }
+  .college-site .gateway-facts { grid-template-columns: 1fr; }
+  .college-site .gateway-facts li { min-height: 2.5rem; justify-content: flex-start; padding: .45rem .75rem; font-size: .8rem; }
+  .gateway-facts li + li { border-inline-start: 0; border-top: 1px solid var(--gateway-line); }
+  .gateway-facts svg { width: 16px; }
+  .gateway-programmes, .gateway-gallery { grid-template-columns: 1fr; }
+  .gateway-gallery-card img, .gateway-gallery-card .college-photo-fallback { aspect-ratio: 1.9 / 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gateway-programme:hover .gateway-programme-link svg { transform: none; }
+}
